@@ -93,4 +93,10 @@ assert.deepEqual(recordingRefreshCallLines,[
   'if(recordingWasTransmitting&&!transmitting)scheduleRecordingRefresh();',
   'if(!active){held=false;cleanupMic();if(wasActive)scheduleRecordingRefresh();}'
 ], 'recording refresh may only be triggered after RX or TX completes');
-console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards, recording-tab latest scroll, single-page recording refresh policy and UI syntax');
+assert.match(html, /id="tsLogin"[^>]*>生成 Tailscale 登录链接<\/button>/,'web Tailscale login button must stay visible');
+assert.match(html, /id="tsOpenLogin"[^>]*>打开 Tailscale 登录页<\/button>/,'web Tailscale login-page fallback must stay visible');
+assert.match(html, /id="tsServeBtn"[^>]*>启用 Tailscale 网页访问<\/button>/,'web Tailscale Serve button must stay visible');
+assert.match(uiScript, /apiJSON\('\/api\/tailscale\/login'/,'web login button must reuse the existing Tailscale login API');
+assert.match(uiScript, /apiJSON\('\/api\/tailscale\/serve'/,'web Serve button must reuse the existing Tailscale Serve API');
+assert.match(uiScript, /tailscaleLoginUrl='';[\s\S]*?if\(ts\.online\)tailscaleLoginUrl='';[\s\S]*?else if\(ts\.login_url\)tailscaleLoginUrl=ts\.login_url;/,'pending Tailscale login URL must remain in page memory only');
+console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards, recording-tab latest scroll, single-page recording refresh policy, web Tailscale controls and UI syntax');

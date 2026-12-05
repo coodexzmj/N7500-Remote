@@ -300,7 +300,7 @@ a:hover{text-decoration:underline}
 .meta-label{display:block;font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--tertiary);margin-bottom:3px}
 .meta-value{font-size:11.5px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .tailscale-actions{display:grid;gap:8px;align-content:start}
-.tailscale-actions .secondary{width:100%;margin:0}
+.tailscale-actions .primary,.tailscale-actions .secondary{width:100%;margin:0}
 .ts-address{padding:10px 11px;border-radius:11px;background:var(--surface-2);font-size:11.5px;overflow-wrap:anywhere;color:var(--secondary);margin-top:9px}
 .ts-error{margin:8px 0 0}
 .copy-button{justify-self:start}
@@ -701,7 +701,7 @@ dialog{border-radius:26px}
         <p id="radioerror" class="error radio-error" role="alert"></p>
         <div class="hero-details">
           <span>N1 内网服务器</span>
-          <span>网页服务 0.2.11-n1</span>
+          <span>网页服务 0.2.12-n1</span>
           <span>32 信道 · 自动录音</span>
         </div>
       </div>
@@ -946,7 +946,7 @@ dialog{border-radius:26px}
     <div>
       <div class="card-kicker">Private mesh</div>
       <h2>Tailscale</h2>
-      <p>本页只展示连接状态和 Serve 地址；登录、退出和 Serve 启停请在安卓 APK 中操作。</p>
+      <p>登录、Serve 和状态查询由 N1 本机执行；网页与安卓 APK 均可操作。</p>
     </div>
     <div class="section-actions"><span class="status" id="healthTailscale"><span class="status-dot plain"></span>检测中</span></div>
   </div>
@@ -959,13 +959,16 @@ dialog{border-radius:26px}
           <div class="meta-box"><span class="meta-label">Tailnet 地址</span><span class="meta-value" id="tsIps">—</span></div>
           <div class="meta-box"><span class="meta-label">Serve</span><span class="meta-value" id="tsServe">—</span></div>
         </div>
-        <div class="ts-address" id="tsServeAddress">Serve 尚未配置。请在安卓 APK 中登录 Tailscale 并启用网页访问。</div>
+        <div class="ts-address" id="tsServeAddress">Serve 尚未配置。登录 Tailscale 后可一键启用 N1 网页访问。</div>
         <p class="error ts-error" id="tsError" role="alert" hidden></p>
       </div>
       <div class="tailscale-actions">
+        <button class="primary" id="tsLogin" type="button" disabled>生成 Tailscale 登录链接</button>
+        <button class="secondary" id="tsOpenLogin" type="button" hidden>打开 Tailscale 登录页</button>
+        <button class="secondary" id="tsServeBtn" type="button" disabled>启用 Tailscale 网页访问</button>
         <button class="secondary copy-button" id="tsCopy" type="button" disabled>复制 Serve 地址</button>
-        <p class="fine" id="tsHint">Tailscale 登录与 Serve 管理已移至安卓 APK。</p>
-        <span class="manage-location">路径：安卓 APK → Tailscale</span>
+        <p class="fine" id="tsHint">请先安装并启动 Tailscale 守护进程。</p>
+        <p class="fine">一次性登录链接只在当前页面内存中保留，不显示、不写入日志或本地存储。</p>
       </div>
     </div>
   </article>
@@ -997,7 +1000,7 @@ const $=id=>document.getElementById(id);
 let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,starting=false,awaitingCapture=false,retry;
 let commandPending=false,lastOperation='',powerOptionsKey='',channelFormDirty=false,channelFormKey='',audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0;
 let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,playStatsAt=0,audioDeliveryError='';
-let systemState=null,systemTimer=null,lastSystemError='',systemLoadBusy=false;
+let systemState=null,systemTimer=null,lastSystemError='',systemLoadBusy=false,tsBusy=false,tailscaleLoginUrl='';
 let pendingDeleteChannel=null;
 let recordingFilesByName=new Map(),recordingOrder=[],recordingMessageNodes=new Map(),recordingDays=new Map();
 const RECORDING_INITIAL_LIMIT=30,RECORDING_LOAD_STEP=20;
@@ -1669,6 +1672,8 @@ function renderSystem(data){
   setText('txStateText',txEnabled?'真实发射已授权；需由网页用户手动按下 PTT':'真实发射已关闭，网页只能收听和设置');
   setHeaderTx(txEnabled,pttActive);
 
+  if(ts.online)tailscaleLoginUrl='';
+  else if(ts.login_url)tailscaleLoginUrl=ts.login_url;
   const tsKind=!ts.installed?'bad':!ts.running?'bad':ts.online?'good':(ts.backend_state==='NeedsLogin'?'warn':ts.error?'bad':'plain');
   const tsLabel=!ts.installed?'未安装':!ts.running?'服务未运行':ts.online?'在线':(ts.state_label||ts.backend_state||'未连接');
   setStatus('healthTailscale',tsLabel,tsKind);
@@ -1676,18 +1681,22 @@ function renderSystem(data){
   setText('tsHostname',ts.hostname||'—');
   setText('tsIps',(ts.ips||[]).length?(ts.ips||[]).join('、'):'尚未分配');
   setText('tsServe',ts.serve_enabled?'已启用':'未启用');
-  setText('tsServeAddress',ts.serve_url?'Tailnet 网页地址：'+ts.serve_url:'Serve 尚未配置。请在安卓 APK 中登录 Tailscale 并启用网页访问。');
+  setText('tsServeAddress',ts.serve_url?'Tailnet 网页地址：'+ts.serve_url:'Serve 尚未配置。登录 Tailscale 后可一键启用 N1 网页访问。');
   const errorText=ts.error||'';
   setText('tsError',errorText);const errorBox=$('tsError');if(errorBox)errorBox.hidden=!errorText;
-  const copy=$('tsCopy');if(copy)copy.disabled=!ts.serve_url;
+  const canLogin=!!ts.installed&&!!ts.running&&!ts.online;
+  const loginButton=$('tsLogin');if(loginButton){loginButton.disabled=tsBusy||!canLogin;loginButton.textContent=ts.backend_state==='NeedsLogin'?'生成新的 Tailscale 登录链接':'生成 Tailscale 登录链接';}
+  const openLoginButton=$('tsOpenLogin');if(openLoginButton)openLoginButton.hidden=!(tailscaleLoginUrl&&!ts.online);
+  const serveButton=$('tsServeBtn');if(serveButton)serveButton.disabled=tsBusy||!ts.online||!!ts.serve_enabled;
+  const copy=$('tsCopy');if(copy)copy.disabled=tsBusy||!ts.serve_url;
 
-  let hint='Tailscale 登录与 Serve 管理已移至安卓 APK。';
+  let hint='Tailscale 尚未连接';
   if(!ts.installed)hint='Tailscale 组件未安装，请先检查 N1 部署。';
   else if(!ts.running)hint='Tailscale 守护进程未运行，请检查 N1 自启动日志。';
-  else if(ts.online&&ts.serve_enabled)hint='已在 Tailnet 内提供网页访问。登录与 Serve 管理请在安卓 APK 中操作。';
-  else if(ts.online)hint='Tailscale 已登录；请在安卓 APK 中启用 Serve 网页访问。';
-  else if(ts.backend_state==='NeedsLogin')hint='需要在安卓 APK 中生成一次性登录链接并完成登录。';
-  else if(ts.backend_state==='Starting')hint='Tailscale 正在连接，请稍候；登录入口在安卓 APK 中。';
+  else if(ts.online&&ts.serve_enabled)hint='已通过 Tailnet 提供 HTTPS 网页访问；登录链接已从页面内存清除。';
+  else if(ts.online)hint='已登录 Tailnet，可启用 Serve 网页访问。';
+  else if(ts.backend_state==='NeedsLogin')hint='等待你完成一次性登录。登录成功后，状态会自动刷新。';
+  else if(ts.backend_state==='Starting')hint='Tailscale 正在连接，请稍候。';
   setText('tsHint',hint);
   commandBusy(commandPending);
 }
@@ -1709,6 +1718,61 @@ async function copyText(text){
   const area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.opacity='0';document.body.append(area);area.select();
   const ok=document.execCommand('copy');area.remove();if(!ok)throw Error('复制失败');
 }
+function openTailscaleLogin(){
+  if(!tailscaleLoginUrl){systemMessage('登录链接尚未生成，请先点击“生成 Tailscale 登录链接”。',true);return false;}
+  const popup=window.open('about:blank','n7500TailscaleLogin');
+  if(!popup){systemMessage('浏览器拦截了新窗口，请允许此站点打开弹窗后重试。',true);return false;}
+  try{popup.opener=null;popup.location.replace(tailscaleLoginUrl);return true;}
+  catch{popup.close();systemMessage('无法打开 Tailscale 登录页，请重试。',true);return false;}
+}
+$('tsLogin').onclick=async()=>{
+  if(tsBusy)return;
+  const current=systemState?.tailscale||{};
+  if(current.online){await loadSystem();return;}
+  let popup=window.open('about:blank','n7500TailscaleLogin');
+  if(popup)popup.opener=null;
+  tsBusy=true;$('tsLogin').disabled=true;$('tsOpenLogin').hidden=true;
+  systemMessage('正在生成一次性 Tailscale 登录链接…');
+  try{
+    const result=await apiJSON('/api/tailscale/login',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const ts=result.tailscale||{};
+    if(ts.login_url)tailscaleLoginUrl=ts.login_url;
+    else if(ts.online)tailscaleLoginUrl='';
+    if(ts.online){
+      if(popup)popup.close();
+      systemMessage(ts.serve_enabled?'Tailscale 已登录并启用网页访问。':'Tailscale 已登录，请启用网页访问。');
+    }else if(tailscaleLoginUrl){
+      if(popup){
+        try{popup.location.replace(tailscaleLoginUrl);systemMessage('Tailscale 登录页已在新窗口打开，请由你本人完成登录。');}
+        catch{popup.close();$('tsOpenLogin').hidden=false;systemMessage('请在本次会话中点击“打开 Tailscale 登录页”完成登录。');}
+      }else{
+        $('tsOpenLogin').hidden=false;systemMessage('浏览器拦截了新窗口。请点击“打开 Tailscale 登录页”。');
+      }
+    }else{
+      if(popup)popup.close();
+      systemMessage('Tailscale 尚未返回登录入口，请稍后刷新状态重试。',true);
+    }
+    await loadSystem();
+  }catch(error){
+    if(popup)popup.close();
+    systemMessage('Tailscale 登录操作失败：'+error.message,true);
+  }finally{
+    tsBusy=false;if(systemState)renderSystem(systemState);
+  }
+};
+$('tsOpenLogin').onclick=openTailscaleLogin;
+$('tsServeBtn').onclick=async()=>{
+  if(tsBusy)return;
+  tsBusy=true;$('tsServeBtn').disabled=true;
+  systemMessage('正在配置 Tailscale Serve（仅 Tailnet，不启用 Funnel）…');
+  try{
+    const result=await apiJSON('/api/tailscale/serve',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    if(result.tailscale&&systemState)renderSystem({...systemState,tailscale:result.tailscale});
+    systemMessage('Tailscale 网页访问已启用。');
+    await loadSystem();
+  }catch(error){systemMessage('启用 Tailscale 网页访问失败：'+error.message,true);}
+  finally{tsBusy=false;if(systemState)renderSystem(systemState);}
+};
 $('tsCopy').onclick=async()=>{
   const address=systemState?.tailscale?.serve_url||'';
   if(!address)return;
