@@ -1,0 +1,22 @@
+N7500 Remote
+============
+
+This repository is a modified and extended distribution based on the
+"N7500 Remote 0.1.0 source-and-server" source package identified in
+ATTRIBUTION.md (SHA-256:
+1C1A9DDAB37CB7C9D0B9F35B0B4EE2BA64E1B2C1657D8C425549FD3A0532A992).
+
+The original package did not identify a verifiable upstream author or public
+repository. No copyright ownership is claimed over unidentified original
+upstream contributions.
+
+Copyright 2026 BI4BYF / coodexzmj for the subsequent N1 adaptation, Tailscale
+integration, web interface, security controls and audio pipeline changes.
+
+BI4BYF is an attribution name and amateur-radio callsign in this repository.
+It is NOT a default password or gateway/control token. Deployments must use
+independently generated secrets.
+
+Original and third-party components remain subject to their respective
+licenses and notices. See LICENSE, ATTRIBUTION.md, THIRD_PARTY_NOTICES.txt,
+and server/vendor/BENLINK-LICENSE.

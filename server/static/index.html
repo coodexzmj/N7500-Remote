@@ -1,0 +1,1438 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<title>N7500 · N1 电台控制台</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#f2f2f7;--bg-elevated:#ffffff;--surface:rgba(255,255,255,.78);--surface-solid:#fff;
+  --surface-2:rgba(118,118,128,.08);--surface-3:rgba(118,118,128,.14);
+  --label:#1d1d1f;--secondary:#6e6e73;--tertiary:#8e8e93;--separator:rgba(60,60,67,.18);
+  --tint:#007aff;--tint-strong:#0066d6;--green:#248a3d;--green-bg:rgba(52,199,89,.14);
+  --orange:#c93400;--orange-bg:rgba(255,149,0,.16);--red:#d70015;--red-bg:rgba(255,59,48,.14);
+  --shadow:0 18px 50px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.04);--shadow-soft:0 8px 26px rgba(0,0,0,.05);
+  --radius-xl:28px;--radius-lg:22px;--radius-md:14px;--radius-sm:10px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#000;--bg-elevated:#1c1c1e;--surface:rgba(28,28,30,.78);--surface-solid:#1c1c1e;
+    --surface-2:rgba(118,118,128,.18);--surface-3:rgba(118,118,128,.28);
+    --label:#f5f5f7;--secondary:#a1a1a6;--tertiary:#8e8e93;--separator:rgba(84,84,88,.55);
+    --tint:#0a84ff;--tint-strong:#409cff;--green:#30d158;--green-bg:rgba(48,209,88,.16);
+    --orange:#ff9f0a;--orange-bg:rgba(255,159,10,.16);--red:#ff453a;--red-bg:rgba(255,69,58,.16);
+    --shadow:0 22px 60px rgba(0,0,0,.5);--shadow-soft:0 10px 30px rgba(0,0,0,.35);
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;min-height:100vh;color:var(--label);background:var(--bg);
+  font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+}
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+  background:
+    radial-gradient(circle at 12% 4%,rgba(0,122,255,.13),transparent 31%),
+    radial-gradient(circle at 92% 18%,rgba(52,199,89,.08),transparent 28%),
+    radial-gradient(circle at 46% 92%,rgba(255,149,0,.07),transparent 30%);
+}
+button,input,select{font:inherit}
+button,.button{min-height:44px;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:disabled{cursor:default;opacity:.45}
+a{color:var(--tint);text-decoration:none}
+a:hover{text-decoration:underline}
+.shell{width:min(1240px,calc(100% - 40px));margin:auto;padding:calc(18px + env(safe-area-inset-top)) 0 calc(36px + env(safe-area-inset-bottom))}
+.topbar{
+  position:sticky;top:12px;z-index:20;display:flex;align-items:center;gap:12px;
+  min-height:64px;padding:9px 14px;margin-bottom:22px;border:1px solid var(--separator);
+  border-radius:24px;background:var(--surface);backdrop-filter:blur(26px) saturate(160%);
+  -webkit-backdrop-filter:blur(26px) saturate(160%);box-shadow:var(--shadow-soft);
+}
+.brand{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
+.brand-icon{
+  width:46px;height:46px;border-radius:15px;display:grid;place-items:center;flex:0 0 auto;
+  color:#fff;background:linear-gradient(145deg,#0a84ff,#0066d6);box-shadow:inset 0 1px rgba(255,255,255,.35),0 6px 18px rgba(0,122,255,.24);
+}
+.brand-icon svg{width:25px;height:25px}
+.brand h1{font-size:20px;line-height:1.15;letter-spacing:-.02em;margin:0;font-weight:700}
+.brand p{font-size:12px;color:var(--secondary);margin:3px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.header-status{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.status-pill{
+  display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:5px 11px;border-radius:99px;
+  background:var(--surface-2);color:var(--secondary);font-size:12px;font-weight:600;white-space:nowrap;
+}
+.status-pill .dot,.status-dot{width:8px;height:8px;border-radius:50%;background:var(--tertiary);flex:0 0 auto}
+.status-pill.good,.status-dot.good,.status.good{background:var(--green-bg);color:var(--green)}
+.status-pill.good .dot,.status-dot.good,.status-dot.good-live{background:var(--green)}
+.status-pill.warn,.status-dot.warn,.status.warn{background:var(--orange-bg);color:var(--orange)}
+.status-pill.warn .dot,.status-dot.warn{background:var(--orange)}
+.status-pill.bad,.status-dot.bad,.status.bad{background:var(--red-bg);color:var(--red)}
+.status-pill.bad .dot,.status-dot.bad{background:var(--red)}
+.status-pill.plain,.status-dot.plain{background:var(--surface-2);color:var(--secondary)}
+.login-view{min-height:calc(100vh - 150px);display:grid;place-items:center;padding:28px 0 80px}
+.login-card{
+  width:min(470px,100%);padding:32px;border:1px solid var(--separator);border-radius:var(--radius-xl);
+  background:var(--surface-solid);box-shadow:var(--shadow);
+}
+.login-emblem{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;margin-bottom:22px;color:var(--tint);background:var(--surface-2);font-size:28px}
+.login-card h2{font-size:28px;letter-spacing:-.035em;line-height:1.12;margin:0 0 8px}
+.muted{color:var(--secondary);font-size:14px}
+.fine{color:var(--tertiary);font-size:12px;line-height:1.55}
+.field-label{display:block;margin:20px 0 7px;color:var(--secondary);font-size:13px;font-weight:600}
+.input,select,input[type="text"],input[type="password"]{
+  width:100%;min-height:48px;padding:11px 14px;color:var(--label);background:var(--surface-2);
+  border:1px solid transparent;border-radius:12px;outline:none;transition:.18s border-color,.18s box-shadow,.18s background;
+}
+.input:focus,select:focus,input:focus{border-color:var(--tint);box-shadow:0 0 0 4px rgba(0,122,255,.13);background:var(--surface-solid)}
+.primary{color:#fff;background:var(--tint);padding:11px 18px;border-radius:12px;font-weight:650;box-shadow:0 4px 14px rgba(0,122,255,.22)}
+.primary:hover{background:var(--tint-strong)}
+.secondary{color:var(--tint);background:var(--surface-2);padding:11px 16px;border-radius:12px;font-weight:600}
+.secondary:hover{background:var(--surface-3)}
+.danger{color:#fff;background:var(--red);padding:11px 18px;border-radius:12px;font-weight:650}
+.error{color:var(--red);font-size:13px;min-height:20px;margin:9px 0}
+.message{min-height:24px;color:var(--secondary);font-size:13px;overflow-wrap:anywhere;margin:10px 0 0}
+.message.error{color:var(--red)}
+.wide{width:100%;margin-top:16px}
+.inline-link{display:inline-flex;align-items:center;gap:5px;margin-top:18px;font-size:13px;font-weight:600}
+.card{
+  position:relative;padding:22px;border:1px solid var(--separator);border-radius:var(--radius-lg);
+  background:var(--surface);backdrop-filter:blur(24px) saturate(145%);-webkit-backdrop-filter:blur(24px) saturate(145%);
+  box-shadow:var(--shadow-soft);overflow:hidden;
+}
+.card::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 1px rgba(255,255,255,.35)}
+@media (prefers-color-scheme:dark){.card::after{box-shadow:inset 0 1px rgba(255,255,255,.06)}}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
+.card-title{font-size:17px;font-weight:700;letter-spacing:-.015em;margin:0}
+.card-kicker{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--tertiary);margin-bottom:5px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,.65fr);gap:18px;margin-bottom:18px}
+.content-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(320px,.55fr);gap:18px;align-items:start}
+.stack{display:grid;gap:18px;min-width:0}
+.status-hero{min-height:290px;display:flex;flex-direction:column;justify-content:space-between}
+.status-hero::before{
+  content:"";position:absolute;width:260px;height:260px;right:-90px;top:-120px;border-radius:50%;
+  background:radial-gradient(circle,rgba(0,122,255,.20),transparent 68%);pointer-events:none;
+}
+.eyebrow-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mode-label{display:inline-flex;align-items:center;gap:8px;padding:6px 11px;border-radius:99px;background:var(--surface-2);font-size:12px;font-weight:650;color:var(--secondary)}
+.freq{font-size:clamp(44px,7vw,72px);line-height:1.02;letter-spacing:-.055em;font-weight:750;font-variant-numeric:tabular-nums;margin:22px 0 7px;white-space:nowrap}
+.freq small{font-size:13px;letter-spacing:0;color:var(--secondary);font-weight:600;margin-left:8px}
+.transmit-frequency{font-size:14px;color:var(--secondary);font-variant-numeric:tabular-nums}
+.meter-row{margin-top:26px}
+.meter-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;color:var(--secondary)}
+.meter{height:9px;border-radius:99px;overflow:hidden;background:var(--surface-3);margin-top:9px}
+.meter>div{height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,#30d158,#ffcc00,#ff9f0a);transition:width .24s ease}
+.hero-details{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:18px;font-size:12px;color:var(--tertiary)}
+.radio-error{margin:7px 0 0}
+.ptt-card{display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(165deg,rgba(255,255,255,.86),rgba(255,255,255,.62));min-height:290px}
+@media (prefers-color-scheme:dark){.ptt-card{background:linear-gradient(165deg,var(--surface-solid),rgba(28,28,30,.68))}}
+.ptt-warning{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--orange-bg);color:var(--orange);font-size:12px;line-height:1.45;margin-bottom:14px}
+.ptt-warning .icon{font-size:16px;line-height:1.1}
+.ptt-button{
+  width:100%;min-height:94px;border-radius:20px;padding:16px;font-size:19px;font-weight:700;letter-spacing:-.01em;
+  color:var(--tint);background:var(--surface-2);border:1px solid var(--separator);touch-action:none;user-select:none;-webkit-user-select:none;
+  transition:transform .12s,background .18s,color .18s,box-shadow .18s;
+}
+.ptt-button:hover:not(:disabled){background:var(--surface-3)}
+.ptt-button.on{color:#fff;background:var(--red);border-color:transparent;box-shadow:0 12px 30px rgba(215,0,21,.28);transform:scale(.985)}
+.ptt-hint{text-align:center;font-size:12px;color:var(--secondary);margin:11px 0 0}
+.ptt-message{text-align:center;margin-top:10px}
+.audio-controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:4px}
+.control-block label{display:block;margin:0 0 6px;font-size:12px;font-weight:650;color:var(--secondary)}
+.listen-row{display:flex;align-items:center;gap:12px;margin-top:18px;flex-wrap:wrap}
+ .audio-info{font-size:12px;color:var(--secondary);flex:1;min-width:160px}
+.audio-diagnostics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:14px}
+.audio-diagnostic{min-width:0;padding:11px 12px;border-radius:13px;background:var(--surface-2)}
+.audio-diagnostic span{display:block;font-size:11px;font-weight:650;color:var(--secondary);margin-bottom:3px}
+.audio-diagnostic strong{display:block;font-size:13px;line-height:1.35;color:var(--label);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.audio-level-panel{margin-top:12px;padding:11px 12px;border-radius:13px;background:var(--surface-2)}
+.audio-level-head{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11px;color:var(--secondary)}
+.audio-level-track{height:8px;border-radius:99px;overflow:hidden;background:var(--surface-3);margin-top:8px}
+.audio-level-track>div{height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,#30d158,#ffcc00,#ff453a);transition:width .18s ease}
+.audio-hint{font-size:12px;line-height:1.55;color:var(--secondary);margin:10px 1px 0}
+.settings-note{padding:11px 13px;border-radius:12px;background:var(--surface-2);color:var(--secondary);font-size:12px;line-height:1.5;margin:15px 0 0}
+.current-channel{font-size:13px;color:var(--secondary);margin-bottom:15px;font-variant-numeric:tabular-nums}
+.channel-manage{border-top:1px solid var(--separator);margin-top:18px;padding-top:17px}
+.channel-manage-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.channel-manage-title{font-size:14px;font-weight:700;margin:0}
+.channel-manage-copy{font-size:12px;color:var(--secondary);line-height:1.55;margin:6px 0 0;max-width:660px}
+.destructive-soft{color:var(--red);background:var(--red-bg);padding:11px 16px;border-radius:12px;font-weight:650}
+.destructive-soft:hover:not(:disabled){background:rgba(255,59,48,.22)}
+.hidden-channels{display:grid;gap:9px;margin-top:13px}
+.hidden-channels-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--secondary)}
+.hidden-channel-list{display:grid;gap:8px}
+.hidden-channel-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 11px;border-radius:12px;background:var(--surface-2);font-size:12px;min-width:0}
+.hidden-channel-meta{min-width:0}
+.hidden-channel-name{display:block;font-weight:650;color:var(--label);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hidden-channel-freq{display:block;color:var(--secondary);font-variant-numeric:tabular-nums;margin-top:2px}
+.channel-restore{flex:0 0 auto;min-height:36px;padding:7px 11px;font-size:12px;border-radius:10px}
+.action-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.field-group label{display:block;margin:0 0 6px;font-size:12px;font-weight:650;color:var(--secondary)}
+.divider{height:1px;background:var(--separator);margin:18px 0}
+.power-current{font-size:13px;color:var(--secondary);margin-bottom:14px}
+.switch-row{
+  display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:64px;
+  padding:13px 14px;border-radius:14px;background:var(--surface-2);
+}
+.switch-copy{min-width:0}
+.switch-title{font-size:14px;font-weight:650;margin:0 0 3px}
+.switch-copy p{font-size:12px;color:var(--secondary);margin:0}
+.switch{position:relative;display:inline-flex;width:51px;height:31px;flex:0 0 auto}
+.switch input{position:absolute;opacity:0;pointer-events:none}
+.switch-track{
+  position:absolute;inset:0;border-radius:99px;background:var(--surface-3);transition:background .2s;cursor:pointer;
+}
+.switch-track::after{
+  content:"";position:absolute;width:27px;height:27px;left:2px;top:2px;border-radius:50%;background:#fff;
+  box-shadow:0 2px 8px rgba(0,0,0,.22);transition:transform .2s ease;
+}
+.switch input:checked+.switch-track{background:var(--green)}
+.switch input:checked+.switch-track::after{transform:translateX(20px)}
+.switch input:focus-visible+.switch-track{box-shadow:0 0 0 4px rgba(0,122,255,.18)}
+.switch input:disabled+.switch-track{opacity:.5;cursor:default}
+.tx-state-row{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:var(--secondary)}
+.record-toggle{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--secondary);cursor:pointer}
+input[type="checkbox"]#record{width:18px;height:18px;accent-color:var(--tint)}
+.files{list-style:none;padding:0;margin:10px 0 0;max-height:300px;overflow:auto;border-radius:12px;background:var(--surface-2)}
+.files:empty{display:none}
+.files li{padding:11px 13px;border-bottom:1px solid var(--separator);font-size:12px;overflow:hidden}
+.files li:last-child{border-bottom:0}
+.files a{display:flex;justify-content:space-between;gap:12px;color:var(--label)}
+.files a:hover{text-decoration:none;color:var(--tint)}
+.file-empty{padding:18px;text-align:center;color:var(--tertiary);font-size:12px}
+.section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:34px 0 14px}
+.section-heading h2{font-size:25px;line-height:1.15;letter-spacing:-.035em;margin:0}
+.section-heading p{font-size:13px;color:var(--secondary);margin:4px 0 0}
+.section-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.n1-local-note{display:flex;align-items:flex-start;gap:13px;padding:16px 18px;margin-bottom:18px;border:1px solid var(--separator);border-radius:18px;background:linear-gradient(145deg,var(--surface),var(--surface-2));box-shadow:var(--shadow-soft)}
+.n1-local-icon{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;flex:0 0 auto;background:var(--tint);color:#fff;font-size:12px;font-weight:800;letter-spacing:.03em}
+.n1-local-note strong{display:block;font-size:14px;margin-bottom:2px}
+.n1-local-note p{font-size:12px;color:var(--secondary);line-height:1.55;margin:0}
+.access-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(330px,.92fr);gap:18px;margin-bottom:18px}
+.access-grid>.card{height:100%}
+.system-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.system-card{padding:20px}
+.status-list{display:grid;gap:0}
+.status-row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:44px;border-bottom:1px solid var(--separator);font-size:13px}
+.status-row:last-child{border-bottom:0}
+.status-row .label{color:var(--secondary)}
+.status-row .value{text-align:right;max-width:65%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.status{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:99px;font-size:11px;font-weight:650}
+.service-icon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--surface-2);color:var(--tint);font-size:18px;margin-bottom:15px}
+.tailscale-card{grid-column:span 2;padding:20px}
+.tailscale-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,.55fr);gap:18px}
+.tailscale-meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.meta-box{padding:12px;border-radius:12px;background:var(--surface-2);min-width:0}
+.meta-label{display:block;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--tertiary);margin-bottom:4px}
+.meta-value{font-size:12px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.tailscale-actions{display:grid;gap:9px;align-content:start}
+.tailscale-actions .primary,.tailscale-actions .secondary,.tailscale-actions .danger{width:100%;margin:0}
+.ts-address{padding:12px;border-radius:12px;background:var(--surface-2);font-size:12px;overflow-wrap:anywhere;color:var(--secondary);margin-top:12px}
+.ts-error{margin:10px 0 0}
+.copy-button{justify-self:start}
+footer{color:var(--tertiary);font-size:11px;line-height:1.6;padding:28px 4px 0;max-width:820px}
+footer strong{color:var(--secondary);font-weight:600}
+dialog{
+  width:min(430px,calc(100% - 32px));border:1px solid var(--separator);border-radius:24px;padding:0;
+  color:var(--label);background:var(--surface-solid);box-shadow:0 30px 90px rgba(0,0,0,.35);
+}
+dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(5px)}
+.dialog-body{padding:24px}
+.dialog-icon{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--orange-bg);color:var(--orange);font-size:22px;margin-bottom:16px}
+.dialog-body h2{font-size:21px;letter-spacing:-.025em;margin:0 0 8px}
+.dialog-body p{font-size:13px;color:var(--secondary);margin:0;line-height:1.55}
+.dialog-actions{display:flex;gap:10px;margin-top:22px}
+.dialog-actions button{flex:1}
+.spinner{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;display:inline-block;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+html{scroll-behavior:smooth}
+.quick-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-4px 0 18px;padding:8px;border:1px solid var(--separator);border-radius:18px;background:var(--surface);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);box-shadow:var(--shadow-soft)}
+.quick-nav-label{padding:0 8px;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--tertiary);text-transform:uppercase}
+.quick-nav a{display:inline-flex;align-items:center;min-height:34px;padding:7px 12px;border-radius:11px;background:var(--surface-2);color:var(--label);font-size:12px;font-weight:650;text-decoration:none;transition:background .18s,color .18s,transform .12s}
+.quick-nav a:hover{background:var(--surface-3);color:var(--tint);transform:translateY(-1px)}
+#channelsSection,#n1Settings,#controlTokenSection,#tailscaleSection{scroll-margin-top:100px}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation-duration:.01ms!important}}
+@media (max-width:900px){
+  .hero-grid,.content-grid{grid-template-columns:1fr}
+  .access-grid{grid-template-columns:1fr}
+  .system-grid{grid-template-columns:1fr 1fr}
+  .tailscale-card{grid-column:span 2}
+  .tailscale-layout{grid-template-columns:1fr}
+  .status-hero,.ptt-card{min-height:auto}
+}
+@media (max-width:620px){
+  .shell{width:min(100% - 24px,1240px);padding-top:calc(10px + env(safe-area-inset-top))}
+  .topbar{top:7px;margin-bottom:16px;padding:8px 10px;border-radius:20px}
+  .brand-icon{width:42px;height:42px;border-radius:13px}
+  .brand h1{font-size:18px}.brand p{font-size:11px}
+  .header-status .status-pill:first-child{display:none}
+  .card{border-radius:20px;padding:18px}
+  .login-view{padding:16px 0 50px}
+  .login-card{padding:25px;border-radius:24px}
+  .freq{font-size:clamp(40px,12vw,58px);margin-top:18px}
+  .freq small{display:block;margin:6px 0 0}
+  .audio-controls,.fields,.tailscale-meta{grid-template-columns:1fr}
+  .audio-diagnostics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .access-grid,.system-grid{grid-template-columns:1fr}
+  .tailscale-card{grid-column:auto}
+  .section-heading{align-items:flex-start;flex-direction:column;margin-top:28px}
+  .section-heading h2{font-size:22px}
+  .status-row{align-items:flex-start;padding:9px 0}
+  .status-row .value{max-width:62%}
+  .action-row button{flex:1 1 140px}
+  .dialog-actions{flex-direction:column-reverse}
+}
+@media (max-width:390px){
+  .header-status .status-pill{max-width:112px;overflow:hidden;text-overflow:ellipsis}
+  .card{padding:16px}
+  .freq{font-size:38px}
+}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="shell">
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M4.5 8.8a10.5 10.5 0 0 1 15 0M7.1 11.8a7 7 0 0 1 9.8 0M9.8 14.8a3.3 3.3 0 0 1 4.4 0"/>
+        <circle cx="12" cy="18.2" r="1.2" fill="currentColor" stroke="none"/>
+      </svg>
+    </div>
+    <div>
+      <h1>N7500</h1>
+      <p>N1 网关系统 · 蓝牙电台控制台</p>
+    </div>
+  </div>
+  <div class="header-status">
+    <span class="status-pill" id="headerServer"><span class="dot"></span><span>服务检测中</span></span>
+    <span class="status-pill" id="headerTx"><span class="dot"></span><span>发射状态</span></span>
+  </div>
+</header>
+
+<section class="login-view" id="login">
+  <div class="login-card">
+    <div class="login-emblem" aria-hidden="true">⌁</div>
+    <h2>连接你的电台</h2>
+    <p class="muted">N1 已作为独立服务器运行。输入控制密钥后，即可在同一局域网或 Tailnet 内操作 N7500。</p>
+    <form id="loginform">
+      <label class="field-label" for="secret">控制密钥</label>
+      <input class="input" id="secret" type="password" autocomplete="current-password" minlength="6" maxlength="32" required>
+      <button class="primary wide" type="submit">进入控制台</button>
+    </form>
+    <p id="loginerror" class="error" role="alert"></p>
+    <div class="divider"></div>
+    <a class="inline-link" href="https://github.com/coodexzmj/N7500-Remote/releases/latest">安卓网关源码与发布说明 · GitHub Releases</a>
+    <p class="fine">控制密钥支持 6～32 位，可在登录后的系统中修改；页面不会回显或保存密钥明文。</p>
+  </div>
+</section>
+
+<section class="panel" id="panel" hidden>
+  <nav class="quick-nav" aria-label="控制台区域快捷导航">
+    <span class="quick-nav-label">快速前往</span>
+    <a href="#channelsSection">信道与频率</a>
+    <a href="#n1Settings">N1 网关设置</a>
+    <a href="#controlTokenSection">控制台密钥</a>
+    <a href="#tailscaleSection">Tailscale</a>
+  </nav>
+  <div class="hero-grid">
+    <article class="card status-hero">
+      <div>
+        <div class="eyebrow-row">
+          <span class="card-kicker">Live radio</span>
+          <span class="mode-label" id="mode"><span class="status-dot plain"></span>等待电台</span>
+        </div>
+        <div class="freq" id="frequency">— <small>MHz · RX</small></div>
+        <div class="transmit-frequency" id="transmitfrequency">TX — MHz</div>
+        <div class="meter-row">
+          <div class="meter-meta"><span id="rssilabel">RSSI 不可用</span><span id="firmware"></span></div>
+          <div class="meter" aria-hidden="true"><div id="rssi"></div></div>
+        </div>
+      </div>
+      <div>
+        <p id="radioerror" class="error radio-error" role="alert"></p>
+        <div class="hero-details">
+          <span>N1 内网服务器</span>
+          <span>蓝牙网关 0.2.0-n1</span>
+          <span>32 信道 · 自动录音</span>
+        </div>
+      </div>
+    </article>
+
+    <article class="card ptt-card">
+      <div>
+        <div class="eyebrow-row">
+          <div>
+            <div class="card-kicker">Transmit</div>
+            <h2 class="card-title">远程讲话</h2>
+          </div>
+          <span class="status-pill plain" id="pttPermission"><span class="dot"></span>只读</span>
+        </div>
+        <div class="ptt-warning"><span class="icon" aria-hidden="true">⚠︎</span><span>按下 PTT 会让电台真实发射。请先确认频率、天线、功率与执照要求，并由你本人手动测试。</span></div>
+        <button class="ptt-button" id="ptt" type="button" disabled>按住讲话 · PTT</button>
+        <p class="ptt-hint" id="txhint">等待服务器与电台就绪</p>
+      </div>
+      <p class="message ptt-message" id="message" role="status"></p>
+    </article>
+  </div>
+
+  <div class="content-grid">
+    <div class="stack">
+      <article class="card">
+        <div class="card-head">
+          <div><div class="card-kicker">Receive</div><h2 class="card-title">收听音频</h2></div>
+          <span class="status-pill plain" id="audioBadge"><span class="dot"></span>未开启</span>
+        </div>
+        <div class="audio-controls">
+          <div class="control-block">
+            <label for="audioquality">收听音质</label>
+            <select id="audioquality">
+              <option value="voice">省流语音（推荐）</option>
+              <option value="pcm">原音质</option>
+            </select>
+          </div>
+          <div class="control-block">
+            <label for="audiomode">播放模式</label>
+            <select id="audiomode">
+              <option value="smooth">流畅优先</option>
+              <option value="realtime">低延迟</option>
+            </select>
+          </div>
+        </div>
+        <div class="listen-row">
+          <button class="primary" id="listen" type="button">开始收听</button>
+          <button class="secondary" id="speakerTest" type="button">测试手机扬声器</button>
+          <span class="audio-info" id="audioinfo">音频未开启</span>
+        </div>
+        <div class="audio-diagnostics" role="status" aria-live="polite">
+          <div class="audio-diagnostic"><span>手机播放</span><strong id="audioEngine">未启动</strong></div>
+          <div class="audio-diagnostic"><span>音频连接</span><strong id="audioChannel">未连接</strong></div>
+          <div class="audio-diagnostic"><span>收到声音</span><strong id="audioPackets">尚未收到</strong></div>
+          <div class="audio-diagnostic"><span>播放进度</span><strong id="audioPlayed">尚未播放</strong></div>
+          <div class="audio-diagnostic"><span>连接记录</span><strong id="audioConnectionLog">尚未连接</strong></div>
+        </div>
+        <div class="audio-level-panel">
+          <div class="audio-level-head"><span>接收信号强度</span><span id="audioLevelText">无信号</span></div>
+          <div class="audio-level-track" aria-hidden="true"><div id="audioLevelBar"></div></div>
+        </div>
+        <p class="audio-hint" id="audioHint">首次按 PTT 会自动开启接收。iPhone 的侧边静音拨片和媒体音量都会影响网页声音。</p>
+        <div class="settings-note">音质选择只影响网页收听，录音保留原始格式。网页所在手机或电脑才是麦克风来源。</div>
+      </article>
+
+      <article class="card" id="channelsSection">
+        <div class="card-head">
+          <div><div class="card-kicker">Channels</div><h2 class="card-title">信道与频率</h2></div>
+          <span class="status-pill plain" id="channelBadge"><span class="dot"></span>等待载入</span>
+        </div>
+        <div class="current-channel" id="currentchannel">当前工作信道：等待电台</div>
+        <label class="field-label" for="channel">选择目标信道（从 1 开始）</label>
+        <select id="channel"></select>
+        <div class="action-row">
+          <button class="primary" id="select" type="button">切换到所选信道</button>
+          <button class="secondary" id="fill" type="button">重新载入频率</button>
+          <button class="destructive-soft" id="channelDelete" type="button" disabled>从网页删除</button>
+        </div>
+        <div id="channelmessage" class="message" role="status"></div>
+        <div class="channel-manage">
+          <div class="channel-manage-head"><h3 class="channel-manage-title">网页信道列表</h3></div>
+          <p class="channel-manage-copy">“从网页删除”只移除 N1 网页列表中的条目，不会擦除电台固定信道，不改变频率、名称、亚音或功率，也不会让后续槽位前移。当前主信道不能删除，发射中不能删除。</p>
+          <div class="hidden-channels" id="hiddenChannelsPanel" hidden>
+            <div class="hidden-channels-head"><span>已从网页列表移除</span><span id="hiddenChannelsCount"></span></div>
+            <div class="hidden-channel-list" id="hiddenChannelsList"></div>
+          </div>
+        </div>
+        <div class="settings-note">切换现有信道不会改动频率。下方写入会修改所选存储信道的 RX/TX，原亚音、带宽和功率保留；写入前备份，完成后回读确认。</div>
+        <div class="fields" style="margin-top:14px">
+          <div class="field-group">
+            <label for="rx">接收频率 / MHz</label>
+            <input class="input" id="rx" inputmode="decimal" placeholder="例如 438.500000">
+          </div>
+          <div class="field-group">
+            <label for="tx">发射频率 / MHz</label>
+            <input class="input" id="tx" inputmode="decimal" placeholder="例如 438.500000">
+          </div>
+        </div>
+        <button class="secondary" id="tune" type="button" style="margin-top:12px">写入频率并切换到此信道</button>
+        <div id="writemessage" class="message" role="status"></div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <div><div class="card-kicker">Power</div><h2 class="card-title">主信道发射功率</h2></div>
+          <span class="status-pill plain"><span class="dot"></span>硬件回读</span>
+        </div>
+        <div class="power-current" id="powercurrent">等待读取主信道功率</div>
+        <label class="field-label" for="powerlevel">选择功率档位</label>
+        <select id="powerlevel" disabled>
+          <option value="low">低功率</option>
+          <option value="high">高功率</option>
+        </select>
+        <button class="primary wide" id="powerapply" type="button" disabled>保存功率并验证</button>
+        <div id="powermessage" class="message" role="status"></div>
+        <div class="settings-note">保存到当前主信道。APRS 监守信道保留自己的功率设置。</div>
+      </article>
+    </div>
+
+    <div class="stack">
+      <article class="card">
+        <div class="card-head">
+          <div><div class="card-kicker">Archive</div><h2 class="card-title">电台录音</h2></div>
+          <label class="record-toggle" id="recordingrow"><input type="checkbox" id="record">自动录音</label>
+        </div>
+        <p class="fine">RX 为电台接收，TX 为远程讲话。文件在通话结束或约 5 分钟分段后出现，时间采用 UTC。</p>
+        <button class="secondary" id="refresh" type="button" style="margin-top:15px">刷新录音</button>
+        <ul class="files" id="files"></ul>
+        <p class="settings-note">录音保存在 N1，断电或电脑关机不会影响已完成的文件。默认总空间约 2 GB，超额会删除较早的记录。</p>
+      </article>
+    </div>
+  </div>
+  <div class="section-heading" id="n1Settings">
+    <div>
+      <div class="card-kicker">N1 Gateway System</div>
+      <h2>N1 网关系统设置</h2>
+      <p>控制台密钥、发射许可、Tailscale、安卓网关和电台链路都在 N1 本页管理，不依赖当前电脑。</p>
+    </div>
+    <div class="section-actions">
+      <span class="status-pill good"><span class="dot"></span>N1 本机执行</span>
+      <button class="secondary" id="sysRefresh" type="button">刷新状态</button>
+    </div>
+  </div>
+
+  <div class="n1-local-note">
+    <div class="n1-local-icon" aria-hidden="true">N1</div>
+    <div>
+      <strong>设置保存在 N1，本电脑关机后仍然有效</strong>
+      <p>控制台密钥、真实发射许可、信道网页显示偏好和 Tailscale 登录状态均由 N1 本机服务保存。关闭当前电脑不会关闭电台网关或远程访问。</p>
+    </div>
+  </div>
+
+  <div class="access-grid">
+  <article class="card" id="controlTokenSection">
+    <div class="card-head">
+      <div><div class="card-kicker">Access</div><h2 class="card-title">控制台访问密钥</h2></div>
+      <span class="status-pill plain"><span class="dot"></span>6～32 位</span>
+    </div>
+    <p class="fine" style="margin-top:0">自定义 N1 网页控制台的登录密钥。密钥写入 N1 本机配置，保存后其他已登录设备会退出，当前页面继续保持登录；页面不会回显密钥明文。</p>
+    <form id="controlTokenForm">
+      <div class="fields">
+        <div class="field-group">
+          <label for="newControlToken">新控制台密钥</label>
+          <input class="input" id="newControlToken" type="password" autocomplete="new-password" minlength="6" maxlength="32" spellcheck="false" autocapitalize="none" required>
+        </div>
+        <div class="field-group">
+          <label for="confirmControlToken">再次输入新密钥</label>
+          <input class="input" id="confirmControlToken" type="password" autocomplete="new-password" minlength="6" maxlength="32" spellcheck="false" autocapitalize="none" required>
+        </div>
+      </div>
+      <div class="action-row">
+        <button class="primary" id="controlTokenSave" type="submit">保存控制台密钥</button>
+      </div>
+    </form>
+    <div id="controlTokenMessage" class="message" role="status"></div>
+    <div class="settings-note">N1 强制允许 6～32 位可打印字符，不能包含空格或换行。修改后请用新密钥登录其他设备；密钥只保存在 N1。</div>
+  </article>
+
+  <article class="card">
+    <div class="card-head">
+      <div><div class="card-kicker">Safety</div><h2 class="card-title">真实发射许可</h2></div>
+      <span class="status-pill plain" id="txSettingBadge"><span class="dot"></span>读取中</span>
+    </div>
+    <div class="switch-row">
+      <div class="switch-copy">
+        <p class="switch-title">允许网页 PTT 控制电台发射</p>
+        <p>此开关只赋予发射能力，不会自动发射。开启时必须二次确认；关闭会立即终止当前 PTT。</p>
+      </div>
+      <label class="switch" aria-label="真实发射许可">
+        <input type="checkbox" id="txToggle" disabled>
+        <span class="switch-track"></span>
+      </label>
+    </div>
+    <div class="tx-state-row"><span class="status-dot plain" id="txDot"></span><span id="txStateText">正在读取发射开关</span></div>
+    <div id="systemMessage" class="message" role="status"></div>
+    <div class="settings-note">发射许可也保存在 N1 本机。只有你本人按下网页 PTT 才会发射；系统不会自动测试、不会自动播放音频，也不会替你发送语音。</div>
+  </article>
+  </div>
+
+  <div class="system-grid">
+    <article class="card system-card">
+      <div class="service-icon" aria-hidden="true">⌂</div>
+      <div class="card-head">
+        <div><div class="card-kicker">Server</div><h2 class="card-title">N1 网页服务</h2></div>
+        <span class="status" id="healthWeb"><span class="status-dot plain"></span>检测中</span>
+      </div>
+      <div class="status-list">
+        <div class="status-row"><span class="label">版本</span><span class="value" id="sysWebVersion">—</span></div>
+        <div class="status-row"><span class="label">已运行</span><span class="value" id="sysUptime">—</span></div>
+        <div class="status-row"><span class="label">内网地址</span><span class="value" id="sysLanUrl">—</span></div>
+        <div class="status-row"><span class="label">当前入口</span><span class="value" id="sysCurrentUrl">—</span></div>
+      </div>
+    </article>
+
+    <article class="card system-card">
+      <div class="service-icon" aria-hidden="true">⌁</div>
+      <div class="card-head">
+        <div><div class="card-kicker">Gateway</div><h2 class="card-title">安卓蓝牙网关</h2></div>
+        <span class="status" id="healthGateway"><span class="status-dot plain"></span>检测中</span>
+      </div>
+      <div class="status-list">
+        <div class="status-row"><span class="label">网关连接</span><span class="value" id="sysGateway">—</span></div>
+        <div class="status-row"><span class="label">电台初始化</span><span class="value" id="sysRadioReady">—</span></div>
+        <div class="status-row"><span class="label">连接方式</span><span class="value">N1 本机 WebSocket</span></div>
+        <div class="status-row"><span class="label">APP</span><span class="value">org.radio.n7500gateway</span></div>
+      </div>
+    </article>
+
+    <article class="card system-card">
+      <div class="service-icon" aria-hidden="true">◉</div>
+      <div class="card-head">
+        <div><div class="card-kicker">Radio</div><h2 class="card-title">电台链路</h2></div>
+        <span class="status" id="healthRadio"><span class="status-dot plain"></span>检测中</span>
+      </div>
+      <div class="status-list">
+        <div class="status-row"><span class="label">电台图片/状态</span><span class="value" id="sysRadioState">—</span></div>
+        <div class="status-row"><span class="label">自动录音</span><span class="value" id="sysRecording">—</span></div>
+        <div class="status-row"><span class="label">频率来源</span><span class="value">N7500 蓝牙协议</span></div>
+        <div class="status-row"><span class="label">PTT 当前</span><span class="value" id="sysPtt">—</span></div>
+      </div>
+    </article>
+
+    <article class="card tailscale-card" id="tailscaleSection">
+      <div class="card-head">
+        <div><div class="card-kicker">Private mesh</div><h2 class="card-title">Tailscale</h2></div>
+        <span class="status" id="healthTailscale"><span class="status-dot plain"></span>检测中</span>
+      </div>
+      <div class="tailscale-layout">
+        <div>
+          <p class="fine" style="margin-top:0">Tailscale 登录、Serve 和状态查询全部在 N1 本机执行。登录后，手机或电脑可直接访问 N1，无需公网端口映射；此集成只使用 Tailnet，不启用 Funnel。</p>
+          <div class="status-list" style="margin-top:12px">
+            <div class="status-row"><span class="label">运行状态</span><span class="value" id="tsRunning">—</span></div>
+            <div class="status-row"><span class="label">设备名称</span><span class="value" id="tsHostname">—</span></div>
+            <div class="status-row"><span class="label">Tailnet 地址</span><span class="value" id="tsIps">—</span></div>
+            <div class="status-row"><span class="label">Tailnet 域名</span><span class="value" id="tsDns">—</span></div>
+            <div class="status-row"><span class="label">Serve 网页</span><span class="value" id="tsServe">—</span></div>
+            <div class="status-row"><span class="label">设置位置</span><span class="value">N1 本机</span></div>
+          </div>
+          <div class="ts-address" id="tsServeAddress">Serve 尚未配置。登录 Tailscale 后可一键启用 N1 网页访问。</div>
+          <p class="error ts-error" id="tsError" role="alert"></p>
+          <div class="meta-box" style="margin-top:12px">
+            <span class="meta-label">模式</span>
+            <span class="meta-value">用户态网络 · 不改安卓系统路由 · 不设置系统 DNS</span>
+          </div>
+        </div>
+        <div class="tailscale-actions">
+          <button class="primary" id="tsLogin" type="button" disabled>生成 Tailscale 登录链接</button>
+          <button class="secondary" id="tsOpenLogin" type="button" hidden>打开 Tailscale 登录页</button>
+          <button class="secondary" id="tsServeBtn" type="button" disabled>启用 Tailscale 网页访问</button>
+          <button class="secondary copy-button" id="tsCopy" type="button" disabled>复制 Serve 地址</button>
+          <p class="fine" id="tsHint">请先安装并启动 Tailscale 守护进程。</p>
+          <p class="fine">登录链接是一次性凭据，只在当前页面内存中保留，不显示、不写入日志。</p>
+        </div>
+      </div>
+    </article>
+  </div>
+</section>
+
+<footer>
+  <strong>安全边界：</strong>网页、Tailscale 设置、控制台密钥、发射许可和信道显示偏好均由 N1 本机提供与保存，不依赖当前电脑。Tailscale Serve 仅允许你 Tailnet 内的设备访问，不使用公网 Funnel。场强来自电台 RSSI 原始等级 0–15，未校准为 dBm。
+</footer>
+</main>
+
+<dialog id="txDialog">
+  <div class="dialog-body">
+    <div class="dialog-icon" aria-hidden="true">⚠︎</div>
+    <h2>确认真实发射？</h2>
+    <p>开启后，按下网页 PTT 会让 N7500 真实发射。请确认频率已获授权、天线已连接、功率设置正确，并确保现场环境安全。</p>
+    <div class="dialog-actions">
+      <button class="secondary" id="txCancel" type="button">取消</button>
+      <button class="danger" id="txConfirm" type="button">我确认，开启发射</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="channelDeleteDialog">
+  <div class="dialog-body">
+    <div class="dialog-icon" aria-hidden="true">⌫</div>
+    <h2>从网页删除信道？</h2>
+    <p id="channelDeleteSummary">所选信道将不再显示在网页信道列表中，可以稍后恢复显示。</p>
+    <div class="meta-box" style="margin-top:14px">
+      <span class="meta-label">保持不变</span>
+      <span class="meta-value">电台固定槽位、频率、名称、亚音、带宽、功率与信道编号都不会改变，也不会让其他信道前移。</span>
+    </div>
+    <div class="dialog-actions">
+      <button class="secondary" id="channelDeleteCancel" type="button">取消</button>
+      <button class="danger" id="channelDeleteConfirm" type="button">仅从网页删除</button>
+    </div>
+  </div>
+</dialog>
+<script>
+const $=id=>document.getElementById(id);
+let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,starting=false,retry;
+let commandPending=false,lastOperation='',powerTargetKey='',powerDirty=false,audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0;
+let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,playStatsAt=0,audioDeliveryError='';
+let systemState=null,systemTimer=null,lastSystemError='',txBusy=false,tsBusy=false,systemLoadBusy=false,controlTokenBusy=false,tailscaleLoginUrl='';
+let pendingDeleteChannel=null;
+
+function message(text,error=false){$('message').textContent=text;$('message').className='message ptt-message'+(error?' error':'');}
+function send(data){if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));else throw Error('控制连接未建立');}
+function commandMessage(text,error=false){message(text,error);for(const id of ['channelmessage','writemessage','powermessage']){const el=$(id);if(!el)continue;el.textContent=text;el.className='message'+(error?' error':'');}}
+function commandBusy(value){
+  commandPending=value;
+  const s=radioState||{},r=s.radio||{};
+  const disabled=ws?.readyState!==1||!s.ready||s.remote_ptt||!!r.is_in_tx||value;
+  for(const id of ['select','tune']){const el=$(id);if(el)el.disabled=disabled;}
+  const main=(s.channels||[]).find(c=>c.id===s.active_channel);
+  const selectedValue=$('channel').value,selected=selectedValue===''?null:Number(selectedValue);
+  const hidden=new Set(s.hidden_channels||[]);
+  const deleteButton=$('channelDelete');
+  if(deleteButton)deleteButton.disabled=disabled||selected===null||!Number.isInteger(selected)||selected===s.active_channel||hidden.has(selected);
+  for(const button of document.querySelectorAll('.channel-restore'))button.disabled=disabled;
+  $('powerapply').disabled=disabled||!main?.power||!!main.power_locked;
+  $('powerlevel').disabled=$('powerapply').disabled;
+  $('ptt').disabled=ws?.readyState!==1||!s.ready||!s.tx_enabled||value;
+  if(!s.tx_enabled&&held)release();
+}
+function setPill(id,text,kind='plain'){
+  const el=$(id);if(!el)return;
+  el.className='status-pill '+kind;
+  const dot=el.querySelector('.dot');if(dot)dot.className='dot';
+  let label=el.querySelector('span:not(.dot)');
+  if(!label){label=document.createElement('span');el.append(label);}
+  label.textContent=text;
+}
+function setStatus(id,text,kind='plain'){
+  const el=$(id);if(!el)return;
+  el.className='status '+kind;
+  const dot=el.querySelector('.status-dot');if(dot)dot.className='status-dot '+kind;
+  let label=el.querySelector('span:not(.status-dot)');
+  if(!label){label=document.createElement('span');el.append(label);}
+  label.textContent=text;
+}
+function setHeaderTx(enabled,pttActive=false){
+  if(pttActive)setPill('headerTx','正在发射','bad');
+  else if(enabled)setPill('headerTx','发射已授权','good');
+  else setPill('headerTx','发射关闭','plain');
+}
+function visibleChannels(){
+  const s=radioState||{},hidden=new Set(s.hidden_channels||[]);
+  return (s.channels||[]).filter(c=>!hidden.has(c.id));
+}
+function fillChannel(){const c=visibleChannels().find(c=>c.id===Number($('channel').value));if(c){$('rx').value=c.rx.toFixed(6);$('tx').value=c.tx.toFixed(6);}}
+function audioEngineLabel(){
+  const state=context?.state;
+  if(!state)return '未启动';
+  if(isAppleMobile()&&listening&&(!iosWarmup||iosWarmup.paused))return '等待触摸恢复';
+  if(state==='running'){
+    if(!listening)return '正在播放';
+    if(audioPackets&&playbackProgressMs()>0)return '正在播放';
+    if(playStatsAt&&performance.now()-playStatsAt<1500)return '正在播放';
+    return '正在启动';
+  }
+  if(state==='suspended')return '等待触摸恢复';
+  if(state==='interrupted')return '被 iPhone 暂停';
+  return state;
+}
+function audioChannelLabel(){
+  if(!audioWS)return '未连接';
+  if(audioWS.readyState===0)return '正在连接';
+  if(audioWS.readyState===1)return '网络已连接';
+  if(audioWS.readyState===2)return '正在关闭';
+  return '连接已断开';
+}
+function setAudioSessionType(type){
+  try{if(navigator.audioSession)navigator.audioSession.type=type;}catch(error){}
+}
+const IOS_SILENT_WAV='data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
+function isAppleMobile(){
+  return /iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+}
+async function prepareIOSMediaPlayback(){
+  if(!isAppleMobile())return true;
+  try{
+    if(!iosWarmup){
+      iosWarmup=new Audio(IOS_SILENT_WAV);
+      iosWarmup.loop=true;iosWarmup.preload='auto';iosWarmup.volume=1;
+      iosWarmup.setAttribute('playsinline','');iosWarmup.setAttribute('webkit-playsinline','');
+      iosWarmup.setAttribute('aria-hidden','true');
+      iosWarmup.style.position='fixed';iosWarmup.style.width='1px';iosWarmup.style.height='1px';
+      iosWarmup.style.left='-10px';iosWarmup.style.bottom='0';iosWarmup.style.opacity='0';
+      document.body.appendChild(iosWarmup);
+      iosWarmup.addEventListener('play',drawAudioInfo);
+      iosWarmup.addEventListener('pause',drawAudioInfo);
+      iosWarmup.load();
+    }
+    if(iosWarmup.paused){
+      const started=iosWarmup.play();
+      if(started&&typeof started.then==='function')await started;
+    }
+    return !iosWarmup.paused;
+  }catch(error){
+    audioDeliveryError='iPhone 媒体唤醒失败：'+(error.message||String(error));
+    drawAudioInfo();
+    return false;
+  }
+}
+function primeAudioContext(){
+  if(!context)return;
+  try{
+    const buffer=context.createBuffer(1,1,context.sampleRate),source=context.createBufferSource();
+    source.buffer=buffer;source.connect(context.destination);source.start(0);
+  }catch(error){}
+  if(context.state!=='running')context.resume().catch(()=>{});
+}
+function decodeRxAudio(payload){
+  const bytes=new Uint8Array(payload);
+  if(rxCodec==='mulaw'){
+    const samples=new Float32Array(bytes.length);
+    for(let i=0;i<bytes.length;i++){
+      const u=(~bytes[i])&255,t=(((u&15)<<3)+132)<<((u>>4)&7);
+      samples[i]=((u&128)?(132-t):(t-132))/32768;
+    }
+    return {samples,rate:16000};
+  }
+  const count=Math.floor(bytes.byteLength/2),pcm=new Int16Array(payload,0,count),samples=new Float32Array(count);
+  for(let i=0;i<count;i++)samples[i]=pcm[i]/32768;
+  return {samples,rate:rxRate};
+}
+function stopDirectPlayback(){
+  for(const source of directPlaybackNodes){
+    try{source.onended=null;source.stop();source.disconnect();}catch(error){}
+  }
+  directPlaybackNodes.clear();rxPlayAt=0;
+}
+function scheduleDirectRx(payload){
+  if(!isAppleMobile()||!context||context.state!=='running')return false;
+  try{
+    const decoded=decodeRxAudio(payload);
+    if(!decoded.samples.length)return false;
+    const buffer=context.createBuffer(1,decoded.samples.length,decoded.rate);
+    buffer.getChannelData(0).set(decoded.samples);
+    const source=context.createBufferSource();source.buffer=buffer;source.connect(context.destination);
+    const earliest=context.currentTime+.12;
+    if(rxPlayAt<earliest)rxPlayAt=earliest;
+    if(rxPlayAt-context.currentTime>1.2){stopDirectPlayback();rxPlayAt=context.currentTime+.12;}
+    source.start(rxPlayAt);
+    rxPlayAt+=buffer.duration;iosPlayedMs+=Math.round(buffer.duration*1000);
+    directPlaybackNodes.add(source);
+    source.onended=()=>{try{source.disconnect();}catch(error){}directPlaybackNodes.delete(source);drawAudioInfo();};
+    return true;
+  }catch(error){
+    audioDeliveryError='iPhone 播放线路出错：'+(error.message||String(error));
+    return false;
+  }
+}
+function playbackProgressMs(){
+  return Math.max(Number(playStats?.playedMs)||0,isAppleMobile()?iosPlayedMs:0);
+}
+function drawAudioInfo(){
+  const now=performance.now(),age=lastAudioAt?now-lastAudioAt:null,recent=age!==null&&age<3000;
+  const stats=playStats||{},iosReady=!isAppleMobile()||(iosWarmup&&!iosWarmup.paused),
+    contextRunning=context?.state==='running'&&iosReady,socketOpen=audioWS?.readyState===1,
+    playedMs=playbackProgressMs(),underruns=Number(stats.underruns)||0;
+  const level=recent?Number(stats.levelPercent)||0:0;
+  let badge='未开启',kind='plain',detail='音频未开启';
+  if(listening){
+    if(audioStarting){badge='准备中';kind='warn';detail='正在启动手机播放器…';}
+    else if(!audioWS||audioWS.readyState===0){badge='连接中';kind='warn';detail='正在连接 N1 音频信道…';}
+    else if(!socketOpen){badge='连接断开';kind='bad';detail='音频连接已断开，正在自动重连…';}
+    else if(!contextRunning){badge='播放器暂停';kind='bad';detail='音频已连接，但手机浏览器暂停了声音输出';}
+    else if(audioPackets){
+      const waiting=!playedMs&&recent;
+      badge=waiting?'等待播放':recent?'正在接收':'等待声音';
+      kind=waiting?'warn':recent?(level>8?'good':'warn'):'good';
+      detail=(recent?'刚刚收到电台音频 · ':'已收到过电台音频 · ')+(audioPackets+' 段');
+    }else{badge='等待声音';kind='warn';detail='音频已连接，还没有收到电台音频';}
+  }
+  if(webRtt!==null)detail+=' · 网页往返 '+webRtt+' ms';
+  if(listening&&stats.ms)detail+=' · 缓冲 '+stats.ms+' ms';
+  if(audioDeliveryError)detail+=' · '+audioDeliveryError;
+  $('audioinfo').textContent=detail;
+  setPill('audioBadge',badge,kind);
+  setText('audioEngine',audioEngineLabel());
+  setText('audioChannel',audioChannelLabel());
+  setText('audioPackets',audioPackets?(audioPackets+' 段 · '+String(stats.rxMs||0)+' 毫秒'):'尚未收到');
+  setText('audioPlayed',audioPackets?(playedMs+' 毫秒'+(underruns?' · '+underruns+' 次断流':'')):'尚未播放');
+  let connectionLog=audioOpenCount?'第 '+audioOpenCount+' 次连接':'尚未连接';
+  if(audioCloseInfo)connectionLog='断线 '+audioCloseInfo+(audioOpenCount?' · 已连过 '+audioOpenCount+' 次':'');
+  else if(audioWS?.readyState===0)connectionLog='正在连接'+(audioOpenCount?' · 已连过 '+audioOpenCount+' 次':'');
+  setText('audioConnectionLog',connectionLog);
+  setText('audioLevelText',recent?(String(stats.levelDb??-60)+' dB · '+level+'%'):'无信号');
+  $('audioLevelBar').style.width=level+'%';
+  let hint='首次按 PTT 会自动开启接收。iPhone 的侧边静音拨片和媒体音量都会影响网页声音。';
+  if(listening&&context&&!contextRunning)hint='手机播放器被系统暂停：轻触本页恢复，同时确认 iPhone 侧边静音拨片已关闭。';
+  else if(audioDeliveryError)hint='播放线路提示：'+audioDeliveryError+'。请轻触页面后重新点“开始收听”。';
+  else if(listening&&socketOpen&&audioPackets&&!playedMs)hint='声音包已到手机，但播放进度仍为 0。请点“测试手机扬声器”，然后重新点“开始收听”。';
+  else if(listening&&socketOpen&&audioPackets)hint='接收音频已进入扬声器播放线路。若仍听不到，请检查静音拨片、媒体音量或是否连接了蓝牙耳机。';
+  else if(listening&&socketOpen&&!audioPackets)hint='网络已经连上。电台静噪未打开或暂时无人讲话时，“等待声音”是正常的。';
+  if(audioCloseInfo)hint+=' 上次音频连接：'+audioCloseInfo+'。';
+  setText('audioHint',hint);
+}
+async function ensureAudioRunning(){
+  if(!context)return false;
+  setAudioSessionType(held?'play-and-record':'playback');
+  if(context.state!=='running'&&!audioResumePending){
+    audioResumePending=true;
+    primeAudioContext();
+    const warmup=prepareIOSMediaPlayback();
+    try{await context.resume();await warmup;}catch(error){}
+    finally{audioResumePending=false;}
+  }else{
+    prepareIOSMediaPlayback().catch(()=>{});
+  }
+  drawAudioInfo();
+  return context.state==='running';
+}
+function stopAudio(){
+  clearTimeout(audioRetry);clearInterval(audioHeartbeat);audioHeartbeat=null;const old=audioWS;audioWS=null;
+  if(old)old.close();
+  stopDirectPlayback();
+  node?.port.postMessage({type:'listen',active:false});drawAudioInfo();
+}
+function connectAudio(resetStats=true){
+  stopAudio();if(!listening||!node)return;
+  if(resetStats){audioPackets=0;lastAudioAt=0;playStats=null;playStatsAt=0;audioDeliveryError='';iosPlayedMs=0;audioCloseInfo='';audioOpenCount=0;stopDirectPlayback();}
+  node.port.postMessage({type:'listen',active:true});
+  const socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/audio?format='+encodeURIComponent($('audioquality').value));
+  audioWS=socket;socket.binaryType='arraybuffer';
+  socket.onopen=()=>{
+    if(socket!==audioWS)return;
+    audioCloseInfo='';audioConnectedAt=performance.now();audioOpenCount++;clearInterval(audioHeartbeat);
+    audioHeartbeat=setInterval(()=>{if(socket===audioWS&&socket.readyState===1){try{socket.send('{"type":"ping"}');}catch(error){}}},5000);
+    drawAudioInfo();
+  };
+  socket.onerror=()=>{if(socket===audioWS){audioCloseInfo='网络连接错误';drawAudioInfo();}};
+  socket.onmessage=async event=>{
+    if(socket!==audioWS||!listening)return;
+    let payload=event.data;
+    if(typeof Blob!=='undefined'&&payload instanceof Blob)payload=await payload.arrayBuffer();
+    if(socket!==audioWS||!listening)return;
+    if(payload instanceof ArrayBuffer){
+      audioPackets++;lastAudioAt=performance.now();
+      if(context?.state!=='running'&&!audioResumePending)ensureAudioRunning().catch(()=>{});
+      try{node.port.postMessage({type:'rx',pcm:payload});audioDeliveryError='';}
+      catch(error){audioDeliveryError='播放线程未接收音频：'+(error.message||String(error));}
+      if(isAppleMobile())scheduleDirectRx(payload);
+      drawAudioInfo();
+      return;
+    }
+    if(typeof payload!=='string')return;
+    const data=JSON.parse(payload);
+    if(data.type==='audio_format'){
+      rxCodec=data.codec==='mulaw'?'mulaw':'pcm';rxRate=data.rate===16000?16000:32000;
+      node.port.postMessage({type:'format',codec:data.codec,rate:data.rate});
+      node.port.postMessage({type:'mode',mode:$('audiomode').value});
+    }
+    else if(data.type==='audio_end')node.port.postMessage({type:'end'});
+  };
+  socket.onclose=event=>{
+    if(socket!==audioWS)return;
+    clearInterval(audioHeartbeat);audioHeartbeat=null;
+    audioCloseInfo='代码 '+String(event.code||0)+(event.reason?' · '+event.reason:'');
+    audioWS=null;stopDirectPlayback();node.port.postMessage({type:'listen',active:false});drawAudioInfo();
+    if(listening)audioRetry=setTimeout(()=>connectAudio(false),1000);
+  };
+  drawAudioInfo();
+}
+async function setupAudio(){
+  setAudioSessionType(held?'play-and-record':'playback');
+  prepareIOSMediaPlayback().catch(()=>{});
+  if(!context){
+    const AudioContextCtor=window.AudioContext||window.webkitAudioContext;
+    if(typeof AudioContextCtor!=='function')throw Error('当前浏览器不支持网页音频播放');
+    try{context=new AudioContextCtor({sampleRate:32000,latencyHint:'interactive'});}
+    catch(error){context=new AudioContextCtor({latencyHint:'interactive'});}
+    primeAudioContext();
+    context.onstatechange=()=>drawAudioInfo();
+  }
+  if(!node){
+    await context.audioWorklet.addModule('/pcm-worklet.js?v=20261205-audio6');
+    node=new AudioWorkletNode(context,'radio-pcm',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
+    playbackGain=context.createGain();
+    playbackGain.gain.value=isAppleMobile()?0:1;
+    node.connect(playbackGain);playbackGain.connect(context.destination);
+    // A disconnected one-input worklet may be treated as inactive by iOS Safari.
+    // Keep a silent source connected so microphone capture and receive diagnostics keep running.
+    try{keepAlive=context.createConstantSource();keepAlive.offset.value=0;keepAlive.connect(node);keepAlive.start();}catch(error){keepAlive=null;}
+    node.onprocessorerror=()=>{audioDeliveryError='手机播放线程崩溃，请重新打开网页';drawAudioInfo();};
+    node.port.onmessage=({data})=>{
+      if(data.type==='pcm'&&active&&held&&ws?.readyState===1){
+        if(ws.bufferedAmount>16000){release();message('网络拥塞，已结束发射',true);return;}
+        ws.send(data.pcm);
+      }
+      if(data.type==='buffer'){playStats=data;playStatsAt=performance.now();drawAudioInfo();}
+    };
+  }
+  await ensureAudioRunning();
+}
+async function startListening(){
+  if(audioStarting)return;
+  audioStarting=true;drawAudioInfo();
+  try{
+    setAudioSessionType('playback');primeAudioContext();
+    await setupAudio();
+    listening=true;$('listen').textContent='停止收听';
+    connectAudio();drawAudioInfo();
+  }finally{audioStarting=false;drawAudioInfo();}
+}
+async function testSpeaker(){
+  try{
+    setAudioSessionType('playback');primeAudioContext();
+    await setupAudio();
+    if(!(await ensureAudioRunning()))throw Error('手机浏览器暂停了播放器，请轻触页面后再试');
+    const seconds=.72,count=Math.max(1,Math.round(context.sampleRate*seconds));
+    const tone=context.createBuffer(1,count,context.sampleRate),channel=tone.getChannelData(0);
+    for(let i=0;i<count;i++){
+      const t=i/context.sampleRate,envelope=Math.min(1,t/.025,(seconds-t)/.12);
+      channel[i]=Math.sin(2*Math.PI*880*t)*Math.max(0,envelope)*.16;
+    }
+    const source=context.createBufferSource();source.buffer=tone;source.connect(context.destination);
+    source.onended=()=>{try{source.disconnect();}catch(error){}drawAudioInfo();};
+    source.start();
+    message('测试音已通过接收播放线路播放；若无声音，请检查 iPhone 侧边静音拨片、媒体音量和蓝牙耳机。');
+  }catch(error){message('扬声器测试失败：'+error.message,true);drawAudioInfo();}
+}
+function cleanupMic(){if(source)source.disconnect();if(filter)filter.disconnect();source=null;filter=null;if(mic)mic.getTracks().forEach(t=>t.stop());mic=null;}
+function release(){held=false;active=false;setAudioSessionType('playback');primeAudioContext();if(node)node.port.postMessage({type:'tx',active:false});if(ws?.readyState===1)ws.send(JSON.stringify({type:'ptt_stop'}));cleanupMic();$('ptt').classList.remove('on');$('ptt').textContent='按住讲话 · PTT';setHeaderTx(radioState?.tx_enabled,false);}
+async function press(e){
+  e.preventDefault();if(held||starting||!radioState?.ready||!radioState.tx_enabled)return;
+  held=true;starting=true;setAudioSessionType('play-and-record');primeAudioContext();
+  try{
+    if(e.pointerId!==undefined)$('ptt').setPointerCapture(e.pointerId);
+    const mediaDevices=navigator.mediaDevices;
+    if(!mediaDevices||typeof mediaDevices.getUserMedia!=='function')throw new Error('当前地址不允许使用麦克风，请通过 HTTPS / Tailscale Serve 访问 N1，或在本机 localhost 调试');
+    await setupAudio();
+    if(!listening){listening=true;$('listen').textContent='停止收听';connectAudio();}
+    await ensureAudioRunning();
+    const stream=await mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    if(!held){stream.getTracks().forEach(t=>t.stop());return;}
+    mic=stream;source=context.createMediaStreamSource(stream);filter=context.createBiquadFilter();filter.type='lowpass';filter.frequency.value=6500;source.connect(filter);filter.connect(node);
+    send({type:'ptt_start'});message('正在请求 PTT…');
+  }catch(error){release();message(error.message,true);}finally{starting=false;}
+}
+$('ptt').onpointerdown=press;
+['pointerup','pointercancel','lostpointercapture'].forEach(event=>$('ptt').addEventListener(event,release));
+window.addEventListener('pointerup',()=>{if(held)release();});
+window.addEventListener('blur',release);window.addEventListener('pagehide',release);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){release();return;}
+  if(listening){ensureAudioRunning();if(!audioWS||audioWS.readyState>1)connectAudio();}
+});
+document.addEventListener('pointerdown',()=>{if(listening){prepareIOSMediaPlayback().catch(()=>{});ensureAudioRunning();}},{passive:true});
+function render(s){
+  radioState=s;
+  const r=s.radio||{},info=s.info||{},allChannels=s.channels||[];
+  const hiddenIds=new Set((s.hidden_channels||[]).map(Number));
+  const channels=allChannels.filter(c=>!hiddenIds.has(c.id));
+  const hiddenChannels=allChannels.filter(c=>hiddenIds.has(c.id)).sort((a,b)=>a.id-b.id);
+  setPill('headerServer',s.ready?'电台在线':s.connected?'正在初始化':'网关离线',s.ready?'good':s.connected?'warn':'bad');
+  $('radioerror').textContent=s.error||'';
+  const mainChannel=s.active_channel??r.channel;
+  const current=allChannels.find(c=>c.id===mainChannel);
+  const received=allChannels.find(c=>c.id===r.channel);
+  const powerNames={low:'低功率',medium:'中功率',high:'高功率'};
+  const powerKey=String(mainChannel)+':'+!!info.support_medium_power;
+  if(powerKey!==powerTargetKey){
+    powerTargetKey=powerKey;powerDirty=false;$('powerlevel').replaceChildren();
+    for(const level of (info.support_medium_power?['low','medium','high']:['low','high'])){const o=document.createElement('option');o.value=level;o.textContent=powerNames[level];$('powerlevel').append(o);}
+  }
+  $('powercurrent').textContent=current?'主信道 '+(current.id+1)+' · '+current.name+' · 当前 '+(powerNames[current.power]||'读取中')+(current.power_locked?'（已锁定）':''):'等待读取主信道功率';
+  if(!powerDirty&&current?.power)$('powerlevel').value=current.power;
+  $('currentchannel').textContent=current?'主工作信道：'+(current.id+1)+' · '+current.name+' · '+current.rx.toFixed(6)+' MHz':'主工作信道：等待电台';
+  const badgeText=channels.length?'网页可用 '+channels.length+' 个'+(hiddenChannels.length?' · 已移除 '+hiddenChannels.length:'')
+    :allChannels.length?'信道已全部从网页移除':'等待载入';
+  setPill('channelBadge',badgeText,channels.length?'good':allChannels.length?'warn':'plain');
+  $('frequency').replaceChildren(document.createTextNode(current?current.rx.toFixed(6)+' ':'— '));
+  const small=document.createElement('small');small.textContent='MHz · RX';$('frequency').append(small);
+  $('transmitfrequency').textContent='TX '+(current?current.tx.toFixed(6):'—')+' MHz'+(current?' · '+current.name:'');
+  const modeText=r.is_in_tx?'电台正在发射':r.is_in_rx?'正在接收 · '+(received?.name||'第 '+(r.channel+1)+' 信道'):s.ready?'待机':'等待电台';
+  const modeDot=document.createElement('span');modeDot.className='status-dot '+(r.is_in_tx?'bad':s.ready?'good':'plain');
+  $('mode').replaceChildren(modeDot,document.createTextNode(modeText));
+  $('rssi').style.width=(r.rssi_raw??0)/15*100+'%';
+  $('rssilabel').textContent=r.rssi_raw==null?'RSSI 不可用（固件未提供）':'RSSI '+r.rssi_raw+' / 15'+(received?' · 接收信道 '+(received.id+1)+' '+received.name:'');
+  $('firmware').textContent=info.firmware?'固件 '+info.firmware:'';
+  $('ptt').disabled=!s.ready||!s.tx_enabled;
+  setPill('pttPermission',s.tx_enabled?'可手动发射':'只读',s.tx_enabled?'warn':'plain');
+  $('txhint').textContent=!s.tx_enabled?'真实发射开关未启用':s.ready?'使用当前网页设备的麦克风':'等待电台就绪';
+  setHeaderTx(!!s.tx_enabled,!!r.is_in_tx);
+  $('record').checked=s.recording;
+  const selected=$('channel').value;
+  const signature=[...allChannels].sort((a,b)=>a.id-b.id).map(c=>c.id+':'+c.name+':'+c.rx+':'+c.tx).join('|')+'#hidden='+[...hiddenIds].sort((a,b)=>a-b).join(',');
+  let selectionChanged=false;
+  if($('channel').dataset.signature!==signature){
+    $('channel').replaceChildren();
+    for(const c of [...channels].sort((a,b)=>a.id-b.id)){const o=document.createElement('option');o.value=c.id;o.textContent=(c.id+1)+' · '+(c.name||'未命名')+' · '+c.rx.toFixed(6);$('channel').append(o);}
+    const keep=selected!==''&&channels.some(c=>String(c.id)===selected);
+    const fallback=channels.find(c=>c.id===mainChannel)||channels[0];
+    selectionChanged=!keep;
+    $('channel').value=keep?selected:fallback?String(fallback.id):'';
+    $('channel').dataset.signature=signature;
+  }
+  $('channel').disabled=!channels.length;
+  const hiddenPanel=$('hiddenChannelsPanel'),hiddenList=$('hiddenChannelsList');
+  hiddenPanel.hidden=!hiddenChannels.length;
+  setText('hiddenChannelsCount',hiddenChannels.length?hiddenChannels.length+' 个':'');
+  hiddenList.replaceChildren();
+  for(const c of hiddenChannels){
+    const item=document.createElement('div'),meta=document.createElement('div'),name=document.createElement('span'),freq=document.createElement('span'),button=document.createElement('button');
+    item.className='hidden-channel-item';meta.className='hidden-channel-meta';
+    name.className='hidden-channel-name';name.textContent=(c.id+1)+' · '+(c.name||'未命名');
+    freq.className='hidden-channel-freq';freq.textContent='RX '+c.rx.toFixed(6)+' MHz · TX '+c.tx.toFixed(6)+' MHz';
+    meta.append(name,freq);
+    button.type='button';button.className='secondary channel-restore';button.dataset.channel=c.id;button.textContent='恢复显示';
+    button.setAttribute('aria-label','恢复第 '+(c.id+1)+' 信道到网页列表');
+    item.append(meta,button);hiddenList.append(item);
+  }
+  if(selectionChanged||(!$('rx').value&&!$('tx').value))fillChannel();
+  if(s.operation?.id){
+    const key=s.operation.id+':'+s.operation.state;
+    if(key!==lastOperation){
+      lastOperation=key;commandMessage(s.operation.message,s.operation.state==='error');commandPending=s.operation.state==='running';
+      if(s.operation.action==='power'&&s.operation.state==='done'){powerDirty=false;if(current?.power)$('powerlevel').value=current.power;}
+    }
+  }
+  commandBusy(commandPending);
+  if((!s.ready||!s.tx_enabled)&&held)release();
+}
+function connect(){
+  clearTimeout(retry);if(ws)ws.close();
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/control');ws.binaryType='arraybuffer';
+  ws.onopen=()=>{
+    $('login').hidden=true;$('panel').hidden=false;loadFiles();loadSystem();
+    ws.send(JSON.stringify({type:'ping',sent:performance.now()}));
+    if(listening&&!audioWS)connectAudio();
+  };
+  ws.onmessage=event=>{
+    if(event.data instanceof ArrayBuffer)return;
+    const data=JSON.parse(event.data);
+    if(data.type==='status')render(data);
+    else if(data.type==='pong'&&Number.isFinite(data.sent)){webRtt=Math.round(performance.now()-data.sent);drawAudioInfo();}
+    else if(data.type==='ptt'){
+      if(data.active&&!held){send({type:'ptt_stop'});return;}
+      active=data.active;node?.port.postMessage({type:'tx',active});
+      $('ptt').classList.toggle('on',active);$('ptt').textContent=active?'正在讲话 · 松开结束':'按住讲话 · PTT';
+      message(active?'PTT 已授予':'PTT 已结束');setHeaderTx(radioState?.tx_enabled,active);
+      if(!active){held=false;cleanupMic();}
+    }
+    else if(data.type==='error'){commandBusy(false);release();commandMessage(data.message,true);}
+    else if(data.type==='ok'){commandBusy(false);commandMessage(data.message);}
+  };
+  ws.onclose=()=>{
+    release();commandBusy(false);lastOperation='';setPill('headerServer','控制连接断开','bad');$('ptt').disabled=true;
+    message('连接已断开，正在尝试恢复；PTT 不会自动恢复。',true);
+    retry=setTimeout(async()=>{const r=await fetch('/recordings').catch(()=>null);if(r?.ok)connect();else{listening=false;stopAudio();$('listen').textContent='开始收听';$('login').hidden=false;$('panel').hidden=true;}},3000);
+  };
+}
+$('loginform').onsubmit=async e=>{
+  e.preventDefault();
+  try{
+    const response=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:$('secret').value})});
+    if(!response.ok)throw Error(await response.text());
+    $('secret').value='';connect();
+  }catch(error){$('loginerror').textContent=error.message;}
+};
+$('listen').onclick=async()=>{
+  try{
+    if(listening){listening=false;stopAudio();$('listen').textContent='开始收听';drawAudioInfo();}
+    else await startListening();
+  }catch(error){message(error.message,true);}
+};
+$('speakerTest').onclick=testSpeaker;
+$('audioquality').onchange=()=>{if(listening)connectAudio();};
+$('audiomode').onchange=()=>{node?.port.postMessage({type:'mode',mode:$('audiomode').value});};
+$('fill').onclick=fillChannel;$('channel').onchange=fillChannel;
+$('powerlevel').onchange=()=>{powerDirty=true;};
+$('powerapply').onclick=()=>{try{if(!radioState?.ready)throw Error('请等待电台就绪');commandBusy(true);commandMessage('正在保存主信道发射功率，请等待回读确认…');send({type:'power',channel:radioState.active_channel,level:$('powerlevel').value});}catch(e){commandBusy(false);commandMessage(e.message,true);}};
+$('select').onclick=()=>{try{commandBusy(true);commandMessage('正在切换到第 '+(Number($('channel').value)+1)+' 信道，请等待电台确认…');send({type:'select',channel:Number($('channel').value)});}catch(e){commandBusy(false);commandMessage(e.message,true);}};
+$('tune').onclick=()=>{try{if(!$('rx').value.trim()||!$('tx').value.trim())throw Error('请填写接收和发射频率');commandBusy(true);commandMessage('正在写入频率并切换信道，请等待电台确认…');send({type:'tune',channel:Number($('channel').value),rx:Number($('rx').value),tx:Number($('tx').value)});}catch(e){commandBusy(false);commandMessage(e.message,true);}};
+$('channelDelete').onclick=()=>{
+  try{
+    if(commandPending)return;
+    if(!radioState?.ready)throw Error('请等待电台就绪后再管理信道');
+    if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('请结束当前发射后再管理信道');
+    const channelId=Number($('channel').value);
+    if(!Number.isInteger(channelId))throw Error('请先选择一个网页可见信道');
+    if(channelId===radioState.active_channel)throw Error('当前主信道不能从网页移除，请先切换到其他信道');
+    const hidden=new Set((radioState.hidden_channels||[]).map(Number));
+    if(hidden.has(channelId))throw Error('该信道已经不在网页列表中');
+    const channel=(radioState.channels||[]).find(c=>c.id===channelId);
+    if(!channel)throw Error('找不到所选信道，请刷新后重试');
+    pendingDeleteChannel=channelId;
+    $('channelDeleteSummary').textContent='第 '+(channel.id+1)+' 信道 · '+(channel.name||'未命名')+' · '+channel.rx.toFixed(6)+' MHz 将不再显示在网页列表中，可稍后从“已移除”区域恢复。';
+    const dialog=$('channelDeleteDialog');
+    if(typeof dialog.showModal!=='function')throw Error('当前浏览器不支持确认对话框');
+    if(!dialog.open)dialog.showModal();
+  }catch(error){pendingDeleteChannel=null;commandMessage(error.message,true);}
+};
+$('channelDeleteCancel').onclick=()=>{
+  if(commandPending)return;
+  pendingDeleteChannel=null;$('channelDeleteDialog').close();
+};
+$('channelDeleteDialog').addEventListener('cancel',event=>{
+  if(commandPending){event.preventDefault();return;}
+  pendingDeleteChannel=null;
+});
+$('channelDeleteConfirm').onclick=async()=>{
+  if(commandPending||pendingDeleteChannel===null)return;
+  const channelId=pendingDeleteChannel;
+  commandBusy(true);commandMessage('正在从 N1 网页信道列表移除第 '+(channelId+1)+' 信道…');
+  try{
+    const result=await apiJSON('/api/channels/visibility',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channel:channelId,visible:false,confirm:true})});
+    radioState={...radioState,hidden_channels:result.hidden_channels};
+    render(radioState);
+    pendingDeleteChannel=null;$('channelDeleteDialog').close();
+    commandMessage(result.message);
+    await loadSystem();
+  }catch(error){commandMessage('从网页移除失败：'+error.message,true);}
+  finally{commandBusy(false);}
+};
+$('hiddenChannelsList').addEventListener('click',async event=>{
+  const button=event.target.closest('button.channel-restore');
+  if(!button||commandPending)return;
+  const channelId=Number(button.dataset.channel);
+  if(!Number.isInteger(channelId))return;
+  commandBusy(true);commandMessage('正在恢复第 '+(channelId+1)+' 信道到网页列表…');
+  try{
+    const result=await apiJSON('/api/channels/visibility',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channel:channelId,visible:true})});
+    radioState={...radioState,hidden_channels:result.hidden_channels};
+    render(radioState);
+    commandMessage(result.message);
+    await loadSystem();
+  }catch(error){commandMessage('恢复信道失败：'+error.message,true);}
+  finally{commandBusy(false);}
+});
+function setText(id,text){const el=$(id);if(el)el.textContent=text;}
+function systemMessage(text,error=false){const el=$('systemMessage');if(!el)return;el.textContent=text;el.className='message'+(error?' error':'');}
+async function apiJSON(url,options={}){
+  const response=await fetch(url,{cache:'no-store',...options});
+  const body=await response.text();
+  if(!response.ok)throw Error(body||('请求失败 HTTP '+response.status));
+  if(!body)return {};
+  try{return JSON.parse(body);}catch{throw Error('服务器返回了无效数据');}
+}
+function formatUptime(seconds){
+  const value=Math.max(0,Number(seconds)||0),days=Math.floor(value/86400),hours=Math.floor(value%86400/3600),minutes=Math.floor(value%3600/60);
+  if(days)return days+' 天 '+hours+' 小时';
+  if(hours)return hours+' 小时 '+minutes+' 分';
+  return Math.max(1,minutes)+' 分钟';
+}
+function renderSystem(data){
+  systemState=data;
+  const server=data.server||{},gateway=data.gateway||{},radio=data.radio||{},ts=data.tailscale||{};
+  setStatus('healthWeb',server.online?'在线':'异常',server.online?'good':'bad');
+  setText('sysWebVersion',server.version||'—');
+  setText('sysUptime',server.uptime_seconds==null?'—':formatUptime(server.uptime_seconds));
+  setText('sysLanUrl',server.lan_url||'—');
+  setText('sysCurrentUrl',server.current_url||location.origin);
+  setStatus('healthGateway',gateway.ready?'在线':gateway.connected?'正在初始化':'网关离线',gateway.ready?'good':gateway.connected?'warn':'bad');
+  setText('sysGateway',gateway.connected?'已连接':'未连接');
+  setText('sysRadioReady',gateway.ready?'已完成':'等待完成');
+  setStatus('healthRadio',radio.ptt_active?'正在发射':gateway.ready?'在线':'待机',radio.ptt_active?'bad':gateway.ready?'good':'plain');
+  setText('sysRadioState',gateway.ready?'通讯正常':'等待电台');
+  setText('sysRecording',radio.recording?'已开启':'已关闭');
+  setText('sysPtt',radio.ptt_active?'正在发射':'空闲');
+
+  const txEnabled=!!radio.tx_enabled,pttActive=!!radio.ptt_active||!!radioState?.radio?.is_in_tx;
+  $('txToggle').checked=txEnabled;
+  $('txToggle').disabled=txBusy||!systemState;
+  setPill('txSettingBadge',txEnabled?'已授权':'已关闭',txEnabled?'warn':'plain');
+  $('txDot').className='status-dot '+(txEnabled?'warn':'plain');
+  setText('txStateText',txEnabled?'真实发射已授权；只有按下 PTT 才会发射':'真实发射已关闭，网页只能收听和设置');
+  setHeaderTx(txEnabled,pttActive);
+
+  if(ts.online)tailscaleLoginUrl='';
+  else if(ts.login_url)tailscaleLoginUrl=ts.login_url;
+  const tsKind=!ts.installed?'bad':!ts.running?'bad':ts.online?'good':(ts.backend_state==='NeedsLogin'?'warn':ts.error?'bad':'plain');
+  const tsLabel=!ts.installed?'未安装':!ts.running?'服务未运行':ts.online?'在线':(ts.state_label||ts.backend_state||'未连接');
+  setStatus('healthTailscale',tsLabel,tsKind);
+  setText('tsRunning',!ts.installed?'未安装':!ts.running?'未运行':(ts.state_label||ts.backend_state||'未知')+(ts.login_pending?' · 等待登录':''));
+  setText('tsHostname',ts.hostname||'—');
+  setText('tsIps',(ts.ips||[]).length?(ts.ips||[]).join('、'):'尚未分配');
+  setText('tsDns',ts.dns_name||'尚未分配');
+  setText('tsServe',ts.serve_enabled?'已启用':'未启用');
+  setText('tsServeAddress',ts.serve_url?'Tailnet 网页地址：'+ts.serve_url:'Serve 尚未配置。登录 Tailscale 后可一键启用 N1 网页访问。');
+  const errorText=ts.error||'';
+  setText('tsError',errorText);$('tsError').hidden=!errorText;
+
+  const canLogin=!!ts.installed&&!!ts.running&&!ts.online;
+  const loginBtn=$('tsLogin');loginBtn.disabled=tsBusy||!canLogin;
+  loginBtn.textContent=ts.backend_state==='NeedsLogin'?'生成新的 Tailscale 登录链接':'生成 Tailscale 登录链接';
+  $('tsOpenLogin').hidden=!(tailscaleLoginUrl&&!ts.online);
+  $('tsServeBtn').disabled=tsBusy||!ts.online||!!ts.serve_enabled;
+  $('tsCopy').disabled=tsBusy||!ts.serve_url;
+  let hint='Tailscale 尚未连接';
+  if(!ts.installed)hint='Tailscale 组件未安装，请先检查 N1 部署。';
+  else if(!ts.running)hint='Tailscale 守护进程未运行，请检查 N1 自启动日志。';
+  else if(ts.online&&ts.serve_enabled)hint='已通过 Tailnet 提供 HTTPS 网页访问；登录链接已从页面内存清除。';
+  else if(ts.online)hint='已登录 Tailnet，可启用 Serve 网页访问。';
+  else if(ts.backend_state==='NeedsLogin')hint='等待你完成一次性登录。登录成功后，状态会自动刷新。';
+  else if(ts.backend_state==='Starting')hint='Tailscale 正在连接，请稍候。';
+  setText('tsHint',hint);
+  commandBusy(commandPending);
+}
+async function loadSystem(){
+  if(systemLoadBusy||ws?.readyState!==1)return;
+  systemLoadBusy=true;const button=$('sysRefresh');if(button){button.disabled=true;button.textContent='刷新中…';}
+  try{
+    const data=await apiJSON('/api/system');
+    lastSystemError='';renderSystem(data);
+  }catch(error){
+    const text='状态读取失败：'+error.message;if(text!==lastSystemError){lastSystemError=text;systemMessage(text,true);}
+    setStatus('healthWeb','服务异常','bad');
+  }finally{
+    systemLoadBusy=false;if(button){button.disabled=false;button.textContent='刷新状态';}
+  }
+}
+function openTailscaleLogin(){
+  if(!tailscaleLoginUrl){systemMessage('登录链接尚未生成，请先点击“生成 Tailscale 登录链接”。',true);return false;}
+  const popup=window.open('about:blank','n7500TailscaleLogin');
+  if(!popup){systemMessage('浏览器拦截了新窗口，请允许此站点打开弹窗后重试。',true);return false;}
+  try{popup.opener=null;popup.location.replace(tailscaleLoginUrl);return true;}
+  catch{popup.close();systemMessage('无法打开 Tailscale 登录页，请重试。',true);return false;}
+}
+function controlTokenMessage(text,error=false){
+  const el=$('controlTokenMessage');if(!el)return;
+  el.textContent=text;el.className='message'+(error?' error':'');
+}
+async function saveControlToken(event){
+  event.preventDefault();
+  if(controlTokenBusy)return;
+  const token=$('newControlToken').value,confirmed=$('confirmControlToken').value;
+  if(token.length<6||token.length>32){controlTokenMessage('控制台密钥必须为 6～32 位。',true);return;}
+  if(/\s/.test(token)){controlTokenMessage('控制台密钥不能包含空格或换行。',true);return;}
+  if(token!==confirmed){controlTokenMessage('两次输入的控制台密钥不一致。',true);return;}
+  const button=$('controlTokenSave');controlTokenBusy=true;button.disabled=true;
+  controlTokenMessage('正在保存控制台密钥…');
+  try{
+    const result=await apiJSON('/api/settings/control-token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,confirm:true})});
+    $('newControlToken').value='';$('confirmControlToken').value='';
+    controlTokenMessage(result.message||'控制台密钥已保存。');
+  }catch(error){controlTokenMessage('控制台密钥保存失败：'+error.message,true);}
+  finally{controlTokenBusy=false;button.disabled=false;}
+}
+$('controlTokenForm').onsubmit=saveControlToken;
+
+async function saveTx(enabled){
+  if(txBusy)return;
+  txBusy=true;$('txToggle').disabled=true;
+  systemMessage(enabled?'正在开启真实发射许可…':'正在关闭真实发射许可…');
+  try{
+    const result=await apiJSON('/api/settings/tx',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled,confirm:enabled})});
+    systemMessage(result.message||(enabled?'真实发射已开启':'真实发射已关闭'));
+    if(radioState)radioState.tx_enabled=result.tx_enabled;
+    await loadSystem();
+  }catch(error){
+    $('txToggle').checked=!enabled;
+    systemMessage('发射设置失败：'+error.message,true);
+  }finally{
+    txBusy=false;$('txToggle').disabled=!systemState;
+  }
+}
+$('txToggle').onchange=()=>{
+  if(txBusy)return;
+  if($('txToggle').checked){
+    $('txToggle').checked=false;
+    const dialog=$('txDialog');
+    if(typeof dialog.showModal==='function')dialog.showModal();
+    else if(confirm('开启后按下 PTT 会让电台真实发射。确认开启？'))saveTx(true);
+    else systemMessage('已取消开启真实发射。');
+  }else{
+    saveTx(false);
+  }
+};
+$('txConfirm').onclick=()=>{$('txDialog').close();saveTx(true);};
+$('txCancel').onclick=()=>{$('txDialog').close();systemMessage('已取消开启真实发射。');};
+
+$('tsLogin').onclick=async()=>{
+  if(tsBusy)return;
+  const current=systemState?.tailscale||{};
+  if(current.online){await loadSystem();return;}
+  let popup=window.open('about:blank','n7500TailscaleLogin');
+  if(popup)popup.opener=null;
+  tsBusy=true;$('tsLogin').disabled=true;$('tsOpenLogin').hidden=true;
+  systemMessage('正在生成一次性 Tailscale 登录链接…');
+  try{
+    const result=await apiJSON('/api/tailscale/login',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const ts=result.tailscale||{};
+    if(ts.login_url){tailscaleLoginUrl=ts.login_url;}
+    else if(ts.online)tailscaleLoginUrl='';
+    if(ts.online){
+      if(popup)popup.close();
+      systemMessage(ts.serve_enabled?'Tailscale 已登录并启用网页访问。':'Tailscale 已登录，请启用网页访问。');
+    }else if(tailscaleLoginUrl){
+      if(popup){
+        try{popup.location.replace(tailscaleLoginUrl);systemMessage('Tailscale 登录页已在新窗口打开，请由你本人完成登录。');}
+        catch{popup.close();$('tsOpenLogin').hidden=false;systemMessage('请在本次会话中点击“打开 Tailscale 登录页”完成登录。');}
+      }else{
+        $('tsOpenLogin').hidden=false;systemMessage('浏览器拦截了新窗口。请点击“打开 Tailscale 登录页”。');
+      }
+    }else{
+      if(popup)popup.close();
+      systemMessage('Tailscale 尚未返回登录入口，请稍后刷新状态重试。',true);
+    }
+    await loadSystem();
+  }catch(error){
+    if(popup)popup.close();
+    systemMessage('Tailscale 登录操作失败：'+error.message,true);
+  }finally{
+    tsBusy=false;if(systemState)renderSystem(systemState);
+  }
+};
+$('tsOpenLogin').onclick=openTailscaleLogin;
+$('tsServeBtn').onclick=async()=>{
+  if(tsBusy)return;
+  tsBusy=true;$('tsServeBtn').disabled=true;
+  systemMessage('正在配置 Tailscale Serve（仅 Tailnet，不启用 Funnel）…');
+  try{
+    const result=await apiJSON('/api/tailscale/serve',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    if(result.tailscale)renderSystem({...systemState,tailscale:result.tailscale});
+    systemMessage('Tailscale 网页访问已启用。');
+    await loadSystem();
+  }catch(error){systemMessage('启用 Tailscale 网页访问失败：'+error.message,true);}
+  finally{tsBusy=false;if(systemState)renderSystem(systemState);}
+};
+async function copyText(text){
+  if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);return;}
+  const area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.opacity='0';document.body.append(area);area.select();
+  const ok=document.execCommand('copy');area.remove();if(!ok)throw Error('复制失败');
+}
+$('tsCopy').onclick=async()=>{
+  const address=systemState?.tailscale?.serve_url||'';
+  if(!address)return;
+  try{await copyText(address);systemMessage('Tailscale Serve 地址已复制。');}
+  catch(error){systemMessage('复制失败：'+error.message,true);}
+};
+
+$('record').onchange=()=>{try{send({type:'record',enabled:$('record').checked});}catch(error){$('record').checked=radioState?.recording??false;message(error.message,true);}};
+function fileTime(name){
+  const match=/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})-(rx|tx)-/.exec(name||'');
+  if(!match)return name||'录音文件';
+  return match[1]+'-'+match[2]+'-'+match[3]+' '+match[4]+':'+match[5]+':'+match[6]+' UTC · '+match[7].toUpperCase();
+}
+function fileSize(bytes){const value=Number(bytes)||0;return value>=1048576?(value/1048576).toFixed(1)+' MB':Math.max(1,Math.round(value/1024))+' KB';}
+async function loadFiles(){
+  if(!ws||ws.readyState!==1)return;
+  try{
+    const files=await apiJSON('/recordings');const list=$('files');list.replaceChildren();
+    if(!files.length){const empty=document.createElement('div');empty.className='file-empty';empty.textContent='暂无已完成录音';list.append(empty);return;}
+    for(const file of files){
+      const li=document.createElement('li'),link=document.createElement('a'),span=document.createElement('span'),size=document.createElement('span');
+      link.href='/recordings/'+encodeURIComponent(file.name);link.download=file.name;span.textContent=fileTime(file.name);size.textContent=fileSize(file.size);
+      link.append(span,size);li.append(link);list.append(li);
+    }
+  }catch(error){systemMessage('录音列表加载失败：'+error.message,true);}
+}
+$('refresh').onclick=loadFiles;
+$('sysRefresh').onclick=loadSystem;
+setInterval(()=>{if(ws?.readyState===1)loadFiles();},20000);
+setInterval(()=>{if(ws?.readyState===1)loadSystem();},20000);
+setInterval(()=>{if(ws?.readyState===1)ws.send(JSON.stringify({type:'ping',sent:performance.now()}));},5000);
+loadFiles();
+loadSystem();
+fetch('/recordings').then(response=>{if(response.ok)connect();}).catch(()=>{});
+</script>
+</html>

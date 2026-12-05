@@ -1,0 +1,820 @@
+"""Software integration tests; no physical radio and no on-air transmission."""
+import asyncio
+import contextlib
+import json
+import math
+from pathlib import Path
+import struct
+import tempfile
+import time
+import unittest
+import wave
+from aiohttp import ClientSession, CookieJar, WSMsgType
+from aiohttp.test_utils import TestServer
+from app import create_app, Radio
+from audio import SbcEncoder, SbcDecoder, Recorder, RATE
+from streaming import AudioSubscriber,VoiceEncoder
+from protocol import gaia, GaiaParser, AudioParser, audio_data, status_dict, decode_channel, patch_channel_frequencies, channel_power, patch_channel_power, settings_dict, patch_active_channel, p, END
+
+
+class CodecTests(unittest.TestCase):
+    def test_voice_stream_is_quarter_pcm_bandwidth_and_decodes(self):
+        pcm=struct.pack('<'+'h'*32000,*[round(8000*math.sin(2*math.pi*1000*n/RATE)) for n in range(32000)])
+        encoder=VoiceEncoder()
+        encoded=b''.join(encoder.encode(pcm[i:i+1280]) for i in range(0,len(pcm),1280))+encoder.finish()
+        self.assertEqual(len(encoded),16000)
+        self.assertEqual(len(pcm),4*len(encoded))
+        decoded=[]
+        for byte in encoded:
+            u=(~byte)&255;t=(((u&15)<<3)+132)<<((u>>4)&7)
+            decoded.append(132-t if u&128 else t-132)
+        rms=math.sqrt(sum(x*x for x in decoded)/len(decoded))
+        self.assertGreater(rms,3000);self.assertLess(rms,7000)
+
+    def test_power_patch_only_changes_two_power_bits(self):
+        original=bytearray(25)
+        original[13]=0xbd
+        original[15:25]='友好中继'.encode('gbk').ljust(10,b'\0')
+        original=bytes(original)
+        for level in ('low','medium','high'):
+            updated=patch_channel_power(original,level)
+            self.assertEqual(updated[:13]+updated[14:],original[:13]+original[14:])
+            self.assertEqual(updated[13]&~0x42,original[13]&~0x42)
+            self.assertEqual(channel_power(decode_channel(updated)),level)
+        with self.assertRaises(ValueError):patch_channel_power(original,'turbo')
+
+    def test_select_channel_preserves_b_selects_a_and_stops_scan(self):
+        original=bytearray(range(22))
+        original[0]=0x4b
+        original[9]=0x02
+        original[1]=0xe5 # scan, call-mode, selected B, squelch 5
+        updated=patch_active_channel(bytes(original),19)
+        self.assertEqual(settings_dict(updated),dict(channel_a=19,channel_b=43,selected_vfo=1,scan=False))
+        self.assertEqual(updated[1]&0x4f,original[1]&0x4f)
+        self.assertEqual(updated[2:9]+updated[10:],original[2:9]+original[10:])
+
+    def test_legacy_chinese_channel_names_and_opaque_write(self):
+        for encoding, name in [('gbk','友好中继'), ('utf-8','北京'), ('ascii','LOCAL')]:
+            original=bytearray(25)
+            original[13]=0x55
+            original[14]=0xa0
+            encoded=name.encode(encoding)
+            original[15:25]=encoded.ljust(10,b'\x00')
+            original=bytes(original)
+            self.assertEqual(decode_channel(original).name_str,name)
+            updated=patch_channel_frequencies(original,439.125,431.125)
+            self.assertEqual(updated[:1]+updated[9:],original[:1]+original[9:])
+            self.assertEqual(decode_channel(updated).rx_freq,439.125)
+            self.assertEqual(decode_channel(updated).tx_freq,431.125)
+            self.assertEqual(decode_channel(updated).name_str,name)
+
+    def test_unrecognized_name_bytes_do_not_break_status(self):
+        raw=bytes(15)+b'\xff'*10
+        self.assertIn('\ufffd',decode_channel(raw).name_str)
+        self.assertEqual(patch_channel_frequencies(raw,145.5,145.5)[15:],raw[15:])
+
+    def test_fragmented_gaia_and_resynchronization(self):
+        wire=gaia(20,b'\x00\x80\x00',True)
+        parser=GaiaParser(); result=[]
+        for byte in b'noise'+wire+wire:
+            result.extend(parser.feed(bytes([byte])))
+        self.assertEqual(result,[(20,True,b'\x00\x80\x00')]*2)
+
+    def test_audio_escape_and_fragmentation(self):
+        payload=b'\x7e\x7d\x9c'+bytes(range(255))
+        parser=AudioParser(); result=[]
+        for byte in audio_data(payload)+END:
+            result.extend(parser.feed(bytes([byte])))
+        self.assertEqual(result,[b'\x00'+payload,b'\x01'+bytes(8)])
+
+    def test_old_status_does_not_invent_rssi(self):
+        status=status_dict(b'\x80\x00')
+        self.assertIsNone(status['rssi_raw'])
+        self.assertEqual(status['channel'],0)
+        self.assertEqual(status_dict(b'\x80\x00\xf0\x00')['rssi_raw'],15)
+
+    def test_sbc_roundtrip_and_radio_format(self):
+        source=struct.pack('<'+'h'*6400,*[round(8000*math.sin(2*math.pi*1000*n/RATE)) for n in range(6400)])
+        encoded=SbcEncoder().encode(source)
+        self.assertEqual(encoded[0],0x9c)
+        self.assertEqual(encoded[1],0x71) # 32k, 16 blocks, mono, 8 subbands
+        self.assertEqual(encoded[2],16)
+        decoder=SbcDecoder()
+        decoded=b''.join(decoder.decode(encoded))+b''.join(decoder.finish())
+        self.assertEqual(len(decoded),len(source))
+        self.assertGreater(len(decoded),len(source)*.9)
+        self.assertGreater(max(struct.unpack('<'+'h'*(len(decoded)//2),decoded)),2000)
+
+    def test_wav_header_and_retention(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recorder=Recorder(tmp,quota_bytes=150)
+            recorder.write('rx',bytes(128)); recorder.close()
+            old=recorder.files()[0]['name']
+            with wave.open(str(Path(tmp)/old)) as wav:
+                self.assertEqual((wav.getnchannels(),wav.getsampwidth(),wav.getframerate(),wav.getnframes()),(1,2,RATE,64))
+            recorder.write('tx',bytes(128));recorder.close()
+            self.assertFalse((Path(tmp)/old).exists())
+
+
+class TokenValidationTests(unittest.TestCase):
+    def test_token_length_boundaries_and_shared_value(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for length in (6, 32):
+                with self.subTest(length=length):
+                    create_app(tmp, 'g'*length, 'c'*length, True, False)
+            create_app(tmp, 'abc123', 'abc123', True, False)
+            for length in (5, 33):
+                with self.subTest(length=length):
+                    with self.assertRaises(ValueError):
+                        create_app(tmp, 'g'*length, 'c'*length, True, False)
+
+class FakeTailscale:
+    """Deterministic manager double; never starts a real tunnel or login."""
+
+    def __init__(self):
+        self.online = False
+        self.serve_enabled = False
+        self.login_calls = 0
+        self.serve_calls = 0
+        self.close_calls = 0
+        self.login_url = 'https://example.invalid/tailscale-test-login'
+
+    async def status(self, force=False):
+        return {
+            'installed': True,
+            'running': True,
+            'backend_state': 'Running' if self.online else 'NeedsLogin',
+            'state_label': '已连接' if self.online else '等待登录',
+            'online': self.online,
+            'hostname': 'n7500-n1',
+            'dns_name': 'n7500-n1.example.ts.net' if self.online else '',
+            'ips': ['100.64.0.1'] if self.online else [],
+            'login_url': '' if self.online else self.login_url,
+            'serve_enabled': self.serve_enabled,
+            'serve_url': 'https://n7500-n1.example.ts.net' if self.serve_enabled else '',
+            'error': '',
+            'login_pending': False,
+        }
+
+    async def start_login(self):
+        self.login_calls += 1
+        return await self.status(force=True)
+
+    async def ensure_serve(self, force=False):
+        self.serve_calls += 1
+        self.online = True
+        self.serve_enabled = True
+        return await self.status(force=True)
+
+    async def close(self):
+        self.close_calls += 1
+
+
+class IntegrationTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.env_path=Path(self.tmp.name)/'.env'
+        self.env_path.write_text(
+            'PORT=8081\n'
+            'GATEWAY_TOKEN=' + 'g'*32 + '\n'
+            'CONTROL_TOKEN=' + 'c'*32 + '\n'
+            'TX_ENABLED=false\n'
+            'SECURE_COOKIE=false\n'
+            'LAN_URL=http://127.0.0.1:8081\n'
+            'DATA_DIR=' + self.tmp.name + '\n',
+            encoding='utf-8', newline='\n')
+        self.ts=FakeTailscale()
+        self.app=create_app(self.tmp.name,'g'*32,'c'*32,True,False,
+                            env_file=self.env_path, tailscale_manager=self.ts,
+                            lan_url='http://127.0.0.1:8081')
+        self.server=TestServer(self.app)
+        await self.server.start_server()
+        self.client=ClientSession(cookie_jar=CookieJar(unsafe=True))
+        self.origin=str(self.server.make_url('/')).rstrip('/')
+        self.headers={'Origin':self.origin}
+        self.gateway=None;self.simulator=None
+        self.channel=p.RfCh.from_bytes(bytes(25))
+        self.channel.rx_freq=self.channel.tx_freq=438.5
+        self.settings=bytearray(22)
+        self.received=[]
+        self.reply_delay=0
+        self.forced_status=None
+        self.monitor_locked=False
+        self.disabled_channels=set()
+        self.local_tx=False
+
+    async def asyncTearDown(self):
+        if self.gateway:
+            await self.gateway.close()
+        if self.simulator:
+            self.simulator.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self.simulator
+        await self.client.close()
+        await self.server.close()
+        self.tmp.cleanup()
+
+    async def login(self):
+        r=await self.client.post(self.server.make_url('/login'),headers=self.headers,json={'token':'c'*32})
+        self.assertEqual(r.status,200)
+
+    async def receive(self,ws,kind):
+        for _ in range(40):
+            msg=await asyncio.wait_for(ws.receive(),3)
+            if msg.type==WSMsgType.TEXT:
+                data=json.loads(msg.data)
+                if data.get('type')==kind:
+                    return data
+        self.fail(f'No {kind} message')
+
+    async def fake_gateway(self):
+        self.gateway=await self.client.ws_connect(self.server.make_url('/gateway'),headers={'Authorization':'Bearer '+'g'*32})
+        async def simulate():
+            parser=GaiaParser()
+            async for msg in self.gateway:
+                if msg.type==WSMsgType.TEXT:
+                    data=json.loads(msg.data);self.received.append(data['type'])
+                    if data['type']=='arm':
+                        await self.gateway.send_json({'type':'armed'})
+                elif msg.type==WSMsgType.BINARY:
+                    if msg.data[0]==2:
+                        self.received.append(msg.data)
+                    if msg.data[0]!=1:
+                        continue
+                    for command,_,body in parser.feed(msg.data[1:]):
+                        if command==6:continue
+                        if command==4:
+                            info=p.DevInfo.from_bytes(bytes(10));info.product_id=1;info.channel_count=1
+                            reply=info.to_bytes()
+                        elif command==20:
+                            settings=settings_dict(bytes(self.settings))
+                            active=settings['channel_b'] if settings['selected_vfo']==2 else settings['channel_a']
+                            if self.forced_status is not None:
+                                active=self.forced_status
+                            status=p.StatusExt.from_bytes(b'\x80\x00\x80\x00')
+                            status.curr_ch_id_lower=active & 15
+                            status.curr_channel_id_upper=active >> 4
+                            status.is_in_tx=self.local_tx
+                            reply=status.to_bytes()
+                        elif command==13:
+                            channel=p.RfCh.from_bytes(self.channel.to_bytes())
+                            channel.channel_id=body[0]
+                            channel.tx_disable=body[0] in self.disabled_channels
+                            reply=channel.to_bytes()
+                        elif command==14:
+                            self.channel=p.RfCh.from_bytes(body);reply=bytes([self.channel.channel_id])
+                        elif command==10:
+                            reply=bytes(self.settings)
+                        elif command==11:
+                            self.settings[:]=body
+                            if not self.monitor_locked:self.forced_status=None
+                            reply=b''
+                        else:
+                            raise AssertionError(f'Unexpected command {command}')
+                        packet=bytes([1])+gaia(command,b'\x00'+reply,True)
+                        if self.reply_delay:
+                            await asyncio.sleep(self.reply_delay)
+                        # Android chunks RFCOMM independently of GAIA frames.
+                        await self.gateway.send_bytes(packet[:6])
+                        await self.gateway.send_bytes(bytes([1])+packet[6:])
+        self.simulator=asyncio.create_task(simulate())
+        await self.gateway.send_json({'type':'ready','protocol':1})
+        for _ in range(60):
+            if self.app['radio'].ready:return
+            await asyncio.sleep(.025)
+        self.fail('Radio did not initialize')
+
+    async def control(self):
+        return await self.client.ws_connect(self.server.make_url('/control'),headers=self.headers)
+
+    async def audio_client(self,format='pcm'):
+        ws=await self.client.ws_connect(self.server.make_url('/audio?format='+format),headers=self.headers)
+        meta=await ws.receive_json(timeout=3)
+        self.assertEqual(meta['type'],'audio_format')
+        self.assertEqual(meta['codec'],'pcm' if format=='pcm' else 'mulaw')
+        return ws
+
+    async def test_auth_and_origin_and_private_recordings(self):
+        self.assertEqual((await self.client.get(self.server.make_url('/recordings'))).status,401)
+        self.assertEqual((await self.client.post(self.server.make_url('/login'),json={'token':'c'*32})).status,403)
+        self.assertEqual((await self.client.post(self.server.make_url('/login'),headers=self.headers,json={'token':'wrong'})).status,401)
+        self.assertEqual((await self.client.get(self.server.make_url('/gateway'))).status,401)
+        await self.login()
+        self.assertEqual((await self.client.get(self.server.make_url('/recordings'))).status,200)
+        response=await self.client.get(self.server.make_url('/recordings/not-a-recording.wav'))
+        self.assertEqual(response.status,404)
+
+    async def test_control_token_is_customizable_persisted_and_keeps_current_session(self):
+        await self.login()
+        endpoint = self.server.make_url('/api/settings/control-token')
+        response = await self.client.post(
+            endpoint, headers=self.headers, json={'token': 'abc123', 'confirm': False})
+        self.assertEqual(response.status, 400)
+        for bad_token in ('short', 'x'*33, 'abc 12'):
+            response = await self.client.post(
+                endpoint, headers=self.headers, json={'token': bad_token, 'confirm': True})
+            self.assertEqual(response.status, 400)
+
+        response = await self.client.post(
+            endpoint, headers=self.headers, json={'token': 'abc123', 'confirm': True})
+        self.assertEqual(response.status, 200)
+        raw = await response.text()
+        data = json.loads(raw)
+        self.assertTrue(data['ok'])
+        self.assertTrue(data['changed'])
+        self.assertEqual(data['length'], 6)
+        self.assertNotIn('abc123', raw)
+
+        env = self.env_path.read_text(encoding='utf-8')
+        self.assertIn('CONTROL_TOKEN=abc123\n', env)
+        self.assertIn('GATEWAY_TOKEN=' + 'g'*32 + '\n', env)
+        self.assertEqual((await self.client.get(self.server.make_url('/api/system'))).status, 200)
+
+        async with ClientSession() as other:
+            old_response = await other.post(
+                self.server.make_url('/login'), headers=self.headers, json={'token': 'c'*32})
+            new_response = await other.post(
+                self.server.make_url('/login'), headers=self.headers, json={'token': 'abc123'})
+        self.assertEqual(old_response.status, 401)
+        self.assertEqual(new_response.status, 200)
+
+    async def test_control_token_change_requires_login_and_matching_origin(self):
+        endpoint = self.server.make_url('/api/settings/control-token')
+        payload = {'token': 'abc123', 'confirm': True}
+        response = await self.client.post(endpoint, headers=self.headers, json=payload)
+        self.assertEqual(response.status, 401)
+
+        await self.login()
+        response = await self.client.post(endpoint, json=payload)
+        self.assertEqual(response.status, 403)
+        response = await self.client.post(
+            endpoint, headers={'Origin': 'https://example.invalid'}, json=payload)
+        self.assertEqual(response.status, 403)
+
+        response = await self.client.post(endpoint, headers=self.headers, json=payload)
+        self.assertEqual(response.status, 200)
+        data = await response.json()
+        self.assertTrue(data['changed'])
+        self.assertEqual(data['length'], 6)
+        self.assertEqual(self.env_path.read_text(encoding='utf-8').count('CONTROL_TOKEN=abc123\n'), 1)
+
+    async def test_control_token_accepts_32_character_maximum(self):
+        await self.login()
+        token = 'z' * 32
+        response = await self.client.post(
+            self.server.make_url('/api/settings/control-token'),
+            headers=self.headers, json={'token': token, 'confirm': True})
+        self.assertEqual(response.status, 200)
+        data = await response.json()
+        self.assertTrue(data['changed'])
+        self.assertEqual(data['length'], 32)
+        self.assertIn('CONTROL_TOKEN=' + token + '\n',
+                      self.env_path.read_text(encoding='utf-8'))
+
+        async with ClientSession() as other:
+            login = await other.post(
+                self.server.make_url('/login'), headers=self.headers, json={'token': token})
+        self.assertEqual(login.status, 200)
+
+    async def test_audio_auth_format_and_control_ping(self):
+        self.assertEqual((await self.client.get(self.server.make_url('/audio'),headers=self.headers)).status,401)
+        await self.login()
+        self.assertEqual((await self.client.get(self.server.make_url('/audio'))).status,403)
+        self.assertEqual((await self.client.get(self.server.make_url('/audio?format=bad'),headers=self.headers)).status,400)
+        ws=await self.control()
+        await ws.send_json(dict(type='ping',sent=123.25))
+        self.assertEqual((await self.receive(ws,'pong'))['sent'],123.25)
+        await ws.close()
+
+    async def test_radio_initialization_tuning_backup_and_readback(self):
+        await self.login();await self.fake_gateway()
+        ws=await self.control()
+        state=await self.receive(ws,'status')
+        self.assertTrue(state['ready']);self.assertEqual(state['radio']['rssi_raw'],8)
+        await ws.send_json({'type':'tune','channel':0,'rx':439.125,'tx':431.125})
+        result=await self.receive(ws,'ok')
+        self.assertIn('读回',result['message'])
+        self.assertEqual(self.channel.rx_freq,439.125)
+        self.assertEqual(self.channel.tx_freq,431.125)
+        backup=list((Path(self.tmp.name)/'backups').glob('*-ch0.json'))
+        self.assertEqual(len(backup),1)
+        prior=p.RfCh.from_bytes(bytes.fromhex(json.loads(backup[0].read_text())['payload_hex']))
+        self.assertEqual(prior.rx_freq,438.5)
+        await ws.send_json({'type':'select','channel':0})
+        self.assertIn('切换', (await self.receive(ws,'ok'))['message'])
+        await ws.send_json({'type':'tune','channel':0,'rx':99,'tx':431.125})
+        self.assertIn('频率', (await self.receive(ws,'error'))['message'])
+        await ws.close()
+
+    async def test_switch_focus_and_tune_activate_requested_channel(self):
+        await self.login();await self.fake_gateway()
+        self.app['radio'].info['channel_count']=32
+        self.settings[0]=0x47
+        self.settings[1]=0xa5 # A=4, B=7 selected, scan on
+        ws=await self.control()
+        await ws.send_json({'type':'select','channel':19})
+        self.assertIn('切换',(await self.receive(ws,'ok'))['message'])
+        self.assertEqual(self.app['radio'].status['channel'],19)
+        self.assertEqual(settings_dict(self.settings)['channel_b'],7)
+        self.assertEqual(settings_dict(self.settings)['selected_vfo'],1)
+        self.assertFalse(settings_dict(self.settings)['scan'])
+        await ws.send_json({'type':'tune','channel':3,'rx':145.125,'tx':145.125})
+        self.assertIn('切换',(await self.receive(ws,'ok'))['message'])
+        self.assertEqual(self.app['radio'].status['channel'],3)
+        self.assertEqual(self.app['radio'].last_operation['state'],'done')
+        await ws.close()
+        reconnected=await self.control()
+        restored=await self.receive(reconnected,'status')
+        self.assertEqual(restored['operation']['channel'],3)
+        self.assertEqual(restored['operation']['state'],'done')
+        await reconnected.close()
+
+    async def test_control_reconnect_recovers_finished_switch_result(self):
+        await self.login();await self.fake_gateway()
+        self.app['radio'].info['channel_count']=32
+        self.reply_delay=.03
+        ws=await self.control()
+        await ws.send_json({'type':'select','channel':2})
+        for _ in range(10):
+            status=await self.receive(ws,'status')
+            if status.get('operation',{}).get('state')=='running':break
+        await ws.close()
+        for _ in range(100):
+            if self.app['radio'].last_operation.get('state')=='done':break
+            await asyncio.sleep(.02)
+        self.assertEqual(self.app['radio'].status['channel'],2)
+        reconnected=await self.control()
+        status=await self.receive(reconnected,'status')
+        self.assertEqual(status['operation']['state'],'done')
+        self.assertIn('第 3 信道',status['operation']['message'])
+        await reconnected.close()
+
+    async def test_aprs_monitor_does_not_replace_main_voice_channel(self):
+        self.forced_status=4
+        await self.fake_gateway()
+        self.assertEqual(self.app['radio'].status['channel'],4)
+        self.assertEqual(self.app['radio'].snapshot()['active_channel'],0)
+        self.assertEqual(self.forced_status,4)
+        self.assertEqual(self.channel.rx_freq,438.5)
+
+    async def test_switch_and_ptt_use_main_channel_during_aprs_monitor(self):
+        self.forced_status=4;self.monitor_locked=True;self.disabled_channels={0}
+        await self.login();await self.fake_gateway()
+        self.app['radio'].info['channel_count']=32
+        ws=await self.control()
+        await ws.send_json({'type':'ptt_start'})
+        self.assertIn('禁用发射',(await self.receive(ws,'error'))['message'])
+        self.assertNotIn('arm',self.received)
+        await ws.send_json({'type':'select','channel':2})
+        self.assertIn('切换',(await self.receive(ws,'ok'))['message'])
+        self.assertEqual(self.app['radio'].snapshot()['active_channel'],2)
+        self.assertEqual(self.app['radio'].status['channel'],4)
+        await ws.close()
+
+    async def test_power_write_readback_and_capability(self):
+        await self.login();await self.fake_gateway()
+        ws=await self.control()
+        await ws.send_json(dict(type='power',channel=0,level='high'))
+        self.assertIn('高功率',(await self.receive(ws,'ok'))['message'])
+        self.assertTrue(self.channel.tx_at_max_power)
+        self.assertFalse(self.channel.tx_at_med_power)
+        await ws.send_json(dict(type='power',channel=0,level='medium'))
+        self.assertIn('未回报',(await self.receive(ws,'error'))['message'])
+        self.app['radio'].info['support_medium_power']=True
+        await ws.send_json(dict(type='power',channel=0,level='medium'))
+        self.assertIn('中功率',(await self.receive(ws,'ok'))['message'])
+        self.assertTrue(self.channel.tx_at_med_power)
+        await ws.send_json(dict(type='power',channel=0,level='low'))
+        self.assertIn('低功率',(await self.receive(ws,'ok'))['message'])
+        self.assertFalse(self.channel.tx_at_max_power or self.channel.tx_at_med_power)
+        self.assertEqual(self.channel.rx_freq,438.5)
+        self.assertEqual(len(list((Path(self.tmp.name)/'backups').glob('*-power-ch0.json'))),3)
+        await ws.close()
+
+    async def test_power_rejects_lock_and_live_transmission(self):
+        await self.login();await self.fake_gateway()
+        ws=await self.control()
+        self.channel.fixed_tx_power=True
+        await ws.send_json(dict(type='power',channel=0,level='high'))
+        self.assertIn('锁定',(await self.receive(ws,'error'))['message'])
+        self.channel.fixed_tx_power=False;self.local_tx=True
+        await ws.send_json(dict(type='power',channel=0,level='high'))
+        self.assertIn('正在发射',(await self.receive(ws,'error'))['message'])
+        self.assertFalse(self.channel.tx_at_max_power)
+        self.assertEqual(len(list((Path(self.tmp.name)/'backups').glob('*-power-ch0.json'))),0)
+        await ws.close()
+
+    async def test_power_targets_voice_main_during_aprs_monitor(self):
+        self.forced_status=4;self.monitor_locked=True
+        await self.login();await self.fake_gateway()
+        ws=await self.control()
+        await ws.send_json(dict(type='power',channel=4,level='high'))
+        self.assertIn('主信道已变化',(await self.receive(ws,'error'))['message'])
+        await ws.send_json(dict(type='power',channel=0,level='high'))
+        self.assertIn('高功率',(await self.receive(ws,'ok'))['message'])
+        self.assertEqual(self.app['radio'].status['channel'],4)
+        self.assertEqual(self.app['radio'].active_channel(),0)
+        await ws.close()
+
+    async def test_ptt_ownership_audio_disconnect_and_watchdog(self):
+        await self.login();await self.fake_gateway()
+        owner=await self.control();other=await self.control()
+        await owner.send_json({'type':'ptt_start'})
+        self.assertTrue((await self.receive(owner,'ptt'))['active'])
+        await other.send_json({'type':'ptt_start'})
+        self.assertIn('占用',(await self.receive(other,'error'))['message'])
+        await other.send_bytes(bytes(1280))
+        self.assertEqual(self.app['radio'].tx_samples,0)
+        await owner.send_bytes(bytes(1280))
+        await asyncio.sleep(.06)
+        self.assertTrue(any(isinstance(msg,bytes) and msg.startswith(b'\x02\x7e\x00') for msg in self.received))
+        self.assertEqual(self.app['radio'].tx_samples,640)
+        await owner.close()
+        for _ in range(30):
+            if self.app['radio'].owner is None:break
+            await asyncio.sleep(.02)
+        self.assertIsNone(self.app['radio'].owner)
+        await other.send_json({'type':'ptt_start'})
+        self.assertTrue((await self.receive(other,'ptt'))['active'])
+        self.app['radio'].started=time.monotonic()-61
+        self.assertFalse((await self.receive(other,'ptt'))['active'])
+        self.assertIn('disarm',self.received)
+        await other.close()
+
+    async def test_receive_audio_reaches_browser_and_recording(self):
+        await self.login();await self.fake_gateway()
+        ws=await self.control()
+        audio=await self.audio_client()
+        await self.gateway.send_bytes(b'\x02'+audio_data(SbcEncoder().encode(bytes(6400))))
+        pcm=0
+        for _ in range(40):
+            msg=await asyncio.wait_for(audio.receive(),2)
+            if msg.type==WSMsgType.BINARY:
+                pcm+=len(msg.data)
+                if pcm>=5000:break
+        self.assertGreaterEqual(pcm,5000)
+        await self.gateway.send_bytes(b'\x02'+END)
+        await asyncio.sleep(.06)
+        files=await (await self.client.get(self.server.make_url('/recordings'))).json()
+        self.assertEqual(len(files),1)
+        r=await self.client.get(self.server.make_url('/recordings/'+files[0]['name']))
+        self.assertEqual(r.status,200)
+        self.assertEqual((await r.read())[:4],b'RIFF')
+        await audio.close()
+        await ws.close()
+
+    async def test_rx_command_three_and_microphone_inactivity(self):
+        await self.login();await self.fake_gateway()
+        ws=await self.control()
+        audio=await self.audio_client()
+        encoded=SbcEncoder().encode(bytes(6400))
+        await self.gateway.send_bytes(b'\x02\x7e\x03'+p.escape_bytes(encoded)+b'\x7e')
+        while True:
+            msg=await asyncio.wait_for(audio.receive(),2)
+            if msg.type==WSMsgType.BINARY:
+                self.assertGreater(len(msg.data),0);break
+        await ws.send_json({'type':'ptt_start'})
+        self.assertTrue((await self.receive(ws,'ptt'))['active'])
+        self.app['radio'].last_pcm=time.monotonic()-2
+        self.assertFalse((await self.receive(ws,'ptt'))['active'])
+        await audio.close()
+        await ws.close()
+
+    async def test_short_voice_audio_flushes_and_recording_keeps_full_pcm(self):
+        await self.login();await self.fake_gateway()
+        audio=await self.audio_client('voice')
+        await self.gateway.send_bytes(b'\x02'+audio_data(SbcEncoder().encode(bytes(1280)))+END)
+        count=0
+        while True:
+            msg=await asyncio.wait_for(audio.receive(),3)
+            if msg.type==WSMsgType.BINARY:count+=len(msg.data)
+            elif msg.type==WSMsgType.TEXT and json.loads(msg.data).get('type')=='audio_end':break
+        self.assertEqual(count,320) # 20ms at 16kHz, 8 bit
+        files=self.app['radio'].recorder.files()
+        self.assertEqual(len(files),1)
+        with wave.open(str(Path(self.tmp.name)/'recordings'/files[0]['name'])) as wav:
+            self.assertEqual((wav.getframerate(),wav.getnframes(),wav.getsampwidth()),(32000,640,2))
+        await audio.close()
+
+    async def test_fast_listener_receives_whole_burst_without_scheduler_drops(self):
+        await self.login();await self.fake_gateway()
+        audio=await self.audio_client('pcm')
+        await self.gateway.send_bytes(b'\x02'+audio_data(SbcEncoder().encode(bytes(64000)))+END)
+        count=0
+        while True:
+            msg=await asyncio.wait_for(audio.receive(),3)
+            if msg.type==WSMsgType.BINARY:count+=len(msg.data)
+            elif msg.type==WSMsgType.TEXT and json.loads(msg.data).get('type')=='audio_end':break
+        self.assertEqual(count,64000)
+        self.assertEqual(sum(s.dropped for s in self.app['radio'].listeners),0)
+        await audio.close()
+
+    async def test_slow_audio_listener_does_not_block_fast_listener_or_recording(self):
+        class Socket:
+            def __init__(self,block=False):
+                self.closed=False;self.frames=[];self.started=asyncio.Event();self.gate=asyncio.Event()
+                if not block:self.gate.set()
+            async def send_bytes(self,data):
+                self.started.set();await self.gate.wait();self.frames.append(data)
+            async def send_json(self,data):pass
+            async def close(self,**kwargs):self.closed=True
+        slow_ws,fast_ws=Socket(True),Socket()
+        slow,fast=AudioSubscriber(slow_ws,'pcm'),AudioSubscriber(fast_ws,'pcm')
+        radio=self.app['radio'];radio.listeners.update((slow,fast));slow.start();fast.start()
+        pcm=bytes(1280)
+        try:
+            radio.record('rx',pcm);await radio.queue_playback(pcm)
+            await asyncio.wait_for(slow_ws.started.wait(),1)
+            for _ in range(20):
+                radio.record('rx',pcm);await radio.queue_playback(pcm);await asyncio.sleep(.001)
+            self.assertTrue(fast_ws.frames)
+            self.assertFalse(slow_ws.frames)
+            self.assertLessEqual(slow.queue.qsize(),6)
+            self.assertGreater(slow.dropped,0)
+            radio.recorder.close()
+            file=radio.recorder.files()[0]['name']
+            with wave.open(str(Path(self.tmp.name)/'recordings'/file)) as wav:self.assertEqual(wav.getnframes(),21*640)
+        finally:
+            radio.listeners.difference_update((slow,fast));await slow.close();await fast.close()
+
+
+    async def test_system_api_shows_server_gateway_radio_and_tailscale(self):
+        self.assertEqual(
+            (await self.client.get(self.server.make_url('/api/system'))).status, 401)
+        await self.login()
+        response = await self.client.get(self.server.make_url('/api/system'))
+        self.assertEqual(response.status, 200)
+        data = await response.json()
+        self.assertTrue(data['server']['online'])
+        self.assertEqual(data['server']['version'], '0.2.0-n1')
+        self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
+        self.assertFalse(data['gateway']['connected'])
+        self.assertTrue(data['radio']['recording'])
+        self.assertTrue(data['radio']['tx_enabled'])
+        self.assertFalse(data['radio']['ptt_active'])
+        self.assertTrue(data['tailscale']['installed'])
+        self.assertEqual(data['tailscale']['backend_state'], 'NeedsLogin')
+        self.assertTrue(data['tailscale']['login_url'])
+        self.assertEqual(self.app['radio'].owner, None)
+        self.assertEqual(self.app['radio'].tx_samples, 0)
+
+    async def test_channel_visibility_hides_and_restores_without_radio_write(self):
+        await self.login()
+        url = self.server.make_url('/api/channels/visibility')
+        response = await self.client.post(
+            url, headers=self.headers,
+            json={'channel': 3, 'visible': False, 'confirm': True})
+        self.assertEqual(response.status, 400)
+
+        await self.fake_gateway()
+        radio = self.app['radio']
+        radio.info['channel_count'] = 32
+        self.assertTrue(radio.ready)
+        self.assertEqual(radio.active_channel(), 0)
+
+        response = await self.client.post(
+            url, headers=self.headers,
+            json={'channel': 0, 'visible': False, 'confirm': True})
+        self.assertEqual(response.status, 409)
+
+        radio.owner = object()
+        try:
+            response = await self.client.post(
+                url, headers=self.headers,
+                json={'channel': 3, 'visible': False, 'confirm': True})
+            self.assertEqual(response.status, 409)
+        finally:
+            radio.owner = None
+
+        rpc_commands = []
+        original_rpc = radio.rpc
+
+        async def tracked_rpc(command, body=b''):
+            rpc_commands.append(command)
+            return await original_rpc(command, body)
+
+        radio.rpc = tracked_rpc
+        ws = await self.control()
+        await self.receive(ws, 'status')
+
+        response = await self.client.post(
+            url, headers=self.headers,
+            json={'channel': 3, 'visible': False, 'confirm': True})
+        self.assertEqual(response.status, 200)
+        data = await response.json()
+        self.assertEqual(data['hidden_channels'], [3])
+        for _ in range(10):
+            status = await self.receive(ws, 'status')
+            if 3 in status.get('hidden_channels', []):
+                break
+        else:
+            self.fail('隐藏后的广播状态未送达控制连接')
+
+        preferences = Path(self.tmp.name) / 'channel_preferences.json'
+        self.assertEqual(
+            json.loads(preferences.read_text(encoding='utf-8')),
+            {'hidden_channels': [3]})
+        self.assertNotIn(14, rpc_commands)
+
+        reloaded = Radio(self.tmp.name)
+        try:
+            self.assertIn(3, reloaded.hidden_channels)
+        finally:
+            reloaded.recorder.close()
+
+        response = await self.client.post(
+            url, headers=self.headers,
+            json={'channel': 3, 'visible': True})
+        self.assertEqual(response.status, 200)
+        data = await response.json()
+        self.assertEqual(data['hidden_channels'], [])
+        for _ in range(10):
+            status = await self.receive(ws, 'status')
+            if 3 not in status.get('hidden_channels', []):
+                break
+        else:
+            self.fail('恢复后的广播状态未送达控制连接')
+        self.assertEqual(
+            json.loads(preferences.read_text(encoding='utf-8')),
+            {'hidden_channels': []})
+        self.assertNotIn(14, rpc_commands)
+        await ws.close()
+
+    async def test_channel_visibility_requires_authentication(self):
+        url = self.server.make_url('/api/channels/visibility')
+        response = await self.client.post(
+            url, headers=self.headers,
+            json={'channel': 3, 'visible': False, 'confirm': True})
+        self.assertEqual(response.status, 401)
+
+    async def test_tx_switch_requires_confirmation_and_persists_without_ptt(self):
+        await self.login()
+        response = await self.client.post(
+            self.server.make_url('/api/settings/tx'), headers=self.headers,
+            json={'enabled': False})
+        self.assertEqual(response.status, 200)
+        self.assertFalse(self.app['radio'].tx_enabled)
+        response = await self.client.post(
+            self.server.make_url('/api/settings/tx'), headers=self.headers,
+            json={'enabled': True})
+        self.assertEqual(response.status, 400)
+        self.assertFalse(self.app['radio'].tx_enabled)
+
+        response = await self.client.post(
+            self.server.make_url('/api/settings/tx'), headers=self.headers,
+            json={'enabled': True, 'confirm': True})
+        self.assertEqual(response.status, 200)
+        data = await response.json()
+        self.assertTrue(data['tx_enabled'])
+        self.assertTrue(self.app['radio'].tx_enabled)
+        self.assertIsNone(self.app['radio'].owner)
+        self.assertEqual(self.app['radio'].tx_samples, 0)
+        self.assertNotIn('arm', self.received)
+
+        env = self.env_path.read_text(encoding='utf-8')
+        self.assertIn('TX_ENABLED=true\n', env)
+        self.assertIn('PORT=8081\n', env)
+        self.assertIn('GATEWAY_TOKEN=' + 'g'*32 + '\n', env)
+        self.assertIn('CONTROL_TOKEN=' + 'c'*32 + '\n', env)
+        self.assertIn('SECURE_COOKIE=false\n', env)
+        self.assertIn('DATA_DIR=' + self.tmp.name + '\n', env)
+
+        response = await self.client.post(
+            self.server.make_url('/api/settings/tx'), headers=self.headers,
+            json={'enabled': False})
+        self.assertEqual(response.status, 200)
+        self.assertFalse(self.app['radio'].tx_enabled)
+        env = self.env_path.read_text(encoding='utf-8')
+        self.assertIn('TX_ENABLED=false\n', env)
+        self.assertIn('PORT=8081\n', env)
+        self.assertIsNone(self.app['radio'].owner)
+        self.assertEqual(self.app['radio'].tx_samples, 0)
+        self.assertNotIn('arm', self.received)
+
+    async def test_tailscale_login_and_serve_apis(self):
+        self.assertEqual(
+            (await self.client.post(self.server.make_url('/api/tailscale/login'),
+                                    headers=self.headers)).status, 401)
+        await self.login()
+        response = await self.client.post(
+            self.server.make_url('/api/tailscale/login'), headers=self.headers)
+        self.assertEqual(response.status, 200)
+        data = await response.json()
+        self.assertTrue(data['ok'])
+        self.assertEqual(self.ts.login_calls, 1)
+        self.assertTrue(data['tailscale']['login_url'])
+        self.assertEqual(data['tailscale']['backend_state'], 'NeedsLogin')
+
+        response = await self.client.post(
+            self.server.make_url('/api/tailscale/serve'), headers=self.headers)
+        self.assertEqual(response.status, 200)
+        data = await response.json()
+        self.assertTrue(data['ok'])
+        self.assertEqual(self.ts.serve_calls, 1)
+        self.assertTrue(data['tailscale']['online'])
+        self.assertTrue(data['tailscale']['serve_enabled'])
+        self.assertEqual(self.app['radio'].tx_samples, 0)
+        self.assertNotIn('arm', self.received)
+
+if __name__=='__main__':
+    unittest.main(verbosity=2)

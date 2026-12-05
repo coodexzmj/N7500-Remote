@@ -1,0 +1,182 @@
+# N7500 Remote
+
+把一台常驻在电台旁的安卓手机变成蓝牙网关，把 N1 盒子变成私有电台服务器，再通过局域网或 Tailscale 在电脑、iPhone 和安卓浏览器中收听、控制与手动 PTT。
+
+当前版本：`0.2.0-n1`。这是一个从原始 `0.1.0` 源码包继续开发、面向 N1 常驻部署的版本，不是直接连接 USB 电台的软件。
+
+## 工作方式
+
+```text
+N7500 电台
+  │ Bluetooth SPP 控制 + SBC 音频
+  ▼
+安卓手机前台网关（放在电台旁，保持供电）
+  │ WSS /gateway，经 Tailscale Serve HTTPS
+  ▼
+N1 盒子：Python 服务端、鉴权、解码、录音、网页、WSS 分发、Tailscale 控制
+  │ HTTPS / WSS
+  ▼
+局域网浏览器 / Tailscale 内的 iPhone 或电脑
+```
+
+关键点：
+
+- **N1 是服务器，不直接连接电台蓝牙。** 电台由安卓网关连接。
+- 安卓手机必须留在电台旁，并保持前台网关、蓝牙和供电。
+- N1 负责网页、身份验证、音频解码、录音、多人收听和 Tailscale Serve。
+- Tailscale 仅用于私有 Tailnet 内的 Serve，不启用 Funnel，不把服务开放到公网。
+
+## 已实现功能
+
+- N7500 蓝牙 SPP 协议控制、状态回读、信道切换、频率写入前的原始数据备份和写后读回确认。
+- 32 个存储信道、信道名称、收发频率、亚音/带宽等原始配置保留，主信道功率切换。
+- 接收 SBC 音频在 N1 解码为 32 kHz PCM，再提供浏览器 PCM 或 16 kHz G.711 mu-law 低带宽播放。
+- 浏览器工作线程中的自适应抖动缓冲、积压追赶、短突发播放和音频状态诊断。
+- 多人同时收听；同一时间只允许一个浏览器持有 PTT，断线或静默超时会自动释放。
+- 接收和发射分开录音，每段最长约 5 分钟，默认录音目录总量约 2 GB，超额优先清理旧文件。
+- “从网页删除”仅隐藏网页信道条目，**不会擦除电台固定信道**；“已移除”区域可恢复显示。
+- 控制台密钥可在 N1 网页中自定义并持久化到 N1 的 `.env`。
+- 真实发射开关默认关闭，开启时必须明确确认；N1 页面提示由使用者本人手动测试。
+- 内置 Tailscale 状态、登录和 Serve 设置入口，不需要在当前电脑上运行入口服务。
+- Apple HIG 风格的响应式网页、系统状态卡、音频诊断卡、键盘焦点和减少动态效果适配。
+
+## 明确边界
+
+- 不支持同时让多个浏览器 PTT，也不支持多台电台同时接入。
+- 安卓网关与服务端之间要求 `wss://.../gateway`，不接受明文 `ws://`。N1 通常使用 Tailscale Serve 提供该 HTTPS/WSS 地址，或自行配置受信任的本地 HTTPS 反向代理。
+- `http://<N1局域网地址>:8081` 可作为局域网控制和收听入口，但 iPhone / Safari 通常不允许这种非安全地址使用麦克风。需要网页发射时必须使用 HTTPS/Tailscale 地址，或在本机 `localhost` 调试。
+- 网页“信道删除”不是电台存储擦除功能。
+- 网关密钥和控制台密钥都为 **6～32 位可打印字符**，不能包含空白或换行。
+- Tailscale Serve 是本项目的远程方式；**不要启用 Funnel，也不要直接映射公网端口**。
+
+## 快速安装
+
+完整步骤、系统服务和排错见 [N1 部署说明](docs/N1-DEPLOYMENT.md)。
+
+### 1. N1 服务端
+
+要求 Linux ARM64/amd64、Python 3.10 以上。N1 建议使用 Python 3.12 虚拟环境：
+
+```bash
+git clone https://github.com/coodexzmj/N7500-Remote.git /tmp/N7500-Remote
+sudo install -d -o "$USER" -g "$(id -gn)" /opt/n7500
+sudo -u "$USER" rsync -a --exclude data/ --exclude .venv/ --exclude .env /tmp/N7500-Remote/server/ /opt/n7500/
+if [ ! -f /opt/n7500/.env ]; then
+  sudo install -o "$USER" -g "$(id -gn)" -m 0600 /tmp/N7500-Remote/.env.example /opt/n7500/.env
+fi
+cd /opt/n7500
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+# 编辑 /opt/n7500/.env：设置 PORT、LAN_URL、网关/控制台密钥和 Tailscale 路径
+```
+
+至少替换 `.env.example` 中的两个密钥占位符。两个密钥允许相同，但服务会拒绝仍以 `REPLACE_` 开头的占位值。
+
+```bash
+set -a
+. ./.env
+set +a
+.venv/bin/python app.py
+```
+
+局域网打开 `http://<N1局域网地址>:8081`。首次登录使用你填写的 `CONTROL_TOKEN`。
+
+### 2. Tailscale 私有远程入口
+
+1. 在 N1 安装并保持 `tailscaled` 运行。
+2. 在 `.env` 中把 `TAILSCALE_BIN`、`TAILSCALE_SOCKET` 指向实际路径。
+3. 登录 N1 网页，在“Tailscale”卡片中发起登录并完成授权。
+4. 点击启用 Serve。默认目标由 `TAILSCALE_SERVE_TARGET=http://127.0.0.1:8081` 控制。
+5. 在手机和电脑安装 Tailscale 并登录同一个 Tailnet，使用 N1 的 `https://<主机名>.<Tailnet 域名>` 打开。
+
+手动核对 Serve 时，等价命令是：
+
+```bash
+tailscale serve --bg --https=443 --yes http://127.0.0.1:8081
+```
+
+不要使用 `tailscale funnel`。
+
+### 3. 安卓蓝牙网关
+
+要求 JDK 17、Android SDK 35 和一台支持蓝牙 SPP 的安卓手机。
+
+```bash
+cd android
+./gradlew assembleDebug
+```
+
+Windows 使用 `gradlew.bat assembleDebug`。调试 APK 输出在 `android/app/build/outputs/apk/debug/`，仓库不提交 APK。
+
+安装后：
+
+1. 在系统设置中配对 N7500，并退出 HT 等已经占用蓝牙电台的应用。
+2. 打开网关，填写 `wss://<N1 Tailscale 域名>/gateway` 和 `GATEWAY_TOKEN`。
+3. 选择已配对电台，授予蓝牙和通知权限，启动前台网关。
+4. 保持手机供电，并在系统电池设置中允许其后台常驻。
+
+### 4. 首次验证顺序
+
+1. 保持 `TX_ENABLED=false`，先验证 N1 页面在线、安卓网关已连接、电台状态可读。
+2. 验证接收音频和录音。接收正常后再测试断开、重连和多人收听。
+3. 在 N1 页面手动开启真实发射，完成确认弹窗。
+4. 只有确认频率、天线、功率和执照要求后，才由本人手动按下 PTT。
+5. 发射结束、断线和超时都必须释放 PTT。
+
+## 主要配置
+
+| 键 | 说明 |
+| --- | --- |
+| `PORT` | N1 原生服务端口，示例为 `8081`；Docker 配置强制为 `8080`。 |
+| `LAN_URL` | 页面展示的局域网入口，填自己的 N1 地址。 |
+| `SECURE_COOKIE` | 纯 HTTP 内网使用 `false`；所有入口都走 HTTPS/Tailscale 时建议 `true`。 |
+| `GATEWAY_TOKEN` | 安卓网关密钥，6～32 位，无空白。 |
+| `CONTROL_TOKEN` | 网页控制台密钥，6～32 位，无空白；可在网页内修改。 |
+| `TX_ENABLED` | 真实发射许可，默认 `false`；也可由网页开关持久化。 |
+| `DATA_DIR` | 录音、信道偏好和频率备份目录。 |
+| `ENV_FILE` | 网页修改控制台密钥和发射开关时写入的配置文件。 |
+| `TAILSCALE_BIN` | Tailscale CLI 路径。 |
+| `TAILSCALE_SOCKET` | `tailscaled` Unix socket 路径。 |
+| `TAILSCALE_HOSTNAME` | 登录 Tailnet 时使用的设备名。 |
+| `TAILSCALE_SERVE_TARGET` | Serve 反向代理目标，N1 原生部署默认示例为 `http://127.0.0.1:8081`。 |
+
+## 安全设计
+
+- 控制台登录使用 HttpOnly、SameSite=Strict 的随机会话 Cookie；修改设置要求同源请求和明确确认。
+- 安卓网关使用 Bearer 密钥，服务端以常量时间摘要比较。
+- 录音和设置接口要求控制台登录；录音文件名不可用于目录穿越。
+- 服务端只调用固定的 Tailscale 命令，不接收任意 shell 命令。
+- 真实密钥不应写入仓库、Issue、日志或截图。公开部署前请轮换曾经暴露过的密钥。
+- 远程访问优先使用 Tailscale 私有网络；不要用路由器端口映射代替。
+
+更多说明见 [SECURITY.md](SECURITY.md)。
+
+## 验证状态
+
+本发布前的本机回归结果：
+
+- Python 3.12：`35/35` 项自动测试通过。
+- Node 工作线程测试：PCM/mu-law 解码、抖动缓冲、积压追赶、短突发和网页语法检查通过。
+- Python 语法编译检查通过。
+- 用户现场已报告手动 PTT/发射测试通过。
+
+尚未把以下情况写成“全部通过”：
+
+- N1 上 Python 3.10 的“大块聚合突发”专项测试此前未通过；本次异步逐包让出事件循环的修复已在 Python 3.12 回归通过，但尚未在 N1 实机重跑。
+- 非本地 Wi-Fi 的 iPhone 端到端“最终能稳定听到声音”仍缺少一次明确的闭环复验。此前的现象是连接状态正常但没有声音，因此本版本不宣称该链路已完全验收。
+
+详细记录见 [VALIDATION.md](VALIDATION.md)。
+
+## 来源与修改
+
+- 原始基础版本：`N7500 Remote 0.1.0 source-and-server` 源码包。
+- 原始包 SHA-256：`1C1A9DDAB37CB7C9D0B9F35B0B4EE2BA64E1B2C1657D8C425549FD3A0532A992`。
+- 原包没有附带可核实的公开上游作者姓名或仓库地址，因此本仓库不臆造署名。
+- N1 适配、Tailscale 集成、网页与 Apple 风格界面、密钥与发射安全设置、音频链路改造：**BI4BYF / coodexzmj**。
+- 同作者的私有阶段工程 `N7500Link` 仅作为研发演进背景，不公开其私有资料，也不改变其仓库可见性。
+
+完整来源、第三方组件和修改记录见 [ATTRIBUTION.md](ATTRIBUTION.md) 与 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)。
+
+## 许可证
+
+本仓库以 [Apache License 2.0](LICENSE) 发布。第三方组件继续遵循各自许可证。

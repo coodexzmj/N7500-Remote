@@ -1,0 +1,38 @@
+# Use instead of compose.yaml when this Ubuntu host already serves other domains.
+# The primary supported N1 deployment is native Python under systemd; Docker is optional.
+services:
+  radio:
+    image: n7500-remote:0.2.0-n1
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "8080"
+      DATA_DIR: /data
+    ports: ["127.0.0.1:18080:8080"]
+    volumes: ["recordings:/data"]
+    stop_grace_period: 10s
+    mem_limit: 160m
+    memswap_limit: 192m
+    cpus: 0.50
+    pids_limit: 64
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=32m"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+volumes:
+  recordings:

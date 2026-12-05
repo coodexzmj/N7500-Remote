@@ -1,0 +1,21 @@
+benlink by Kyle Husmann and contributors
+Source snapshot: c4b9d22112402ea193d376f412bc028d1778fdb4
+https://github.com/khusmann/benlink
+License: Apache-2.0 (server/vendor/BENLINK-LICENSE)
+Only the protocol modules are used at runtime. N7500 modification on 2026-12-01:
+benlink/__init__.py disables eager controller/audio imports, avoiding unused
+Bluetooth and pydantic dependencies. The modification is marked in that file.
+
+Protocol interoperability reference:
+HTCommander by Ylian Saint-Hilaire and contributors
+https://github.com/Ylianst/HTCommander
+Snapshot: 0553ccde6752ad38b9b24f334bc675e98f42ab00
+Its Android Bluetooth and audio implementation was read to verify UUIDs and transport behavior.
+
+Runtime dependencies (installed by pip / Gradle, not bundled as source):
+aiohttp: Apache-2.0
+PyAV: BSD-3-Clause; its binary wheels bundle FFmpeg and codec libraries with their own licenses.
+typing_extensions: Python Software Foundation license
+OkHttp 4.12.0 / Okio / Kotlin standard library: Apache-2.0
+Android SDK / Android Gradle Plugin / Gradle: respective upstream terms and licenses.
+Refer to installed distributions for full dependency license texts.

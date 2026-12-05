@@ -1,0 +1,71 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'static/pcm-worklet.js'),'utf8');
+for(const rate of [32000,48000]){
+  let Processor,received=[];
+  class Base { constructor(){this.port={onmessage:null,postMessage:data=>received.push(data)};} }
+  vm.runInNewContext(source,{sampleRate:rate,AudioWorkletProcessor:Base,Int16Array,Math,registerProcessor:(name,klass)=>Processor=klass});
+  const processor=new Processor();
+  processor.port.onmessage({data:{type:'tx',active:true}});
+  for(let i=0;i<rate/128;i++)processor.process([[new Float32Array(128).fill(.5)]],[[new Float32Array(128)]]);
+  const captured=()=>received.filter(m=>m.type==='pcm');
+  const total=captured().reduce((n,m)=>n+new Int16Array(m.pcm).length,0);
+  assert(Math.abs(total-32000)<640,'capture must resample to 32kHz');
+  assert(captured().every(m=>m.pcm.byteLength===1280),'each TX packet is 20ms');
+  const count=captured().length;
+  processor.port.onmessage({data:{type:'tx',active:false}});
+  processor.process([[new Float32Array(128)]],[[new Float32Array(128)]]);
+  assert.equal(captured().length,count,'release stops microphone packets');
+  processor.port.onmessage({data:{type:'listen',active:true}});
+  processor.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(16384).buffer}});
+  let output=new Float32Array(128);processor.process([],[[output]]);
+  assert(output.some(v=>v>.4),'RX must reach output when enabled');
+  processor.port.onmessage({data:{type:'listen',active:false}});
+  output=new Float32Array(128);processor.process([],[[output]]);
+  assert(output.every(v=>v===0),'mute must clear playback queue');
+
+  const jitter=new Processor();jitter.port.onmessage({data:{type:'listen',active:true}});
+  jitter.port.onmessage({data:{type:'rx',pcm:new Int16Array(32000).fill(10000).buffer}});
+  assert.equal(jitter.queued,2560,'a one-second burst keeps the latest 80ms instead of clearing all audio');
+  assert.equal(jitter.skippedMs,920);
+  jitter.port.onmessage({data:{type:'mode',mode:'realtime'}});
+  assert.equal(jitter.queued,1280,'changing to low latency immediately catches up to 40ms');
+  for(let i=0;i<rate/128;i++)jitter.process([],[[new Float32Array(128)]]);
+  assert(jitter.underruns>=1,'network starvation must be counted');
+  assert(jitter.targetMs>40&&jitter.targetMs<=80,'realtime buffer adapts within its bound');
+  const under=jitter.underruns;
+  jitter.port.onmessage({data:{type:'format',codec:'mulaw',rate:16000}});
+  assert.equal(jitter.mulaw[255],0);assert.equal(jitter.mulaw[128],32124);assert.equal(jitter.mulaw[0],-32124);
+  jitter.port.onmessage({data:{type:'rx',pcm:new Uint8Array(160).fill(128).buffer}});
+  jitter.port.onmessage({data:{type:'end'}});
+  output=new Float32Array(128);jitter.process([],[[output]]);
+  assert(output.some(v=>v>.5),'short 10ms voice bursts play after the end marker, below the prebuffer target');
+  for(let i=0;i<20;i++)jitter.process([],[[new Float32Array(128)]]);
+  assert.equal(jitter.underruns,under,'normal speech ending is not counted as a network underrun');
+
+  const duplex=new Processor();received=[];
+  duplex.port.onmessage({data:{type:'format',codec:'mulaw',rate:16000}});
+  duplex.port.onmessage({data:{type:'tx',active:true}});
+  for(let i=0;i<rate/128;i++)duplex.process([[new Float32Array(128).fill(.2)]],[[new Float32Array(128)]]);
+  assert(Math.abs(received.filter(m=>m.type==='pcm').reduce((n,m)=>n+m.pcm.byteLength/2,0)-32000)<640,'16kHz listening must not change 32kHz PTT capture');
+}
+{
+  let Processor,received=[];
+  class Base { constructor(){this.port={onmessage:null,postMessage:data=>received.push(data)};} }
+  vm.runInNewContext(source,{sampleRate:32000,AudioWorkletProcessor:Base,Int16Array,Math,registerProcessor:(name,klass)=>Processor=klass});
+  const processor=new Processor();
+  processor.port.onmessage({data:{type:'listen',active:true}});
+  processor.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(16384).buffer}});
+  for(let i=0;i<130;i++)processor.process([],[[new Float32Array(128)]]);
+  const stats=received.find(m=>m.type==='buffer');
+  assert(stats,'worklet must report playback diagnostics twice per second');
+  assert.equal(stats.rxPackets,1);
+  assert.equal(stats.rxMs,100);
+  assert(stats.playedMs>=95&&stats.playedMs<=101,'received audio must report actual playback progress');
+  assert.equal(stats.levelDb,-6);
+  assert.equal(stats.levelPercent,90);
+  assert.equal(stats.peakPercent,50);
+}
+const html=fs.readFileSync(path.join(__dirname,'static/index.html'),'utf8');
+new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
+console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics and UI syntax');

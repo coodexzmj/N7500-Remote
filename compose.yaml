@@ -1,0 +1,31 @@
+services:
+  radio:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "8080"
+      DATA_DIR: /data
+    volumes:
+      - recordings:/data
+    networks: [radio]
+    stop_grace_period: 10s
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    environment:
+      RADIO_DOMAIN: ${RADIO_DOMAIN}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [radio]
+volumes:
+  recordings:
+  caddy_data:
+  caddy_config:
+networks:
+  radio:

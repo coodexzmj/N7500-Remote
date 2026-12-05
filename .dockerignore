@@ -1,0 +1,19 @@
+# Never bake credentials or runtime data into an image.
+.env
+*.env
+!.env.example
+data/
+recordings/
+backups/
+*.wav
+*.log
+*.apk
+*.aab
+*.jks
+*.keystore
+android/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.venv/
+.git/

@@ -1,0 +1,23 @@
+[Unit]
+Description=N7500 Remote N1 server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=n7500
+Group=n7500
+WorkingDirectory=/opt/n7500
+EnvironmentFile=/opt/n7500/.env
+ExecStart=/opt/n7500/.venv/bin/python -u /opt/n7500/app.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/n7500
+
+[Install]
+WantedBy=multi-user.target

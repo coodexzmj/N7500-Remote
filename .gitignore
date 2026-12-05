@@ -1,0 +1,35 @@
+# Secrets and runtime state
+.env
+*.env
+!.env.example
+data/
+recordings/
+backups/
+*.wav
+*.log
+*.pid
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Android
+android/.gradle/
+android/**/build/
+android/local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Local diagnostics and OS files
+.audio-inspect/
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db

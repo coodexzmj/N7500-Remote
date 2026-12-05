@@ -1,0 +1,89 @@
+class RadioPCM extends AudioWorkletProcessor {
+  constructor() {
+    super();this.tx=false;this.listen=false;this.acc=0;this.prev=0;
+    this.capture=new Int16Array(640);this.used=0;
+    this.codec='pcm';this.rxRate=32000;this.mode='smooth';this.targetMs=80;
+    this.underruns=0;this.skippedMs=0;this.smoothSamples=0;this.reportSamples=0;
+    this.mulaw=new Int16Array(256);
+    for(let i=0;i<256;i++){const u=(~i)&255,t=(((u&15)<<3)+132)<<((u>>4)&7);this.mulaw[i]=(u&128)?132-t:t-132;}
+    this.resetMetrics();
+    this.clear();
+    this.port.onmessage=({data})=>{
+      if(data.type==='tx'){this.tx=data.active;this.used=0;this.acc=0;}
+      if(data.type==='listen'){this.listen=data.active;if(this.listen)this.resetMetrics();else this.clear();}
+      if(data.type==='format'){this.codec=data.codec==='mulaw'?'mulaw':'pcm';this.rxRate=data.rate===16000?16000:32000;this.resetMetrics();this.clear();}
+      if(data.type==='mode'){this.mode=data.mode==='realtime'?'realtime':'smooth';this.targetMs=this.mode==='smooth'?80:40;this.catchUp(true);}
+      if(data.type==='end'){this.ended=true;}
+      if(data.type==='rx'&&this.listen){
+        let pcm;
+        if(this.codec==='mulaw'){const bytes=new Uint8Array(data.pcm);pcm=new Int16Array(bytes.length);for(let i=0;i<bytes.length;i++)pcm[i]=this.mulaw[bytes[i]];}
+        else pcm=new Int16Array(data.pcm);
+        if(pcm.length){
+          let energy=0,peak=0;
+          for(let i=0;i<pcm.length;i++){const sample=pcm[i]/32768;energy+=sample*sample;const abs=Math.abs(sample);if(abs>peak)peak=abs;}
+          this.rxPackets++;this.rxSamples+=pcm.length;this.levelEnergy+=energy;this.levelSamples+=pcm.length;this.levelPeak=Math.max(this.levelPeak,peak);
+          this.queue.push(pcm);this.queued+=pcm.length;this.ended=false;this.catchUp();
+        }
+      }
+    };
+  }
+  resetMetrics(){
+    this.rxPackets=0;this.rxSamples=0;this.playedSamples=0;
+    this.levelEnergy=0;this.levelSamples=0;this.levelPeak=0;
+  }
+  clear(){this.queue=[];this.queued=0;this.position=0;this.phase=0;this.left=0;this.right=0;this.playing=false;this.ended=false;this.gain=0;this.lastOutput=0;}
+  next(){
+    if(!this.queue.length)return null;
+    const value=this.queue[0][this.position++]/32768;this.queued--;
+    if(this.position===this.queue[0].length){this.queue.shift();this.position=0;}
+    return value;
+  }
+  catchUp(force=false){
+    const limit=this.rxRate*(force?this.targetMs:this.mode==='smooth'?240:140)/1000;
+    if(this.queued<=limit)return;
+    const keep=Math.ceil(this.rxRate*this.targetMs/1000);let remove=this.queued-keep;
+    this.skippedMs+=remove*1000/this.rxRate;
+    while(remove>0&&this.queue.length){
+      const count=Math.min(remove,this.queue[0].length-this.position);
+      this.position+=count;this.queued-=count;remove-=count;
+      if(this.position===this.queue[0].length){this.queue.shift();this.position=0;}
+    }
+    this.playing=false;this.phase=0;this.gain=0;
+  }
+  process(inputs,outputs){
+    const input=inputs[0]?.[0];
+    if(this.tx&&input)for(const value of input){
+      this.acc+=32000;
+      while(this.acc>=sampleRate){
+        this.acc-=sampleRate;const fraction=1-this.acc/32000;
+        const interpolated=this.prev+(value-this.prev)*fraction;
+        this.capture[this.used++]=Math.round(Math.max(-1,Math.min(1,interpolated))*32767);
+        if(this.used===640){this.port.postMessage({type:'pcm',pcm:this.capture.buffer},[this.capture.buffer]);this.capture=new Int16Array(640);this.used=0;}
+      }
+      this.prev=value;
+    }
+    const output=outputs[0]?.[0];
+    if(output)for(let i=0;i<output.length;i++){
+      if(!this.playing&&(this.queued>=this.rxRate*this.targetMs/1000||(this.ended&&this.queued>0))){this.left=this.next();const right=this.next();this.right=right===null?this.left:right;this.playing=true;this.phase=0;this.gain=0;}
+      if(!this.playing){this.lastOutput*=.98;output[i]=Math.abs(this.lastOutput)<.00001?0:this.lastOutput;continue;}
+      this.gain=Math.min(1,this.gain+1/(sampleRate*.002));
+      output[i]=(this.left+(this.right-this.left)*this.phase)*this.gain;this.lastOutput=output[i];this.playedSamples++;
+      this.phase+=this.rxRate/sampleRate;
+      while(this.phase>=1&&this.playing){
+        this.phase-=1;this.left=this.right;const n=this.next();
+        if(n===null){this.playing=false;if(!this.ended){this.underruns++;this.targetMs=Math.min(this.mode==='smooth'?160:80,this.targetMs+20);this.smoothSamples=0;}}
+        else this.right=n;
+      }
+      if(this.smoothSamples>sampleRate*10){this.targetMs=Math.max(this.mode==='smooth'?60:20,this.targetMs-10);this.smoothSamples=0;}
+    }
+    if(output){this.reportSamples+=output.length;if(this.reportSamples>=sampleRate/2){
+      const rms=this.levelSamples?Math.sqrt(this.levelEnergy/this.levelSamples):0;
+      const db=rms>0?Math.max(-60,Math.round(20*Math.log10(rms))):-60;
+      this.reportSamples=0;
+      this.port.postMessage({type:'buffer',ms:Math.round(this.queued*1000/this.rxRate),targetMs:this.targetMs,underruns:this.underruns,skippedMs:Math.round(this.skippedMs),rxPackets:this.rxPackets,rxMs:Math.round(this.rxSamples*1000/this.rxRate),playedMs:Math.round(this.playedSamples*1000/sampleRate),levelDb:db,levelPercent:Math.max(0,Math.min(100,Math.round((db+60)*100/60))),peakPercent:Math.round(this.levelPeak*100)});
+      this.levelEnergy=0;this.levelSamples=0;this.levelPeak=0;
+    }}
+    return true;
+  }
+}
+registerProcessor('radio-pcm',RadioPCM);

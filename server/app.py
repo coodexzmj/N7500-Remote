@@ -1,0 +1,902 @@
+import asyncio
+import contextlib
+import hashlib
+import hmac
+import json
+import logging
+import math
+import os
+import re
+import secrets
+import shlex
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+from aiohttp import web, WSMsgType
+from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, patch_channel_frequencies, channel_power, patch_channel_power, settings_dict, patch_active_channel, END, p
+from audio import SbcDecoder, SbcEncoder, Recorder, RATE
+from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
+from tailscale_manager import TailscaleManager
+
+LOG = logging.getLogger('n7500')
+ROOT = Path(__file__).parent
+SERVER_VERSION = '0.2.0-n1'
+
+
+
+def update_env_value(path, key, value):
+    """Atomically persist a setting with shell-safe quoting and owner-only permissions."""
+    path = Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(f'{path} 不存在')
+    lines = path.read_text(encoding='utf-8').splitlines()
+    replaced = False
+    for index, line in enumerate(lines):
+        if line.startswith(key + '='):
+            lines[index] = f'{key}={shlex.quote(str(value))}'
+            replaced = True
+            break
+    if not replaced:
+        lines.append(f'{key}={shlex.quote(str(value))}')
+    temporary = path.with_name(path.name + '.tmp')
+    temporary.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
+    temporary.chmod(0o600)
+    os.replace(temporary, path)
+
+
+def valid_token(token):
+    return (isinstance(token, str) and 6 <= len(token) <= 32
+            and token.isprintable() and not any(c.isspace() for c in token))
+
+
+class Radio:
+    def __init__(self, data_dir, tx_enabled=False):
+        self.gateway = None
+        self.clients = set()
+        self.listeners = set()
+        self.ready = False
+        self.tx_enabled = tx_enabled
+        self.status = {}
+        self.info = {}
+        self.channels = {}
+        self.settings = {}
+        self.last_operation = {}
+        self.pending = {}
+        self.rpc_lock = asyncio.Lock()
+        self.operation_lock = asyncio.Lock()
+        self.ptt_lock = asyncio.Lock()
+        self.owner = None
+        self.started = self.last_pcm = self.last_lease = 0
+        self.tx_samples = 0
+        self.last_rx = 0
+        self.armed = asyncio.Event()
+        self.recording = True
+        self.error = ''
+        self.recorder = Recorder(Path(data_dir) / 'recordings')
+        self.backups = Path(data_dir) / 'backups'
+        self.backups.mkdir(parents=True, exist_ok=True)
+        self.channel_preferences_path = Path(data_dir) / 'channel_preferences.json'
+        self.hidden_channels = self._load_hidden_channels()
+        self.reset_parsers()
+
+    def _load_hidden_channels(self):
+        try:
+            data = json.loads(self.channel_preferences_path.read_text(encoding='utf-8'))
+            if not isinstance(data, dict):
+                raise ValueError('preferences root is not an object')
+            values = data.get('hidden_channels', [])
+            if not isinstance(values, list):
+                raise ValueError('hidden_channels is not a list')
+            return {value for value in values if type(value) is int and value >= 0}
+        except FileNotFoundError:
+            return set()
+        except (OSError, ValueError, TypeError) as exc:
+            LOG.warning('Could not read channel preferences: %s', exc)
+            return set()
+
+    def _save_hidden_channels(self, hidden_channels):
+        payload = json.dumps({'hidden_channels': sorted(hidden_channels)}, ensure_ascii=False, indent=2) + '\n'
+        temporary = self.channel_preferences_path.with_name(self.channel_preferences_path.name + '.tmp')
+        temporary.write_text(payload, encoding='utf-8', newline='\n')
+        temporary.chmod(0o600)
+        os.replace(temporary, self.channel_preferences_path)
+
+    def reset_parsers(self):
+        self.last_rx = 0
+        self.gaia = GaiaParser()
+        self.audio = AudioParser()
+        self.decoder = SbcDecoder()
+        self.encoder = None
+        self.playback_buffer=b''
+        self.voice_encoder=None
+
+    def snapshot(self):
+        return dict(type='status', connected=self.gateway is not None, ready=self.ready,
+                    tx_enabled=self.tx_enabled, remote_ptt=self.owner is not None,
+                    recording=self.recording, error=self.error, radio=self.status,
+                    info=self.info, settings=self.settings, active_channel=self.active_channel(), operation=self.last_operation,
+                    channel_count=self.info.get('channel_count', len(self.channels)),
+                    hidden_channels=sorted(self.hidden_channels), channels=list(self.channels.values()))
+
+    async def set_tx_enabled(self, enabled):
+        enabled = bool(enabled)
+        if not enabled:
+            await self.stop_ptt()
+        self.tx_enabled = enabled
+        await self.broadcast(self.snapshot())
+
+    def active_channel(self):
+        # N7500 reports the temporary APRS/dual-watch receive channel in HT
+        # status; the selected voice channel remains in the A/B settings.
+        key='channel_b' if self.settings.get('selected_vfo')==2 else 'channel_a'
+        return self.settings.get(key,self.status.get('channel'))
+
+    async def broadcast(self, msg):
+        for client in list(self.clients):
+            try:
+                await asyncio.wait_for(client.send_json(msg), .5)
+            except (Exception, asyncio.TimeoutError):
+                self.clients.discard(client)
+                await client.close()
+
+    async def send(self, channel, data):
+        gateway = self.gateway
+        if gateway is None or gateway.closed:
+            raise RuntimeError('手机网关未连接')
+        await asyncio.wait_for(gateway.send_bytes(bytes([channel]) + data), .5)
+
+    async def rpc(self, command, body=b''):
+        async with self.rpc_lock:
+            if not self.gateway:
+                raise RuntimeError('手机网关未连接')
+            future = asyncio.get_running_loop().create_future()
+            self.pending[command] = future
+            try:
+                await self.send(1, gaia(command, body))
+                reply = await asyncio.wait_for(future, 4)
+                if not reply or reply[0] != 0:
+                    raise RuntimeError(f'电台拒绝命令 {command}：{reply.hex()}')
+                return reply[1:]
+            except asyncio.TimeoutError:
+                # Discard connection so a late ACK cannot satisfy the next RPC.
+                if self.gateway:
+                    await self.gateway.close(code=1011, message=b'Radio command timeout')
+                raise RuntimeError(f'电台命令 {command} 超时，请检查 HT 是否占用蓝牙')
+            finally:
+                self.pending.pop(command, None)
+
+    def control_received(self, data):
+        for command, reply, body in self.gaia.feed(data):
+            if reply:
+                future = self.pending.get(command)
+                if future and not future.done():
+                    future.set_result(body)
+            elif command == 9 and body:
+                if body[0] == 1:
+                    try:
+                        self.status = status_dict(body[1:])
+                    except ValueError:
+                        LOG.warning('Unsupported radio status length: %s', len(body)-1)
+
+    async def read_channel(self, channel_id):
+        raw = await self.rpc(13, bytes([channel_id]))
+        channel = decode_channel(raw)
+        if channel.channel_id != channel_id:
+            raise RuntimeError('电台返回的信道编号不一致')
+        self.channels[channel_id] = dict(id=channel_id, name=channel.name_str,
+                                         rx=channel.rx_freq, tx=channel.tx_freq,
+                                         tx_disable=channel.tx_disable, power=channel_power(channel),
+                                         power_locked=channel.fixed_tx_power)
+        return channel, raw
+
+    async def read_settings(self):
+        raw=await self.rpc(10)
+        self.settings=settings_dict(raw)
+        return raw
+
+    async def initialize(self):
+        self.error = ''
+        try:
+            info = p.DevInfo.from_bytes(await self.rpc(4, b'\x03'))
+            self.info = dict(product_id=info.product_id, firmware=info.soft_ver,
+                             channel_count=info.channel_count, support_vfo=info.support_vfo,
+                             support_medium_power=info.support_medium_power)
+            await self.send(1, gaia(6, b'\x01'))
+            self.status = status_dict(await self.rpc(20))
+            await self.read_settings()
+            # This program deliberately uses channel mode, preserving the other channel settings.
+            await self.read_channel(self.active_channel())
+            self.ready = True
+            await self.broadcast(self.snapshot())
+            for channel_id in range(info.channel_count):
+                if channel_id not in self.channels:
+                    await self.read_channel(channel_id)
+                await asyncio.sleep(.03)
+            while self.gateway is not None:
+                previous_region = self.status.get('region')
+                self.status = status_dict(await self.rpc(20))
+                await self.read_settings()
+                if previous_region != self.status.get('region'):
+                    self.channels.clear()
+                    for channel_id in range(info.channel_count):
+                        await self.read_channel(channel_id)
+                await self.read_channel(self.active_channel())
+                await self.broadcast(self.snapshot())
+                await asyncio.sleep(.5)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            self.ready = False
+            self.error = str(exc)
+            LOG.exception('Radio initialization / polling failed')
+            await self.broadcast(self.snapshot())
+
+    @staticmethod
+    def frequency(value):
+        value = float(value)
+        if not math.isfinite(value) or not (136 <= value <= 174 or 400 <= value <= 480):
+            raise ValueError('频率须在 136–174 或 400–480 MHz 内，并符合你的设备频段')
+        return round(value, 6)
+
+    async def tune(self, channel_id, rx, tx):
+        async with self.operation_lock:
+            if not self.ready or self.owner is not None or self.status.get('is_in_tx'):
+                raise RuntimeError('请等待电台就绪并结束发射')
+            rx, tx = self.frequency(rx), self.frequency(tx)
+            if type(channel_id) is not int or not 0 <= channel_id < self.info['channel_count']:
+                raise ValueError('信道编号无效')
+            channel, original = await self.read_channel(channel_id)
+            if channel.fixed_freq:
+                raise ValueError('该信道频率已锁定')
+            backup = dict(channel_id=channel_id, payload_hex=original.hex(), time=time.time())
+            (self.backups / f'{time.time_ns()}-ch{channel_id}.json').write_text(json.dumps(backup), encoding='utf-8')
+            await self.rpc(14, patch_channel_frequencies(original, rx, tx))
+            actual, _ = await self.read_channel(channel_id)
+            if abs(actual.rx_freq-rx) > .000001 or abs(actual.tx_freq-tx) > .000001:
+                raise RuntimeError('写入后读回频率不一致，请检查电台')
+            await self._activate_channel(channel_id)
+            await self.broadcast(self.snapshot())
+
+    async def set_channel_visibility(self, channel_id, visible):
+        visible = bool(visible)
+        async with self.operation_lock:
+            if type(channel_id) is not int or not 0 <= channel_id < int(self.info.get('channel_count', 0)):
+                raise ValueError('信道编号无效')
+            if self.owner is not None or self.status.get('is_in_tx'):
+                raise RuntimeError('请结束当前发射后再管理信道')
+            if not visible and channel_id == self.active_channel():
+                raise RuntimeError('当前主信道不能从网页隐藏，请先切换到其他信道')
+            hidden_channels = set(self.hidden_channels)
+            changed = (channel_id in hidden_channels) if visible else (channel_id not in hidden_channels)
+            if changed:
+                if visible:
+                    hidden_channels.discard(channel_id)
+                else:
+                    hidden_channels.add(channel_id)
+                try:
+                    self._save_hidden_channels(hidden_channels)
+                except OSError as exc:
+                    LOG.warning('Could not persist channel preferences: %s', exc)
+                    raise RuntimeError('无法保存 N1 信道显示设置') from exc
+                self.hidden_channels = hidden_channels
+                await self.broadcast(self.snapshot())
+            return dict(channel=channel_id, visible=visible, changed=changed,
+                        hidden_channels=sorted(hidden_channels))
+
+    async def select_channel(self, channel_id):
+        async with self.operation_lock:
+            if not self.ready or self.owner is not None or self.status.get('is_in_tx'):
+                raise RuntimeError('请等待电台就绪并结束发射')
+            if type(channel_id) is not int or not 0 <= channel_id < self.info['channel_count']:
+                raise ValueError('信道编号无效')
+            await self._activate_channel(channel_id)
+            await self.broadcast(self.snapshot())
+
+    async def set_power(self, channel_id, level):
+        async with self.operation_lock:
+            if not self.ready or self.owner is not None:
+                raise RuntimeError('请等待电台就绪并结束发射')
+            if level not in ('low','medium','high'):
+                raise ValueError('功率档位无效')
+            if level=='medium' and not self.info.get('support_medium_power'):
+                raise ValueError('这台电台未回报中功率支持')
+            await self.read_settings()
+            if type(channel_id) is not int or channel_id!=self.active_channel():
+                raise RuntimeError('主信道已变化，请刷新后重试')
+            channel, original=await self.read_channel(channel_id)
+            if channel.fixed_tx_power:
+                raise RuntimeError('主信道的发射功率已锁定')
+            self.status=status_dict(await self.rpc(20))
+            if self.status['is_in_tx']:
+                raise RuntimeError('电台正在发射，请松开 PTT 后再调整功率')
+            payload=patch_channel_power(original,level)
+            backup=dict(channel_id=channel_id,payload_hex=original.hex(),time=time.time(),action='power')
+            (self.backups/f'{time.time_ns()}-power-ch{channel_id}.json').write_text(json.dumps(backup),encoding='utf-8')
+            await self.rpc(14,payload)
+            actual,_=await self.read_channel(channel_id)
+            if channel_power(actual)!=level:
+                raise RuntimeError('功率写入后读回不一致，请检查电台')
+            await self.broadcast(self.snapshot())
+
+    async def _activate_channel(self, channel_id):
+        original=await self.read_settings()
+        backup=dict(settings_hex=original.hex(), channel_id=channel_id, time=time.time())
+        (self.backups/f'{time.time_ns()}-settings-select.json').write_text(json.dumps(backup),encoding='utf-8')
+        await self.rpc(11,patch_active_channel(original,channel_id))
+        deadline=time.monotonic()+4
+        while True:
+            await self.read_settings()
+            self.status = status_dict(await self.rpc(20))
+            if (self.settings['channel_a']==channel_id and
+                    self.settings['selected_vfo'] in (0,1) and
+                    not self.settings['scan']):
+                await self.read_channel(channel_id)
+                self.error=''
+                return
+            if time.monotonic()>=deadline:
+                raise RuntimeError(f'电台未确认主信道选择：期望第 {channel_id+1} 信道')
+            await asyncio.sleep(.15)
+
+    async def start_ptt(self, owner):
+        async with self.operation_lock, self.ptt_lock:
+            if self.owner is not None:
+                raise RuntimeError('PTT 已被占用')
+            if not self.ready or not self.tx_enabled:
+                raise RuntimeError('电台未就绪或服务器尚未启用发射')
+            self.status = status_dict(await self.rpc(20))
+            await self.read_settings()
+            if self.status.get('is_in_tx'):
+                raise RuntimeError('电台已在本地发射，请先释放本地 PTT')
+            channel, _ = await self.read_channel(self.active_channel())
+            if channel.tx_disable:
+                raise RuntimeError('当前信道禁用发射')
+            self.encoder = SbcEncoder()
+            self.armed.clear()
+            await self.gateway.send_json(dict(type='arm'))
+            try:
+                await asyncio.wait_for(self.armed.wait(), 2)
+            except BaseException:
+                if self.gateway:
+                    await self.gateway.send_json(dict(type='disarm'))
+                self.encoder = None
+                raise
+            self.owner = owner
+            self.started = self.last_pcm = self.last_lease = time.monotonic()
+            self.tx_samples = 0
+            await owner.send_json(dict(type='ptt', active=True))
+
+    async def stop_ptt(self, owner=None):
+        async with self.ptt_lock:
+            if owner is not None and owner is not self.owner:
+                return
+            previous = self.owner
+            self.owner = None
+            self.encoder = None
+            if self.gateway:
+                with contextlib.suppress(Exception):
+                    await asyncio.wait_for(self.gateway.send_json(dict(type='disarm')), .5)
+            self.recorder.close('tx')
+            if previous is not None and not previous.closed:
+                with contextlib.suppress(Exception):
+                    await previous.send_json(dict(type='ptt', active=False))
+
+    def record(self, direction, pcm):
+        if self.recording:
+            try:
+                self.recorder.write(direction, pcm)
+            except OSError as exc:
+                self.error = '录音写入失败：' + str(exc)
+                self.recording = False
+                self.recorder.close()
+                LOG.exception('Recording failed')
+
+    async def rx_audio(self, data):
+        for msg in self.audio.feed(data):
+            if msg[0] in (0, 3):
+                self.last_rx = time.monotonic()
+                try:
+                    for pcm in self.decoder.decode(msg[1:]):
+                        self.record('rx', pcm)
+                        await self.queue_playback(pcm)
+                except Exception:
+                    self.error = 'SBC 接收解码失败，请导出手机连接信息后联调'
+                    LOG.exception('SBC decode failed')
+                    self.decoder = SbcDecoder()
+            elif msg[0] == 1:
+                await self.finish_rx()
+
+    async def queue_playback(self,pcm):
+        self.playback_buffer+=pcm
+        packets=0
+        while len(self.playback_buffer)>=PACKET_BYTES:
+            packet,self.playback_buffer=self.playback_buffer[:PACKET_BYTES],self.playback_buffer[PACKET_BYTES:]
+            self.publish_playback(packet)
+            packets+=1
+            # Give fast WebSocket writers a chance to drain between 20 ms
+            # packets. This keeps a decoder burst from overflowing their
+            # bounded queue before the event loop can run.
+            await asyncio.sleep(0)
+        return packets
+
+    def publish_playback(self,pcm):
+        if self.voice_encoder is None:
+            self.voice_encoder=VoiceEncoder()
+        voice=self.voice_encoder.encode(pcm)
+        for subscriber in list(self.listeners):
+            subscriber.push(voice if subscriber.format=='voice' else pcm)
+
+    async def finish_rx(self):
+        try:
+            for pcm in self.decoder.finish():
+                self.record('rx', pcm)
+                await self.queue_playback(pcm)
+            if self.playback_buffer:
+                self.publish_playback(self.playback_buffer)
+                self.playback_buffer=b''
+            if self.voice_encoder:
+                tail=self.voice_encoder.finish()
+                for subscriber in list(self.listeners):
+                    if tail and subscriber.format=='voice':subscriber.push(tail)
+            for subscriber in list(self.listeners):subscriber.push(None)
+        except Exception:
+            LOG.warning('RX decoder flush failed', exc_info=True)
+        finally:
+            self.last_rx = 0
+            self.recorder.close('rx')
+            self.decoder = SbcDecoder()
+            self.voice_encoder=None
+            self.playback_buffer=b''
+
+    async def tx_audio(self, owner, pcm):
+        if owner is not self.owner or self.encoder is None:
+            return
+        if not pcm or len(pcm) > RATE // 5 * 2 or len(pcm) % 2:
+            raise ValueError('麦克风音频帧无效')
+        self.tx_samples += len(pcm)//2
+        now = time.monotonic()
+        if self.tx_samples / RATE > now - self.started + .3:
+            raise ValueError('麦克风发送过快')
+        self.last_pcm = now
+        encoded = self.encoder.encode(pcm)
+        # Keep each radio packet within six 40-byte SBC frames, as on the HT transport.
+        for start in range(0, len(encoded), 240):
+            await self.send(2, audio_data(encoded[start:start+240]))
+        self.record('tx', pcm)
+
+    async def watchdog(self):
+        while True:
+            await asyncio.sleep(.2)
+            now = time.monotonic()
+            if self.last_rx and now-self.last_rx > 2:
+                await self.finish_rx()
+            if self.owner is not None:
+                if now-self.started > 60 or now-self.last_pcm > 1:
+                    await self.stop_ptt()
+                elif now-self.last_lease >= .3 and self.gateway:
+                    try:
+                        await asyncio.wait_for(self.gateway.send_json(dict(type='lease')), .5)
+                        self.last_lease = now
+                    except Exception:
+                        await self.stop_ptt()
+
+
+def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled=None, secure_cookie=None, env_file=None, tailscale_manager=None, lan_url=None):
+    gateway_token = gateway_token or os.environ.get('GATEWAY_TOKEN', '')
+    control_token = control_token or os.environ.get('CONTROL_TOKEN', '')
+    if not valid_token(gateway_token) or not valid_token(control_token) or any(t.startswith('REPLACE_') for t in (gateway_token, control_token)):
+        raise ValueError('网关密钥和控制台密钥都必须为 6～32 个可打印字符，且不能包含空白或换行')
+    if tx_enabled is None:
+        tx_enabled = os.environ.get('TX_ENABLED', 'false').lower() == 'true'
+    if secure_cookie is None:
+        secure_cookie = os.environ.get('SECURE_COOKIE', 'true').lower() == 'true'
+    env_path = Path(env_file or os.environ.get('ENV_FILE', '/opt/n7500/.env'))
+    lan_url = lan_url if lan_url is not None else os.environ.get('LAN_URL', '').strip()
+    server_started = time.monotonic()
+    tailscale = tailscale_manager or TailscaleManager(
+        os.environ.get('TAILSCALE_BIN', '/opt/tailscale/tailscale'),
+        os.environ.get('TAILSCALE_SOCKET', '/opt/tailscale/tailscaled.sock'),
+        os.environ.get('TAILSCALE_HOSTNAME', 'n7500-n1'),
+        os.environ.get('TAILSCALE_SERVE_TARGET',
+                      'http://127.0.0.1:' + os.environ.get('PORT', '8080')),
+    )
+    app = web.Application(client_max_size=8192)
+    radio = Radio(data_dir or os.environ.get('DATA_DIR', './data'), tx_enabled)
+    app['radio'] = radio
+    sessions = {}
+    attempts = []
+    settings_lock = asyncio.Lock()
+
+    def origin(request):
+        supplied = request.headers.get('Origin', '')
+        if not supplied or urlsplit(supplied).netloc != request.host:
+            raise web.HTTPForbidden(text='Origin mismatch')
+
+    def authenticated(request):
+        token = request.cookies.get('session', '')
+        if sessions.get(token, 0) < time.monotonic():
+            raise web.HTTPUnauthorized()
+
+    async def login(request):
+        origin(request)
+        now = time.monotonic()
+        attempts[:] = [t for t in attempts if now-t < 60]
+        if len(attempts) >= 20:
+            raise web.HTTPTooManyRequests(text='请稍后重试')
+        attempts.append(now)
+        data = await request.json()
+        supplied = str(data.get('token', ''))
+        if not hmac.compare_digest(hashlib.sha256(supplied.encode()).digest(), hashlib.sha256(control_token.encode()).digest()):
+            raise web.HTTPUnauthorized(text='控制密钥不正确')
+        sessions_keys = [k for k, expiry in sessions.items() if expiry < now]
+        for k in sessions_keys:
+            sessions.pop(k, None)
+        session = secrets.token_urlsafe(32)
+        sessions[session] = now + 12*3600
+        response = web.json_response({'ok': True})
+        response.set_cookie('session', session, secure=secure_cookie, httponly=True, samesite='Strict', max_age=12*3600)
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+
+    async def system_status(request):
+        authenticated(request)
+        tailscale_state = await tailscale.status()
+        return web.json_response({
+            'server': {
+                'online': True,
+                'version': SERVER_VERSION,
+                'uptime_seconds': int(time.monotonic() - server_started),
+                'lan_url': lan_url or str(request.url.origin()),
+                'current_url': str(request.url.origin()),
+            },
+            'gateway': {
+                'connected': radio.gateway is not None,
+                'ready': radio.ready,
+            },
+            'radio': {
+                'recording': radio.recording,
+                'tx_enabled': radio.tx_enabled,
+                'ptt_active': radio.owner is not None,
+            },
+            'tailscale': tailscale_state,
+        }, headers={'Cache-Control': 'no-store'})
+
+    async def update_channel_visibility(request):
+        origin(request)
+        authenticated(request)
+        try:
+            data = await request.json()
+        except Exception:
+            raise web.HTTPBadRequest(text='设置内容不是有效 JSON')
+        channel_id = data.get('channel')
+        visible = data.get('visible')
+        if type(channel_id) is not int:
+            raise web.HTTPBadRequest(text='信道编号必须是整数')
+        if type(visible) is not bool:
+            raise web.HTTPBadRequest(text='显示设置必须是布尔值')
+        if not visible and data.get('confirm') is not True:
+            raise web.HTTPBadRequest(text='从网页移除信道需要明确确认')
+        async with settings_lock:
+            try:
+                result = await radio.set_channel_visibility(channel_id, visible)
+            except ValueError as exc:
+                raise web.HTTPBadRequest(text=str(exc))
+            except RuntimeError as exc:
+                raise web.HTTPConflict(text=str(exc))
+        message = ('信道已恢复到网页列表' if visible else '信道已从网页列表移除；电台固定槽位和参数保持不变')
+        if not result['changed']:
+            message = '信道显示状态未改变'
+        return web.json_response({'ok': True, **result, 'message': message},
+                                 headers={'Cache-Control': 'no-store'})
+
+    async def update_tx(request):
+        origin(request)
+        authenticated(request)
+        try:
+            data = await request.json()
+        except Exception:
+            raise web.HTTPBadRequest(text='设置内容不是有效 JSON')
+        enabled = data.get('enabled')
+        if type(enabled) is not bool:
+            raise web.HTTPBadRequest(text='发射开关必须是布尔值')
+        if enabled and data.get('confirm') is not True:
+            raise web.HTTPBadRequest(text='开启真实发射需要明确确认')
+        async with settings_lock:
+            try:
+                update_env_value(env_path, 'TX_ENABLED', 'true' if enabled else 'false')
+            except OSError as exc:
+                LOG.warning('Could not persist TX setting: %s', exc)
+                raise web.HTTPInternalServerError(text='无法保存发射设置')
+            await radio.set_tx_enabled(enabled)
+        LOG.info('TX capability changed: enabled=%s', enabled)
+        return web.json_response({
+            'ok': True,
+            'tx_enabled': radio.tx_enabled,
+            'message': '真实发射已开启，请由你本人手动测试' if enabled else '真实发射已关闭',
+        }, headers={'Cache-Control': 'no-store'})
+
+    async def update_control_token(request):
+        nonlocal control_token
+        origin(request)
+        authenticated(request)
+        try:
+            data = await request.json()
+        except Exception:
+            raise web.HTTPBadRequest(text='设置内容不是有效 JSON')
+        token = data.get('token')
+        if not isinstance(token, str) or not valid_token(token):
+            raise web.HTTPBadRequest(text='控制台密钥必须为 6～32 个可打印字符，且不能包含空白或换行')
+        if data.get('confirm') is not True:
+            raise web.HTTPBadRequest(text='修改控制台密钥需要明确确认')
+        current_session = request.cookies.get('session', '')
+        async with settings_lock:
+            changed = token != control_token
+            if changed:
+                try:
+                    update_env_value(env_path, 'CONTROL_TOKEN', token)
+                except OSError as exc:
+                    LOG.warning('Could not persist control token: %s', exc)
+                    raise web.HTTPInternalServerError(text='无法保存控制台密钥')
+                control_token = token
+                # The browser performing this update stays signed in; all older sessions end.
+                for session_key in list(sessions):
+                    if session_key != current_session:
+                        sessions.pop(session_key, None)
+                attempts.clear()
+        if changed:
+            LOG.info('Control token updated from the authenticated console')
+        return web.json_response({
+            'ok': True,
+            'changed': changed,
+            'length': len(token),
+            'message': ('控制台密钥已更新；其他已登录设备已退出，当前页面保持登录。'
+                        if changed else '控制台密钥未改变。'),
+        }, headers={'Cache-Control': 'no-store'})
+
+    async def tailscale_login(request):
+        origin(request)
+        authenticated(request)
+        try:
+            state = await tailscale.start_login()
+        except asyncio.TimeoutError:
+            raise web.HTTPGatewayTimeout(text='Tailscale 登录操作超时')
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=str(exc))
+        LOG.info('Tailscale login initiated: state=%s', state.get('backend_state'))
+        return web.json_response({'ok': True, 'tailscale': state},
+                                 headers={'Cache-Control': 'no-store'})
+
+    async def tailscale_serve(request):
+        origin(request)
+        authenticated(request)
+        try:
+            state = await tailscale.ensure_serve(force=True)
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=str(exc))
+        LOG.info('Tailscale Serve enabled: %s', state.get('serve_url', ''))
+        return web.json_response({'ok': True, 'tailscale': state},
+                                 headers={'Cache-Control': 'no-store'})
+
+    async def gateway(request):
+        supplied = request.headers.get('Authorization', '')
+        if not hmac.compare_digest(hashlib.sha256(supplied.encode()).digest(), hashlib.sha256(('Bearer '+gateway_token).encode()).digest()):
+            raise web.HTTPUnauthorized()
+        if radio.gateway is not None:
+            raise web.HTTPConflict(text='Gateway already connected')
+        ws = web.WebSocketResponse(heartbeat=5, max_msg_size=65536)
+        # Reserve before prepare yields, excluding concurrent gateway sessions.
+        radio.gateway = ws
+        initializer = None
+        radio.reset_parsers()
+        radio.status, radio.info, radio.channels = {}, {}, {}
+        try:
+            await ws.prepare(request)
+            async for msg in ws:
+                if msg.type == WSMsgType.TEXT:
+                    data = json.loads(msg.data)
+                    if data.get('type') == 'ready' and initializer is None:
+                        if data.get('protocol') != 1:
+                            raise ValueError('Unsupported gateway protocol')
+                        await ws.send_json(dict(type='disarm'))
+                        initializer = asyncio.create_task(radio.initialize())
+                    elif data.get('type') == 'armed':
+                        radio.armed.set()
+                    elif data.get('type') == 'watchdog':
+                        await radio.stop_ptt()
+                elif msg.type == WSMsgType.BINARY and msg.data:
+                    if msg.data[0] == 1:
+                        radio.control_received(msg.data[1:])
+                    elif msg.data[0] == 2:
+                        await radio.rx_audio(msg.data[1:])
+        except Exception:
+            LOG.exception('Gateway session failed')
+        finally:
+            if initializer:
+                initializer.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await initializer
+            await radio.stop_ptt()
+            radio.gateway = None
+            radio.ready = False
+            radio.status = {}
+            if radio.last_rx:
+                await radio.finish_rx()
+            radio.recorder.close()
+            for future in radio.pending.values():
+                if not future.done():
+                    future.set_exception(RuntimeError('手机网关断开'))
+            radio.pending.clear()
+            await ws.close()
+            await radio.broadcast(radio.snapshot())
+        return ws
+
+    async def control(request):
+        origin(request)
+        authenticated(request)
+        ws = web.WebSocketResponse(heartbeat=10, max_msg_size=16384)
+        await ws.prepare(request)
+        radio.clients.add(ws)
+        await ws.send_json(radio.snapshot())
+        async def expire():
+            await asyncio.sleep(max(0, sessions.get(request.cookies.get('session', ''), 0)-time.monotonic()))
+            await ws.close(code=1008, message=b'Login expired')
+        expiry_task = asyncio.create_task(expire())
+        try:
+            async for msg in ws:
+                operation = None
+                try:
+                    if sessions.get(request.cookies.get('session', ''), 0) < time.monotonic():
+                        break
+                    if msg.type == WSMsgType.BINARY:
+                        await radio.tx_audio(ws, msg.data)
+                    elif msg.type == WSMsgType.TEXT:
+                        data = json.loads(msg.data)
+                        action = data.get('type')
+                        if action == 'ptt_start':
+                            await radio.start_ptt(ws)
+                        elif action == 'ptt_stop':
+                            await radio.stop_ptt(ws)
+                        elif action == 'ping':
+                            await ws.send_json(dict(type='pong',sent=data.get('sent')))
+                        elif action in ('tune','select','power'):
+                            channel_id=data['channel']
+                            operation=dict(id=secrets.token_hex(8), action=action,
+                                           channel=channel_id, state='running', message='正在等待电台确认…')
+                            radio.last_operation=operation
+                            await radio.broadcast(radio.snapshot())
+                            LOG.info('Radio operation %s channel=%s started',action,channel_id)
+                            if action=='power':
+                                await radio.set_power(channel_id,data['level'])
+                                label={'low':'低','medium':'中','high':'高'}[data['level']]
+                                result=f'主信道第 {channel_id+1} 信道已设为{label}功率（回读验证通过）'
+                            elif action=='tune':
+                                await radio.tune(channel_id,data['rx'],data['tx'])
+                                result=f'已写入并切换到第 {channel_id+1} 信道（读回验证通过）'
+                            else:
+                                await radio.select_channel(channel_id)
+                                result=f'已切换到第 {channel_id+1} 信道（电台状态已确认）'
+                            operation.update(state='done',message=result)
+                            radio.last_operation=operation
+                            LOG.info('Radio operation %s channel=%s completed',action,channel_id)
+                            await radio.broadcast(radio.snapshot())
+                            with contextlib.suppress(ConnectionError):
+                                await ws.send_json(dict(type='ok',message=result))
+                        elif action == 'record':
+                            radio.recording = bool(data.get('enabled'))
+                            if not radio.recording:
+                                radio.recorder.close()
+                            await radio.broadcast(radio.snapshot())
+                        elif action == 'diagnostics':
+                            raw_settings=await radio.read_settings()
+                            raw_status=await radio.rpc(20)
+                            await ws.send_json(dict(type='diagnostics',settings_hex=raw_settings.hex(),
+                                                    status_hex=raw_status.hex(),settings=radio.settings,
+                                                    status=status_dict(raw_status)))
+                except Exception as exc:
+                    await radio.stop_ptt(ws)
+                    if operation is not None:
+                        operation.update(state='error',message=str(exc))
+                        radio.last_operation=operation
+                        await radio.broadcast(radio.snapshot())
+                        LOG.warning('Radio operation failed: %s',str(exc))
+                    with contextlib.suppress(ConnectionError):
+                        await ws.send_json(dict(type='error', message=str(exc)))
+        finally:
+            expiry_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await expiry_task
+            await radio.stop_ptt(ws)
+            radio.clients.discard(ws)
+            await ws.close()
+        return ws
+
+    async def audio_stream(request):
+        origin(request)
+        authenticated(request)
+        format=request.query.get('format','voice')
+        if format not in ('voice','pcm'):
+            raise web.HTTPBadRequest(text='Unsupported audio format')
+        ws=web.WebSocketResponse(heartbeat=10,max_msg_size=2048)
+        await ws.prepare(request)
+        await ws.send_json(dict(type='audio_format',codec='mulaw' if format=='voice' else 'pcm',
+                                rate=16000 if format=='voice' else RATE))
+        subscriber=AudioSubscriber(ws,format)
+        radio.listeners.add(subscriber)
+        subscriber.start()
+        async def expire_audio():
+            await asyncio.sleep(max(0,sessions.get(request.cookies.get('session',''),0)-time.monotonic()))
+            await ws.close(code=1008,message=b'Login expired')
+        expiry=asyncio.create_task(expire_audio())
+        try:
+            async for msg in ws:
+                if sessions.get(request.cookies.get('session',''),0)<time.monotonic():break
+        finally:
+            expiry.cancel()
+            with contextlib.suppress(asyncio.CancelledError):await expiry
+            radio.listeners.discard(subscriber)
+            await subscriber.close()
+            await ws.close()
+        return ws
+
+    async def files(request):
+        authenticated(request)
+        return web.json_response(radio.recorder.files(), headers={'Cache-Control': 'no-store'})
+
+    async def download(request):
+        authenticated(request)
+        name = request.match_info['name']
+        if not re.fullmatch(r'\d{8}T\d{6}-(rx|tx)-[a-f0-9]{8}\.wav', name):
+            raise web.HTTPNotFound()
+        file = radio.recorder.directory / name
+        if not file.is_file() or file in {v[2] for v in radio.recorder.active.values()}:
+            raise web.HTTPNotFound()
+        return web.FileResponse(file, headers={'Cache-Control': 'no-store', 'Content-Disposition': f'attachment; filename="{name}"'})
+
+    async def index(request):
+        return web.FileResponse(ROOT / 'static' / 'index.html',headers={'Cache-Control':'no-cache'})
+
+    async def worklet(request):
+        return web.FileResponse(ROOT / 'static' / 'pcm-worklet.js',headers={'Cache-Control':'no-cache'})
+
+    async def lifetime(app):
+        task = asyncio.create_task(radio.watchdog())
+        yield
+        await radio.stop_ptt()
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+        await tailscale.close()
+        radio.recorder.close()
+
+    app.cleanup_ctx.append(lifetime)
+    async def shutdown(app):
+        await radio.stop_ptt()
+        for client in list(radio.clients):
+            await client.close(code=1001, message=b'Server shutdown')
+        for subscriber in list(radio.listeners):
+            await subscriber.ws.close(code=1001,message=b'Server shutdown')
+        if radio.gateway is not None:
+            await radio.gateway.close(code=1001, message=b'Server shutdown')
+    app.on_shutdown.append(shutdown)
+    app.router.add_get('/', index)
+    app.router.add_get('/pcm-worklet.js', worklet)
+    app.router.add_post('/login', login)
+    app.router.add_get('/api/system', system_status)
+    app.router.add_post('/api/channels/visibility', update_channel_visibility)
+    app.router.add_post('/api/settings/tx', update_tx)
+    app.router.add_post('/api/settings/control-token', update_control_token)
+    app.router.add_post('/api/tailscale/login', tailscale_login)
+    app.router.add_post('/api/tailscale/serve', tailscale_serve)
+    app.router.add_get('/gateway', gateway)
+    app.router.add_get('/control', control)
+    app.router.add_get('/audio',audio_stream)
+    app.router.add_get('/recordings', files)
+    app.router.add_get('/recordings/{name}', download)
+    return app
+
+
+if __name__ == '__main__':
+    logging.basicConfig(level=logging.INFO)
+    port = int(os.environ.get('PORT', '8080'))
+    if not 1 <= port <= 65535:
+        raise ValueError('PORT out of range')
+    web.run_app(create_app(), host='0.0.0.0', port=port, access_log=None)
