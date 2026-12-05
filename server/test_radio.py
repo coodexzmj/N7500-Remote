@@ -14,7 +14,7 @@ from aiohttp.test_utils import TestServer
 from app import create_app, Radio
 from audio import SbcEncoder, SbcDecoder, Recorder, RATE
 from streaming import AudioSubscriber,VoiceEncoder
-from protocol import gaia, GaiaParser, AudioParser, audio_data, status_dict, decode_channel, patch_channel_frequencies, channel_power, patch_channel_power, patch_channel_settings, patch_channel_sub_audios, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, p, END
+from protocol import gaia, GaiaParser, AudioParser, audio_data, status_dict, decode_channel, empty_channel, patch_channel_frequencies, channel_power, patch_channel_power, patch_channel_settings, patch_channel_sub_audios, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, p, END
 
 
 class CodecTests(unittest.TestCase):
@@ -30,6 +30,18 @@ class CodecTests(unittest.TestCase):
             decoded.append(132-t if u&128 else t-132)
         rms=math.sqrt(sum(x*x for x in decoded)/len(decoded))
         self.assertGreater(rms,3000);self.assertLess(rms,7000)
+
+    def test_empty_channel_encoder_matches_n7500_defaults(self):
+        for length in (25, 27):
+            raw = empty_channel(3, length)
+            channel = decode_channel(raw)
+            self.assertEqual((len(raw), channel.channel_id), (length, 3))
+            self.assertEqual((channel.rx_freq, channel.tx_freq, channel.name_str), (0, 0, ''))
+            self.assertEqual(channel_power(channel), 'high')
+            self.assertFalse(channel.bandwidth == p.BandwidthType.WIDE)
+        with self.assertRaises(ValueError): empty_channel(-1)
+        with self.assertRaises(ValueError): empty_channel(256)
+        with self.assertRaises(ValueError): empty_channel(0, 26)
 
     def test_power_patch_only_changes_two_power_bits(self):
         original=bytearray(25)
@@ -774,7 +786,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.12-n1')
+        self.assertEqual(data['server']['version'], '0.2.13-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])
@@ -786,94 +798,65 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.app['radio'].owner, None)
         self.assertEqual(self.app['radio'].tx_samples, 0)
 
-    async def test_channel_visibility_hides_and_restores_without_radio_write(self):
-        await self.login()
-        url = self.server.make_url('/api/channels/visibility')
-        response = await self.client.post(
-            url, headers=self.headers,
-            json={'channel': 3, 'visible': False, 'confirm': True})
-        self.assertEqual(response.status, 400)
-
-        await self.fake_gateway()
+    async def test_clear_channel_backs_up_writes_empty_and_reads_back(self):
+        await self.login(); await self.fake_gateway()
         radio = self.app['radio']
         radio.info['channel_count'] = 32
-        self.assertTrue(radio.ready)
         self.assertEqual(radio.active_channel(), 0)
-
-        response = await self.client.post(
-            url, headers=self.headers,
-            json={'channel': 0, 'visible': False, 'confirm': True})
-        self.assertEqual(response.status, 409)
-
-        radio.owner = object()
-        try:
-            response = await self.client.post(
-                url, headers=self.headers,
-                json={'channel': 3, 'visible': False, 'confirm': True})
-            self.assertEqual(response.status, 409)
-        finally:
-            radio.owner = None
-
-        rpc_commands = []
-        original_rpc = radio.rpc
-
-        async def tracked_rpc(command, body=b''):
-            rpc_commands.append(command)
-            return await original_rpc(command, body)
-
-        radio.rpc = tracked_rpc
         ws = await self.control()
         await self.receive(ws, 'status')
 
-        response = await self.client.post(
-            url, headers=self.headers,
-            json={'channel': 3, 'visible': False, 'confirm': True})
-        self.assertEqual(response.status, 200)
-        data = await response.json()
-        self.assertEqual(data['hidden_channels'], [3])
-        for _ in range(10):
-            status = await self.receive(ws, 'status')
-            if 3 in status.get('hidden_channels', []):
-                break
-        else:
-            self.fail('隐藏后的广播状态未送达控制连接')
+        await ws.send_json({'type':'clear_channel','channel':0,'confirm':True})
+        error = await self.receive(ws, 'error')
+        self.assertIn('当前主信道', error['message'])
+        self.assertEqual(self.channel_writes, 0)
 
-        preferences = Path(self.tmp.name) / 'channel_preferences.json'
-        self.assertEqual(
-            json.loads(preferences.read_text(encoding='utf-8')),
-            {'hidden_channels': [3]})
-        self.assertNotIn(14, rpc_commands)
-
-        reloaded = Radio(self.tmp.name)
+        radio.owner = object()
         try:
-            self.assertIn(3, reloaded.hidden_channels)
+            await ws.send_json({'type':'clear_channel','channel':3,'confirm':True})
+            error = await self.receive(ws, 'error')
+            self.assertIn('发射中', error['message'])
+            self.assertEqual(self.channel_writes, 0)
         finally:
-            reloaded.recorder.close()
+            radio.owner = None
 
-        response = await self.client.post(
-            url, headers=self.headers,
-            json={'channel': 3, 'visible': True})
-        self.assertEqual(response.status, 200)
-        data = await response.json()
-        self.assertEqual(data['hidden_channels'], [])
+        self.local_tx = True
+        await ws.send_json({'type':'clear_channel','channel':3,'confirm':True})
+        error = await self.receive(ws, 'error')
+        self.assertIn('发射中', error['message'])
+        self.assertEqual(self.channel_writes, 0)
+        self.local_tx = False
+
+        await ws.send_json({'type':'clear_channel','channel':3,'confirm':False})
+        error = await self.receive(ws, 'error')
+        self.assertIn('明确确认', error['message'])
+        self.assertEqual(self.channel_writes, 0)
+
+        before = bytearray(self.channel.to_bytes())
+        before[0] = 3
+        before = bytes(before)
+        await ws.send_json({'type':'clear_channel','channel':3,'confirm':True})
+        ok = await self.receive(ws, 'ok')
+        self.assertIn('第 4 信道已从电台删除', ok['message'])
+        self.assertEqual(self.channel_writes, 1)
+        cleared = radio.channels[3]
+        self.assertEqual((cleared['id'], cleared['rx'], cleared['tx'], cleared['name']), (3, 0, 0, ''))
+        self.assertEqual((cleared['power'], cleared['rx_sub_audio'], cleared['tx_sub_audio']), ('high', None, None))
+
+        backups = list(radio.backups.glob('*-clear-ch3.json'))
+        self.assertEqual(len(backups), 1)
+        backup = json.loads(backups[0].read_text(encoding='utf-8'))
+        self.assertEqual(backup['action'], 'clear_channel')
+        self.assertEqual(bytes.fromhex(backup['payload_hex']), before)
+
         for _ in range(10):
             status = await self.receive(ws, 'status')
-            if 3 not in status.get('hidden_channels', []):
+            cleared_channels = [c for c in status.get('channels', []) if c.get('id') == 3]
+            if cleared_channels and cleared_channels[0]['rx'] == 0 and cleared_channels[0]['tx'] == 0:
                 break
         else:
-            self.fail('恢复后的广播状态未送达控制连接')
-        self.assertEqual(
-            json.loads(preferences.read_text(encoding='utf-8')),
-            {'hidden_channels': []})
-        self.assertNotIn(14, rpc_commands)
+            self.fail('删除后的广播状态未送达控制连接')
         await ws.close()
-
-    async def test_channel_visibility_requires_authentication(self):
-        url = self.server.make_url('/api/channels/visibility')
-        response = await self.client.post(
-            url, headers=self.headers,
-            json={'channel': 3, 'visible': False, 'confirm': True})
-        self.assertEqual(response.status, 401)
 
     async def test_tx_switch_requires_confirmation_and_persists_without_ptt(self):
         await self.login()

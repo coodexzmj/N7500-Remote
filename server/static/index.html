@@ -163,14 +163,6 @@ a:hover{text-decoration:underline}
 .channel-manage-copy{font-size:12px;color:var(--secondary);line-height:1.55;margin:6px 0 0;max-width:660px}
 .destructive-soft{color:var(--red);background:var(--red-bg);padding:11px 16px;border-radius:12px;font-weight:650}
 .destructive-soft:hover:not(:disabled){background:rgba(255,59,48,.22)}
-.hidden-channels{display:grid;gap:9px;margin-top:13px}
-.hidden-channels-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--secondary)}
-.hidden-channel-list{display:grid;gap:8px}
-.hidden-channel-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 11px;border-radius:12px;background:var(--surface-2);font-size:12px;min-width:0}
-.hidden-channel-meta{min-width:0}
-.hidden-channel-name{display:block;font-weight:650;color:var(--label);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hidden-channel-freq{display:block;color:var(--secondary);font-variant-numeric:tabular-nums;margin-top:2px}
-.channel-restore{flex:0 0 auto;min-height:36px;padding:7px 11px;font-size:12px;border-radius:10px}
 .action-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .field-group label{display:block;margin:0 0 6px;font-size:12px;font-weight:650;color:var(--secondary)}
@@ -701,7 +693,7 @@ dialog{border-radius:26px}
         <p id="radioerror" class="error radio-error" role="alert"></p>
         <div class="hero-details">
           <span>N1 内网服务器</span>
-          <span>网页服务 0.2.12-n1</span>
+          <span>网页服务 0.2.13-n1</span>
           <span>32 信道 · 自动录音</span>
         </div>
       </div>
@@ -731,24 +723,15 @@ dialog{border-radius:26px}
           <div><div class="card-kicker">Channels</div><h2 class="card-title">信道与频率</h2></div>
           <span class="status-pill plain" id="channelBadge"><span class="dot"></span>等待载入</span>
         </div>
-        <div class="current-channel" id="currentchannel">当前工作信道：等待电台</div>
+        <div class="current-channel" id="currentchannel">等待电台</div>
         <label class="field-label" for="channel">选择目标信道（从 1 开始）</label>
         <select id="channel"></select>
         <div class="action-row">
           <button class="primary" id="select" type="button">切换到所选信道</button>
           <button class="secondary" id="fill" type="button">重新载入频率</button>
-          <button class="destructive-soft" id="channelDelete" type="button" disabled>从网页删除</button>
+          <button class="destructive-soft" id="channelDelete" type="button" disabled>删除设备信道</button>
         </div>
         <div id="channelmessage" class="message" role="status"></div>
-        <div class="channel-manage">
-          <div class="channel-manage-head"><h3 class="channel-manage-title">网页信道列表</h3></div>
-          <p class="channel-manage-copy">“从网页删除”只移除 N1 网页列表中的条目，不会擦除电台固定信道，不改变频率、名称、亚音或功率，也不会让后续槽位前移。当前主信道不能删除，发射中不能删除。</p>
-          <div class="hidden-channels" id="hiddenChannelsPanel" hidden>
-            <div class="hidden-channels-head"><span>已从网页列表移除</span><span id="hiddenChannelsCount"></span></div>
-            <div class="hidden-channel-list" id="hiddenChannelsList"></div>
-          </div>
-        </div>
-        <div class="settings-note">切换现有信道不会改动频率。下方组合写入会修改所选存储信道的 RX/TX 频率、功率和收发亚音；写入前备份，完成后回读确认。亚音留空表示清除，可填 <code>88.5</code>、<code>CTCSS88.5</code> 或 <code>DCS023</code>。</div>
         <div class="fields" style="margin-top:14px">
           <div class="field-group">
             <label for="rx">接收频率 / MHz</label>
@@ -775,7 +758,7 @@ dialog{border-radius:26px}
           </div>
         </div>
         <div class="channel-lock-note" id="channelLockNote" role="status" hidden></div>
-        <button class="secondary" id="tune" type="button" style="margin-top:12px">一次写入频率、功率与亚音并切换</button>
+        <button class="secondary" id="tune" type="button" style="margin-top:12px">修改频率并切换</button>
         <div id="writemessage" class="message" role="status"></div>
       </article>
     </div>
@@ -975,23 +958,20 @@ dialog{border-radius:26px}
 </section>
 </section>
 
-<footer>
-  <strong>安全边界：</strong>网页、Tailscale 设置、控制台密钥、发射许可和信道显示偏好均由 N1 本机提供与保存，不依赖当前电脑。Tailscale Serve 仅允许你 Tailnet 内的设备访问，不使用公网 Funnel。场强来自电台 RSSI 原始等级 0–15，未校准为 dBm。
-</footer>
 </main>
 
 <dialog id="channelDeleteDialog">
   <div class="dialog-body">
     <div class="dialog-icon" aria-hidden="true">⌫</div>
-    <h2>从网页删除信道？</h2>
-    <p id="channelDeleteSummary">所选信道将不再显示在网页信道列表中，可以稍后恢复显示。</p>
+    <h2>删除设备信道？</h2>
+    <p id="channelDeleteSummary">所选信道的电台存储内容将被清空。</p>
     <div class="meta-box" style="margin-top:14px">
-      <span class="meta-label">保持不变</span>
-      <span class="meta-value">电台固定槽位、频率、名称、亚音、带宽、功率与信道编号都不会改变，也不会让其他信道前移。</span>
+      <span class="meta-label">不可撤销</span>
+      <span class="meta-value">删除会清空该存储槽内的频率、名称、亚音和信道设置。写入前会备份原始信道块，写入后回读确认；其他信道不会前移。</span>
     </div>
     <div class="dialog-actions">
       <button class="secondary" id="channelDeleteCancel" type="button">取消</button>
-      <button class="danger" id="channelDeleteConfirm" type="button">仅从网页删除</button>
+      <button class="danger" id="channelDeleteConfirm" type="button">删除设备信道</button>
     </div>
   </div>
 </dialog>
@@ -1032,10 +1012,8 @@ function commandBusy(value){
   const target=(s.channels||[]).find(c=>c.id===selected);
   const selectButton=$('select');if(selectButton)selectButton.disabled=disabled||!target;
   const tuneButton=$('tune');if(tuneButton)tuneButton.disabled=disabled||!target||!!target.frequency_locked;
-  const hidden=new Set(s.hidden_channels||[]);
   const deleteButton=$('channelDelete');
-  if(deleteButton)deleteButton.disabled=disabled||selected===null||!Number.isInteger(selected)||selected===s.active_channel||hidden.has(selected);
-  for(const button of document.querySelectorAll('.channel-restore'))button.disabled=disabled;
+  if(deleteButton)deleteButton.disabled=disabled||!target||selected===s.active_channel||!Number.isFinite(target.rx)||target.rx<=0;
   syncChannelFormLocks(target,disabled);
   $('ptt').disabled=ws?.readyState!==1||!s.ready||!s.tx_enabled||value;
   if(!s.tx_enabled&&held)release();
@@ -1069,10 +1047,7 @@ function setHeaderTx(enabled,pttActive=false){
   else if(enabled)setPill('headerTx','发射已授权','good');
   else setPill('headerTx','发射关闭','plain');
 }
-function visibleChannels(){
-  const s=radioState||{},hidden=new Set(s.hidden_channels||[]);
-  return (s.channels||[]).filter(c=>!hidden.has(c.id));
-}
+function visibleChannels(){return radioState?.channels||[];}
 const POWER_NAMES={low:'低功率',medium:'中功率',high:'高功率'};
 function ensurePowerOptions(supportMedium=false,currentPower=''){
   const key=String(!!supportMedium);
@@ -1446,19 +1421,15 @@ document.addEventListener('pointerdown',()=>{if(listening&&!held&&!starting&&!aw
 function render(s){
   radioState=s;
   const r=s.radio||{},info=s.info||{},allChannels=s.channels||[];
-  const hiddenIds=new Set((s.hidden_channels||[]).map(Number));
-  const channels=allChannels.filter(c=>!hiddenIds.has(c.id));
-  const hiddenChannels=allChannels.filter(c=>hiddenIds.has(c.id)).sort((a,b)=>a.id-b.id);
+  const channels=allChannels;
   setPill('headerServer',s.ready?'电台在线':s.connected?'正在初始化':'网关离线',s.ready?'good':s.connected?'warn':'bad');
   $('radioerror').textContent=s.error||'';
   const mainChannel=s.active_channel??r.channel;
   const current=allChannels.find(c=>c.id===mainChannel);
   const received=allChannels.find(c=>c.id===r.channel);
   ensurePowerOptions(!!info.support_medium_power,current?.power);
-  $('currentchannel').textContent=current?'主工作信道：'+(current.id+1)+' · '+current.name+' · '+current.rx.toFixed(6)+' MHz':'主工作信道：等待电台';
-  const badgeText=channels.length?'网页可用 '+channels.length+' 个'+(hiddenChannels.length?' · 已移除 '+hiddenChannels.length:'')
-    :allChannels.length?'信道已全部从网页移除':'等待载入';
-  setPill('channelBadge',badgeText,channels.length?'good':allChannels.length?'warn':'plain');
+  $('currentchannel').textContent=current?'第 '+(current.id+1)+' 信道 · '+(current.name||'未命名')+' · '+current.rx.toFixed(6)+' MHz':'等待电台';
+  setPill('channelBadge',channels.length?'已读取 '+channels.length+' 个信道':'等待载入',channels.length?'good':'plain');
   $('frequency').replaceChildren(document.createTextNode(current?current.rx.toFixed(6)+' ':'— '));
   const small=document.createElement('small');small.textContent='MHz · RX';$('frequency').append(small);
   $('transmitfrequency').textContent='TX '+(current?current.tx.toFixed(6):'—')+' MHz'+(current?' · '+current.name:'');
@@ -1479,7 +1450,7 @@ function render(s){
   }
   recordingActivityInitialized=true;recordingWasReceiving=receiving;recordingWasTransmitting=transmitting;
   const selected=$('channel').value;
-  const signature=[...allChannels].sort((a,b)=>a.id-b.id).map(c=>c.id+':'+c.name+':'+c.rx+':'+c.tx+':'+c.power+':'+c.rx_sub_audio+':'+c.tx_sub_audio+':'+c.frequency_locked+':'+c.power_locked).join('|')+'#hidden='+[...hiddenIds].sort((a,b)=>a-b).join(',');
+  const signature=[...allChannels].sort((a,b)=>a.id-b.id).map(c=>c.id+':'+c.name+':'+c.rx+':'+c.tx+':'+c.power+':'+c.rx_sub_audio+':'+c.tx_sub_audio+':'+c.frequency_locked+':'+c.power_locked).join('|');
   let selectionChanged=false;
   if($('channel').dataset.signature!==signature){
     $('channel').replaceChildren();
@@ -1491,20 +1462,6 @@ function render(s){
     $('channel').dataset.signature=signature;
   }
   $('channel').disabled=!channels.length;
-  const hiddenPanel=$('hiddenChannelsPanel'),hiddenList=$('hiddenChannelsList');
-  hiddenPanel.hidden=!hiddenChannels.length;
-  setText('hiddenChannelsCount',hiddenChannels.length?hiddenChannels.length+' 个':'');
-  hiddenList.replaceChildren();
-  for(const c of hiddenChannels){
-    const item=document.createElement('div'),meta=document.createElement('div'),name=document.createElement('span'),freq=document.createElement('span'),button=document.createElement('button');
-    item.className='hidden-channel-item';meta.className='hidden-channel-meta';
-    name.className='hidden-channel-name';name.textContent=(c.id+1)+' · '+(c.name||'未命名');
-    freq.className='hidden-channel-freq';freq.textContent='RX '+c.rx.toFixed(6)+' MHz · TX '+c.tx.toFixed(6)+' MHz';
-    meta.append(name,freq);
-    button.type='button';button.className='secondary channel-restore';button.dataset.channel=c.id;button.textContent='恢复显示';
-    button.setAttribute('aria-label','恢复第 '+(c.id+1)+' 信道到网页列表');
-    item.append(meta,button);hiddenList.append(item);
-  }
   const selectedChannel=channels.find(c=>c.id===Number($('channel').value));
   const selectedFormKey=channelFormKeyFor(selectedChannel);
   if(selectionChanged||(!channelFormDirty&&selectedFormKey!==channelFormKey)||(!$('rx').value&&!$('tx').value))fillChannel();
@@ -1572,27 +1529,26 @@ $('tune').onclick=()=>{
     if(!$('rx').value.trim()||!$('tx').value.trim())throw Error('请填写接收和发射频率');
     const channelId=Number($('channel').value),target=(radioState?.channels||[]).find(c=>c.id===channelId);
     if(!target)throw Error('请先选择要写入的信道');
-    if(target.frequency_locked)throw Error('该信道频率已锁定，不能组合写入');
+    if(target.frequency_locked)throw Error('该信道频率已锁定，不能修改频率');
     const payload={type:'tune',channel:channelId,rx:Number($('rx').value),tx:Number($('tx').value),
       rx_sub_audio:subAudioPayload($('rxsubaudio')),tx_sub_audio:subAudioPayload($('txsubaudio'))};
     if(!target.power_locked)payload.power=$('powerlevel').value;
-    commandBusy(true);commandMessage(target.power_locked?'正在写入频率与收发亚音并切换，功率保持原值…':'正在一次写入频率、功率与亚音并切换，请等待电台确认…');send(payload);
+    commandBusy(true);commandMessage(target.power_locked?'正在修改频率与收发亚音并切换，功率保持原值…':'正在修改频率、功率与亚音并切换，请等待电台确认…');send(payload);
   }catch(e){commandBusy(false);commandMessage(e.message,true);}
 };
 $('channelDelete').onclick=()=>{
   try{
     if(commandPending)return;
-    if(!radioState?.ready)throw Error('请等待电台就绪后再管理信道');
-    if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('请结束当前发射后再管理信道');
+    if(!radioState?.ready)throw Error('请等待电台就绪后再删除设备信道');
+    if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能删除设备信道，请松开 PTT 后再试');
     const channelId=Number($('channel').value);
-    if(!Number.isInteger(channelId))throw Error('请先选择一个网页可见信道');
-    if(channelId===radioState.active_channel)throw Error('当前主信道不能从网页移除，请先切换到其他信道');
-    const hidden=new Set((radioState.hidden_channels||[]).map(Number));
-    if(hidden.has(channelId))throw Error('该信道已经不在网页列表中');
+    if(!Number.isInteger(channelId))throw Error('请先选择一个信道');
+    if(channelId===radioState.active_channel)throw Error('当前主信道不能删除，请先切换到其他信道');
     const channel=(radioState.channels||[]).find(c=>c.id===channelId);
     if(!channel)throw Error('找不到所选信道，请刷新后重试');
+    if(!Number.isFinite(channel.rx)||channel.rx<=0)throw Error('该信道已经是空信道');
     pendingDeleteChannel=channelId;
-    $('channelDeleteSummary').textContent='第 '+(channel.id+1)+' 信道 · '+(channel.name||'未命名')+' · '+channel.rx.toFixed(6)+' MHz 将不再显示在网页列表中，可稍后从“已移除”区域恢复。';
+    $('channelDeleteSummary').textContent='第 '+(channel.id+1)+' 信道 · '+(channel.name||'未命名')+' · '+channel.rx.toFixed(6)+' MHz 将从电台存储中删除。';
     const dialog=$('channelDeleteDialog');
     if(typeof dialog.showModal!=='function')throw Error('当前浏览器不支持确认对话框');
     if(!dialog.open)dialog.showModal();
@@ -1606,35 +1562,15 @@ $('channelDeleteDialog').addEventListener('cancel',event=>{
   if(commandPending){event.preventDefault();return;}
   pendingDeleteChannel=null;
 });
-$('channelDeleteConfirm').onclick=async()=>{
+$('channelDeleteConfirm').onclick=()=>{
   if(commandPending||pendingDeleteChannel===null)return;
   const channelId=pendingDeleteChannel;
-  commandBusy(true);commandMessage('正在从 N1 网页信道列表移除第 '+(channelId+1)+' 信道…');
   try{
-    const result=await apiJSON('/api/channels/visibility',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channel:channelId,visible:false,confirm:true})});
-    radioState={...radioState,hidden_channels:result.hidden_channels};
-    render(radioState);
+    commandBusy(true);commandMessage('正在删除第 '+(channelId+1)+' 设备信道并回读确认…');
+    send({type:'clear_channel',channel:channelId,confirm:true});
     pendingDeleteChannel=null;$('channelDeleteDialog').close();
-    commandMessage(result.message);
-    await loadSystem();
-  }catch(error){commandMessage('从网页移除失败：'+error.message,true);}
-  finally{commandBusy(false);}
+  }catch(error){commandBusy(false);commandMessage('删除设备信道失败：'+error.message,true);}
 };
-$('hiddenChannelsList').addEventListener('click',async event=>{
-  const button=event.target.closest('button.channel-restore');
-  if(!button||commandPending)return;
-  const channelId=Number(button.dataset.channel);
-  if(!Number.isInteger(channelId))return;
-  commandBusy(true);commandMessage('正在恢复第 '+(channelId+1)+' 信道到网页列表…');
-  try{
-    const result=await apiJSON('/api/channels/visibility',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channel:channelId,visible:true})});
-    radioState={...radioState,hidden_channels:result.hidden_channels};
-    render(radioState);
-    commandMessage(result.message);
-    await loadSystem();
-  }catch(error){commandMessage('恢复信道失败：'+error.message,true);}
-  finally{commandBusy(false);}
-});
 function setText(id,text){const el=$(id);if(el)el.textContent=text;}
 function systemMessage(text,error=false){const el=$('systemMessage');if(!el)return;el.textContent=text;el.className='message'+(error?' error':'');}
 async function apiJSON(url,options={}){

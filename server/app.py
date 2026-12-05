@@ -13,14 +13,14 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web, WSMsgType
-from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, patch_channel_power, patch_channel_settings, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, END, p
+from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, empty_channel, patch_channel_power, patch_channel_settings, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, END, p
 from audio import SbcDecoder, SbcEncoder, Recorder, RATE
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
 from tailscale_manager import TailscaleManager
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.12-n1'
+SERVER_VERSION = '0.2.13-n1'
 
 
 
@@ -75,31 +75,7 @@ class Radio:
         self.recorder = Recorder(Path(data_dir) / 'recordings')
         self.backups = Path(data_dir) / 'backups'
         self.backups.mkdir(parents=True, exist_ok=True)
-        self.channel_preferences_path = Path(data_dir) / 'channel_preferences.json'
-        self.hidden_channels = self._load_hidden_channels()
         self.reset_parsers()
-
-    def _load_hidden_channels(self):
-        try:
-            data = json.loads(self.channel_preferences_path.read_text(encoding='utf-8'))
-            if not isinstance(data, dict):
-                raise ValueError('preferences root is not an object')
-            values = data.get('hidden_channels', [])
-            if not isinstance(values, list):
-                raise ValueError('hidden_channels is not a list')
-            return {value for value in values if type(value) is int and value >= 0}
-        except FileNotFoundError:
-            return set()
-        except (OSError, ValueError, TypeError) as exc:
-            LOG.warning('Could not read channel preferences: %s', exc)
-            return set()
-
-    def _save_hidden_channels(self, hidden_channels):
-        payload = json.dumps({'hidden_channels': sorted(hidden_channels)}, ensure_ascii=False, indent=2) + '\n'
-        temporary = self.channel_preferences_path.with_name(self.channel_preferences_path.name + '.tmp')
-        temporary.write_text(payload, encoding='utf-8', newline='\n')
-        temporary.chmod(0o600)
-        os.replace(temporary, self.channel_preferences_path)
 
     def reset_parsers(self):
         self.last_rx = 0
@@ -116,7 +92,7 @@ class Radio:
                     recording=self.recording, error=self.error, radio=self.status,
                     info=self.info, settings=self.settings, active_channel=self.active_channel(), operation=self.last_operation,
                     channel_count=self.info.get('channel_count', len(self.channels)),
-                    hidden_channels=sorted(self.hidden_channels), channels=list(self.channels.values()))
+                    channels=list(self.channels.values()))
 
     async def set_tx_enabled(self, enabled):
         enabled = bool(enabled)
@@ -281,31 +257,36 @@ class Radio:
             await self._activate_channel(channel_id)
             await self.broadcast(self.snapshot())
 
-    async def set_channel_visibility(self, channel_id, visible):
-        visible = bool(visible)
+    async def clear_channel(self, channel_id):
         async with self.operation_lock:
+            if not self.ready:
+                raise RuntimeError('请等待电台就绪后再删除设备信道')
+            if self.owner is not None:
+                raise RuntimeError('发射中或 PTT 占用时不能删除设备信道，请松开 PTT 后再试')
             if type(channel_id) is not int or not 0 <= channel_id < int(self.info.get('channel_count', 0)):
                 raise ValueError('信道编号无效')
+            await self.read_settings()
+            self.status = status_dict(await self.rpc(20))
             if self.owner is not None or self.status.get('is_in_tx'):
-                raise RuntimeError('请结束当前发射后再管理信道')
-            if not visible and channel_id == self.active_channel():
-                raise RuntimeError('当前主信道不能从网页隐藏，请先切换到其他信道')
-            hidden_channels = set(self.hidden_channels)
-            changed = (channel_id in hidden_channels) if visible else (channel_id not in hidden_channels)
-            if changed:
-                if visible:
-                    hidden_channels.discard(channel_id)
-                else:
-                    hidden_channels.add(channel_id)
-                try:
-                    self._save_hidden_channels(hidden_channels)
-                except OSError as exc:
-                    LOG.warning('Could not persist channel preferences: %s', exc)
-                    raise RuntimeError('无法保存 N1 信道显示设置') from exc
-                self.hidden_channels = hidden_channels
-                await self.broadcast(self.snapshot())
-            return dict(channel=channel_id, visible=visible, changed=changed,
-                        hidden_channels=sorted(hidden_channels))
+                raise RuntimeError('发射中不能删除设备信道，请松开 PTT 后再试')
+            if channel_id == self.active_channel():
+                raise RuntimeError('当前主信道不能删除，请先切换到其他信道')
+            _, original = await self.read_channel(channel_id)
+            # Recheck immediately before the destructive write; remote PTT is
+            # held off by operation_lock, while local PTT can change at any time.
+            self.status = status_dict(await self.rpc(20))
+            if self.owner is not None or self.status.get('is_in_tx'):
+                raise RuntimeError('发射中不能删除设备信道，请松开 PTT 后再试')
+            backup_path = self.backups / f'{time.time_ns()}-clear-ch{channel_id}.json'
+            backup = dict(channel_id=channel_id, payload_hex=original.hex(),
+                          time=time.time(), action='clear_channel')
+            backup_path.write_text(json.dumps(backup), encoding='utf-8')
+            await self.rpc(14, empty_channel(channel_id, len(original)))
+            actual, _ = await self.read_channel(channel_id)
+            if actual.rx_freq != 0 or actual.tx_freq != 0 or actual.name_str != '':
+                raise RuntimeError('删除后读回仍非空，请检查电台；原始信道块已备份')
+            await self.broadcast(self.snapshot())
+            return dict(channel=channel_id, backup=backup_path.name)
 
     async def select_channel(self, channel_id):
         async with self.operation_lock:
@@ -584,34 +565,6 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             'tailscale': tailscale_state,
         }, headers={'Cache-Control': 'no-store'})
 
-    async def update_channel_visibility(request):
-        origin(request)
-        authenticated(request)
-        try:
-            data = await request.json()
-        except Exception:
-            raise web.HTTPBadRequest(text='设置内容不是有效 JSON')
-        channel_id = data.get('channel')
-        visible = data.get('visible')
-        if type(channel_id) is not int:
-            raise web.HTTPBadRequest(text='信道编号必须是整数')
-        if type(visible) is not bool:
-            raise web.HTTPBadRequest(text='显示设置必须是布尔值')
-        if not visible and data.get('confirm') is not True:
-            raise web.HTTPBadRequest(text='从网页移除信道需要明确确认')
-        async with settings_lock:
-            try:
-                result = await radio.set_channel_visibility(channel_id, visible)
-            except ValueError as exc:
-                raise web.HTTPBadRequest(text=str(exc))
-            except RuntimeError as exc:
-                raise web.HTTPConflict(text=str(exc))
-        message = ('信道已恢复到网页列表' if visible else '信道已从网页列表移除；电台固定槽位和参数保持不变')
-        if not result['changed']:
-            message = '信道显示状态未改变'
-        return web.json_response({'ok': True, **result, 'message': message},
-                                 headers={'Cache-Control': 'no-store'})
-
     async def update_tx(request):
         origin(request)
         authenticated(request)
@@ -781,14 +734,19 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             await radio.stop_ptt(ws)
                         elif action == 'ping':
                             await ws.send_json(dict(type='pong',sent=data.get('sent')))
-                        elif action in ('tune','select','power'):
+                        elif action in ('tune','select','power','clear_channel'):
                             channel_id=data['channel']
                             operation=dict(id=secrets.token_hex(8), action=action,
                                            channel=channel_id, state='running', message='正在等待电台确认…')
                             radio.last_operation=operation
                             await radio.broadcast(radio.snapshot())
                             LOG.info('Radio operation %s channel=%s started',action,channel_id)
-                            if action=='power':
+                            if action=='clear_channel':
+                                if data.get('confirm') is not True:
+                                    raise ValueError('删除设备信道需要明确确认')
+                                await radio.clear_channel(channel_id)
+                                result=f'第 {channel_id+1} 信道已从电台删除并读回确认为空；原始数据已备份'
+                            elif action=='power':
                                 await radio.set_power(channel_id,data['level'])
                                 label={'low':'低','medium':'中','high':'高'}[data['level']]
                                 result=f'主信道第 {channel_id+1} 信道已设为{label}功率（回读验证通过）'
@@ -909,7 +867,6 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app.router.add_get('/pcm-worklet.js', worklet)
     app.router.add_post('/login', login)
     app.router.add_get('/api/system', system_status)
-    app.router.add_post('/api/channels/visibility', update_channel_visibility)
     app.router.add_post('/api/settings/tx', update_tx)
     app.router.add_post('/api/settings/control-token', update_control_token)
     app.router.add_post('/api/tailscale/login', tailscale_login)

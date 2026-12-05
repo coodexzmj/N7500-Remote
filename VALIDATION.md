@@ -1,7 +1,7 @@
 # 验证记录
 
-验证日期：2026-12-05
-发布版本：`0.2.12-n1`（服务端/网页 `0.2.12-n1`，安卓 APK `0.2.3-n1`）
+验证日期：2026-12-06
+发布版本：`0.2.13-n1`（服务端/网页 `0.2.13-n1`，安卓 APK `0.2.3-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -17,7 +17,7 @@
 
 ```text
 python -m unittest -v test_radio.py
-Ran 40 tests in 6.305s
+Ran 40 tests in 6.954s
 OK
 ```
 
@@ -29,7 +29,8 @@ OK
 - 快速监听者完整接收音频突发，慢监听者不阻塞其他监听者或录音。
 - 鉴权、Origin、控制台私密录音和会话处理。
 - 控制台密钥 6～32 位边界、自定义、持久化和当前会话保持。
-- 信道隐藏/恢复、组合频率/功率/收发亚音写入、单次备份与逐项读回、功率/频率锁定和无 APRS 误切换。
+- 设备信道删除、空信道编码、当前主信道/PTT/发射保护、删除前备份和写入后读回。
+- 组合频率/功率/收发亚音写入、单次备份与逐项读回、功率/频率锁定和无 APRS 误切换。
 - PTT 单一持有者、断线、静音超时和释放。
 - Tailscale 登录/Serve API 的模拟状态；网页与安卓 APK 均可使用既有管理接口，后端联通逻辑保持不变。
 - 录音列表仍通过既有 `/recordings` 接口读取，网页只改变展示方式，未修改录音生成、WAV 格式、配额清理或录音开关消息。
@@ -47,6 +48,27 @@ Python 语法编译：
 python -m py_compile app.py audio.py protocol.py streaming.py tailscale_manager.py test_radio.py
 OK
 ```
+
+## 0.2.13 设备信道删除与信道卡精简
+
+本版只调整远程操作界面的信道管理文案、隐藏偏好移除和真实设备信道删除流程；未改变 WSS、鉴权、蓝牙、PTT、音频流、录音或 Tailscale 联通逻辑。
+
+```text
+PASS: 40 Python regression tests
+OK
+PASS: empty channel 25/27-byte encoder
+PASS: current main channel / PTT owner / radio TX delete guards
+PASS: original channel block backup and readback confirmation
+PASS: HTML / JavaScript syntax and no legacy channel-visibility controls
+PASS: Python syntax compilation
+```
+
+- `empty_channel()` 生成与 N7500 参考空信道一致的 25/27 字节数据块：第 0 字节为槽位号，第 13 字节为 `0x40`（高功率、窄带），其余为零。
+- 删除前拒绝当前主信道、PTT 占用和电台正在发射；写入前再次读取电台状态，缩小状态变化窗口。
+- 原始信道块先写入 `backups/*-clear-chN.json`，随后通过既有 RPC 14 写入空信道，再通过 RPC 13 回读，只有频率归一零且名称为空才报告成功。
+- 网页按钮改为“删除设备信道”，当前信道不再显示“主工作信道：”前缀；删除说明、隐藏恢复区、组合写入说明和页脚安全边界段已移除。
+- 写入按钮同步改为“修改频率并切换”；`channel_preferences.json` 不再读取或更新，旧文件保留但不删除。
+- 服务端 `/api/system` 版本与网页显示同步为 `0.2.13-n1`。
 
 ## 0.2.12 恢复网页端 Tailscale 登录
 

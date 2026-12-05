@@ -177,6 +177,18 @@ def encode_sub_audio(value):
     return round(tone, 1)
 
 
+def empty_channel(channel_id, length=25):
+    """Build the empty channel block used by the N7500 channel writer."""
+    if type(channel_id) is not int or not 0 <= channel_id <= 255:
+        raise ValueError('信道编号无效')
+    if length not in (25, 27):
+        raise ValueError('Unsupported channel block length')
+    result = bytearray(length)
+    result[0] = channel_id
+    # Match the reference empty channel: high power and narrow bandwidth.
+    result[13] = 0x40
+    return bytes(result)
+
 def channel_power(channel):
     return 'high' if channel.tx_at_max_power else 'medium' if channel.tx_at_med_power else 'low'
 

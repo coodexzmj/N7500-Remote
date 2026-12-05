@@ -80,6 +80,11 @@ assert.match(setupBlock,/if\(capture\)pauseIOSMediaPlaybackForCapture\(\);[\s\S]
 assert.match(uiScript,/function scheduleRecordingToBottom\(\)[\s\S]*?requestAnimationFrame\(\(\)=>requestAnimationFrame\(scrollRecordingToBottom\)\)/,'recording tab must schedule a post-layout scroll');
 assert.match(tabScript,/if \(name === 'recording'\) scheduleRecordingToBottom\(\)/,'entering the recording tab must scroll to the latest recording');
 assert.doesNotMatch(html, /recordingFilter|data-recording-filter|recordingrow|recording-toolbar|recording-refresh/, 'recording filters, filter counters and manual refresh UI must stay removed');
+assert.match(html, /id="channelDelete"[^>]*>删除设备信道<\/button>/, 'channel deletion must remain available as a device operation');
+assert.match(html, /id="tune"[^>]*>修改频率并切换<\/button>/, 'combined channel controls must use the simplified action name');
+assert.doesNotMatch(html, /从网页删除|网页列表|已移除|恢复显示|主工作信道：|下方组合写入会修改|安全边界：/, 'legacy channel visibility and safety-boundary copy must stay removed');
+assert.doesNotMatch(uiScript, /\/api\/channels\/visibility|hidden_channels|channel-restore/, 'legacy channel visibility API and state must stay removed');
+assert.match(uiScript, /send\(\{type:'clear_channel',channel:channelId,confirm:true\}\)/, 'channel deletion must send the confirmed device clear command');
 assert.doesNotMatch(html, /id="refresh"|id="record"/, 'manual recording refresh and auto-record checkbox IDs must stay removed');
 assert.ok(!html.includes('RX 电台接收在左，TX 远程讲话在右。每条录音在通话结束或约 5 分钟分段后出现，时间按本机时区显示。'), 'old receive/transmit guidance text must stay removed');
 assert.ok(!html.includes('录音保存在 N1，断电或电脑关机不会影响已完成的文件。默认总空间约 2 GB，超额会删除较早的记录。'), 'old recording storage explanation must stay removed');
