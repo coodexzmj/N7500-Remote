@@ -364,6 +364,273 @@ html{scroll-behavior:smooth}
   .freq{font-size:38px}
 }
 [hidden]{display:none!important}
+/* Apple-inspired single-page shell. Functional targets and IDs are unchanged. */
+:root{
+  --bg:#f5f5f7;
+  --bg-elevated:#ffffff;
+  --surface:rgba(255,255,255,.72);
+  --surface-solid:#ffffff;
+  --surface-2:rgba(118,118,128,.075);
+  --surface-3:rgba(118,118,128,.13);
+  --label:#1d1d1f;
+  --secondary:#67676c;
+  --tertiary:#8e8e93;
+  --separator:rgba(60,60,67,.14);
+  --card-border:rgba(255,255,255,.88);
+  --tint:#007aff;
+  --tint-strong:#0066d6;
+  --green:#248a3d;
+  --green-bg:rgba(52,199,89,.13);
+  --orange:#c93400;
+  --orange-bg:rgba(255,149,0,.14);
+  --red:#d70015;
+  --red-bg:rgba(255,59,48,.12);
+  --shadow:0 24px 60px -34px rgba(30,32,40,.28),0 2px 8px rgba(0,0,0,.04);
+  --shadow-soft:0 14px 36px -26px rgba(30,32,40,.28);
+  --radius-xl:32px;
+  --radius-lg:24px;
+  --radius-md:16px;
+  --radius-sm:11px;
+  color-scheme:light dark;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#000000;
+    --bg-elevated:#1c1c1e;
+    --surface:rgba(30,30,32,.74);
+    --surface-solid:#1c1c1e;
+    --surface-2:rgba(118,118,128,.16);
+    --surface-3:rgba(118,118,128,.26);
+    --label:#f5f5f7;
+    --secondary:#a1a1a6;
+    --tertiary:#8e8e93;
+    --separator:rgba(84,84,88,.48);
+    --card-border:rgba(255,255,255,.07);
+    --tint:#0a84ff;
+    --tint-strong:#409cff;
+    --green:#30d158;
+    --green-bg:rgba(48,209,88,.15);
+    --orange:#ff9f0a;
+    --orange-bg:rgba(255,159,10,.15);
+    --red:#ff453a;
+    --red-bg:rgba(255,69,58,.15);
+    --shadow:0 30px 80px -42px rgba(0,0,0,.9),0 2px 8px rgba(0,0,0,.5);
+    --shadow-soft:0 20px 48px -32px rgba(0,0,0,.95);
+  }
+}
+html{background:var(--bg)}
+body{
+  background:
+    radial-gradient(ellipse 92% 58% at 50% -18%,rgba(0,122,255,.13),transparent 62%),
+    radial-gradient(ellipse 62% 36% at 100% 45%,rgba(90,200,250,.075),transparent 72%),
+    radial-gradient(ellipse 58% 40% at 0% 90%,rgba(255,149,0,.045),transparent 70%),
+    var(--bg);
+}
+body::before{display:none}
+.shell{width:min(1180px,calc(100% - 36px));padding:calc(16px + env(safe-area-inset-top)) 0 calc(42px + env(safe-area-inset-bottom))}
+.topbar{
+  top:12px;min-height:64px;padding:9px 12px;margin-bottom:18px;
+  border:1px solid var(--card-border);border-radius:22px;
+  background:var(--surface);backdrop-filter:blur(30px) saturate(180%);
+  -webkit-backdrop-filter:blur(30px) saturate(180%);
+  box-shadow:0 1px 0 rgba(255,255,255,.45) inset,0 14px 36px -26px rgba(24,28,38,.42);
+}
+@media (prefers-color-scheme:dark){.topbar{box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 18px 48px -28px rgba(0,0,0,.9)}}
+.brand{gap:12px}
+.brand-icon{
+  width:44px;height:44px;border-radius:14px;
+  background:linear-gradient(150deg,#0a84ff 5%,#36a7ff 50%,#64d2ff 100%);
+  box-shadow:0 1px 0 rgba(255,255,255,.5) inset,0 10px 24px -10px rgba(0,122,255,.65);
+}
+.brand-icon svg{width:24px;height:24px}
+.brand h1{font-size:19px;letter-spacing:-.025em}
+.brand p{font-size:11.5px;letter-spacing:.005em}
+.header-status{gap:7px}
+.status-pill{min-height:31px;padding:5px 10px;background:var(--surface-2);font-size:11.5px;letter-spacing:.005em}
+.status-pill.good,.status-dot.good,.status.good{box-shadow:0 0 0 1px rgba(52,199,89,.06) inset}
+
+.app-tabbar{
+  position:sticky;top:88px;z-index:18;width:min(560px,100%);margin:0 auto 22px;
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:4px;
+  border:1px solid var(--separator);border-radius:19px;
+  background:var(--surface);backdrop-filter:blur(28px) saturate(175%);
+  -webkit-backdrop-filter:blur(28px) saturate(175%);
+  box-shadow:0 1px 0 rgba(255,255,255,.45) inset,0 12px 32px -26px rgba(24,28,38,.4);
+}
+.app-tab{
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  min-width:0;min-height:44px;padding:8px 12px;border-radius:14px;
+  background:transparent;color:var(--secondary);font-size:13px;font-weight:650;letter-spacing:-.005em;
+  transition:background .18s ease,color .18s ease,box-shadow .18s ease,transform .12s ease;
+}
+.app-tab svg{width:19px;height:19px;flex:0 0 auto}
+.app-tab:hover{color:var(--label)}
+.app-tab[aria-selected="true"]{
+  background:var(--bg-elevated);color:var(--label);
+  box-shadow:0 1px 0 rgba(255,255,255,.6) inset,0 3px 10px rgba(0,0,0,.09),0 1px 3px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme:dark){.app-tab[aria-selected="true"]{box-shadow:0 1px 0 rgba(255,255,255,.1) inset,0 4px 14px rgba(0,0,0,.55)}}
+.app-tab:active{transform:scale(.975)}
+.app-tab:focus-visible{outline:0;box-shadow:0 0 0 4px rgba(0,122,255,.18)}
+.tab-panel{display:grid;gap:18px;min-width:0}
+.tab-panel:not([hidden]){animation:tab-appear .28s cubic-bezier(.22,.8,.35,1) both}
+@keyframes tab-appear{from{opacity:0;transform:translateY(7px) scale(.998)}to{opacity:1;transform:none}}
+
+.card{
+  position:relative;min-width:0;padding:24px;border:1px solid var(--card-border);border-radius:var(--radius-xl);
+  background:var(--surface-solid);box-shadow:var(--shadow);
+}
+.card-head{align-items:flex-start;gap:14px}
+.card-kicker{font-size:10px;font-weight:750;letter-spacing:.095em;color:var(--tint)}
+.card-title{font-size:22px;letter-spacing:-.03em;line-height:1.18}
+.hero-grid{grid-template-columns:minmax(0,1.45fr) minmax(320px,.8fr);gap:18px}
+.control-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.status-hero{
+  min-height:312px;overflow:hidden;padding:28px;
+  background:
+    radial-gradient(circle at 100% 0,rgba(0,122,255,.12),transparent 39%),
+    radial-gradient(circle at 0 100%,rgba(90,200,250,.075),transparent 42%),
+    var(--surface-solid);
+}
+.status-hero::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(135deg,rgba(255,255,255,.5),transparent 42%);
+  opacity:.7;
+}
+@media (prefers-color-scheme:dark){.status-hero::before{opacity:.08}.status-hero{background:radial-gradient(circle at 100% 0,rgba(10,132,255,.18),transparent 42%),radial-gradient(circle at 0 100%,rgba(90,200,250,.08),transparent 45%),var(--surface-solid)}}
+.status-hero>*{position:relative;z-index:1}
+.eyebrow-row{gap:10px}
+.mode-label{gap:7px;font-size:11px;font-weight:650;letter-spacing:.005em}
+.freq{
+  margin-top:22px;font-size:clamp(54px,7.2vw,76px);line-height:.98;letter-spacing:-.062em;
+  font-weight:680;font-variant-numeric:tabular-nums;font-feature-settings:"tnum";
+}
+.freq small{font-size:13px;line-height:1.2;letter-spacing:0;font-weight:620;color:var(--secondary)}
+.transmit-frequency{margin-top:10px;font-size:13px;letter-spacing:.01em}
+.meter-row{margin-top:25px}
+.meter{height:7px;background:var(--surface-2)}
+.hero-details{margin-top:23px;padding-top:15px;border-top:1px solid var(--separator);line-height:1.5}
+.ptt-card{
+  min-height:312px;padding:26px;
+  background:var(--surface-solid);
+}
+.ptt-warning{margin-bottom:16px;padding:12px 13px;border-radius:14px;font-size:11.5px;line-height:1.55}
+.ptt-button{
+  min-height:104px;border:1px solid rgba(215,0,21,.15);border-radius:22px;
+  color:var(--red);background:var(--red-bg);
+  box-shadow:0 1px 0 rgba(255,255,255,.55) inset;
+  font-size:19px;letter-spacing:-.015em;
+  transition:transform .18s cubic-bezier(.2,.8,.3,1),background .2s,color .2s,box-shadow .2s;
+}
+.ptt-button:hover:not(:disabled){background:rgba(255,59,48,.18)}
+.ptt-button.on{color:#fff;background:linear-gradient(180deg,#ff4b43,#dd1327);box-shadow:0 18px 38px -18px rgba(215,0,21,.7);transform:scale(.985)}
+.ptt-hint{margin-top:13px;letter-spacing:.005em}
+.primary,.secondary,.destructive-soft{border-radius:13px;font-weight:650}
+.primary{background:linear-gradient(180deg,#1a8cff,var(--tint));box-shadow:0 1px 0 rgba(255,255,255,.28) inset,0 8px 18px -12px rgba(0,122,255,.62);color:#fff}
+.primary:hover:not(:disabled){background:linear-gradient(180deg,#329bff,var(--tint-strong))}
+.secondary{background:var(--surface-2);border:1px solid var(--separator);color:var(--label)}
+.secondary:hover:not(:disabled){background:var(--surface-3)}
+button:active:not(:disabled){transform:scale(.975)}
+select,.input,textarea{border-radius:13px;border-color:var(--separator);background:var(--surface-2);min-height:46px;padding:10px 12px;color:var(--label)}
+select:focus,.input:focus{outline:0;border-color:rgba(0,122,255,.5);box-shadow:0 0 0 4px rgba(0,122,255,.12)}
+.audio-controls{gap:14px}
+.audio-diagnostics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.audio-diagnostic{padding:13px;border-radius:15px;background:var(--surface-2)}
+.audio-level-panel{padding:13px;border-radius:15px}
+.settings-note{border-radius:15px;background:var(--surface-2)}
+.channel-manage{border-color:var(--separator)}
+.fields{gap:14px}
+.device-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.device-card{padding:22px}
+.device-status-lines{margin-top:17px}
+.device-status-line{padding:10px 0;border-color:var(--separator)}
+.device-address{border-radius:10px;background:var(--surface-2)}
+.manage-grid{gap:16px}
+.apk-manage-note{border-radius:16px;background:var(--surface-2)}
+.section-heading{padding:9px 4px 0;gap:18px;align-items:flex-end}
+.section-heading h2{font-size:30px;letter-spacing:-.04em;line-height:1.12}
+.section-heading p{font-size:12.5px;line-height:1.6}
+.n1-local-note{border-radius:20px;background:var(--surface);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border-color:var(--separator);box-shadow:var(--shadow-soft)}
+.tailscale-card{border-radius:26px}
+.meta-box{border-radius:14px;background:var(--surface-2)}
+.recording-card{min-height:620px}
+.recording-chat{border-color:var(--separator);border-radius:20px;background:var(--surface-2)}
+.voice-bubble{border-radius:17px 17px 17px 6px}
+.voice-message.outgoing .voice-bubble{border-radius:17px 17px 6px 17px}
+.login-card{padding:34px;border-radius:30px;background:var(--surface-solid);box-shadow:var(--shadow)}
+.login-emblem{border-radius:19px;background:linear-gradient(150deg,#1a8cff,#64d2ff);box-shadow:0 14px 30px -16px rgba(0,122,255,.65)}
+footer{padding-top:24px;max-width:920px}
+dialog{border-radius:26px}
+
+@media (max-width:960px){
+  .shell{width:min(100% - 28px,1180px)}
+  .hero-grid,.control-grid{grid-template-columns:1fr}
+  .status-hero,.ptt-card{min-height:auto}
+  .device-grid{grid-template-columns:1fr 1fr}
+}
+@media (max-width:680px){
+  .shell{width:calc(100% - 20px);padding-top:calc(9px + env(safe-area-inset-top))}
+  .topbar{top:7px;margin-bottom:12px;min-height:58px;padding:7px 9px;border-radius:19px}
+  .brand-icon{width:40px;height:40px;border-radius:12px}
+  .brand h1{font-size:18px}.brand p{font-size:10.5px}
+  .header-status .status-pill:first-child{display:none}
+  .app-tabbar{top:78px;margin-bottom:15px;padding:3px;border-radius:17px}
+  .app-tab{min-height:43px;padding:7px 8px;gap:6px;font-size:12px;border-radius:13px}
+  .app-tab svg{width:18px;height:18px}
+  .tab-panel{gap:14px}
+  .card{padding:20px;border-radius:26px}
+  .status-hero{padding:24px}
+  .freq{margin-top:18px;font-size:clamp(42px,13vw,60px)}
+  .freq small{display:inline;margin:0 0 0 5px}
+  .ptt-card{padding:22px}
+  .ptt-button{min-height:92px}
+  .audio-controls,.fields,.device-grid,.manage-grid,.tailscale-meta{grid-template-columns:1fr}
+  .audio-diagnostics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .section-heading{align-items:flex-start;gap:14px;padding-top:4px}
+  .section-heading h2{font-size:26px}
+  .recording-card{min-height:540px}
+  footer{padding-left:5px;padding-right:5px}
+}
+@media (max-width:390px){
+  .brand p{max-width:190px}
+  .app-tab span{font-size:11.5px}
+  .card{padding:18px}
+  .freq{font-size:40px}
+  .recording-toolbar{align-items:stretch}
+}
+@media (prefers-reduced-motion:reduce){
+  .tab-panel:not([hidden]){animation:none!important}
+  *{scroll-behavior:auto!important;transition:none!important}
+}
+@media (prefers-reduced-transparency:reduce){
+  .topbar,.app-tabbar,.n1-local-note{background:var(--bg-elevated);backdrop-filter:none;-webkit-backdrop-filter:none}
+}
+@media (prefers-contrast:more){
+  .card,.topbar,.app-tabbar{border-color:var(--label)}
+  .app-tab[aria-selected="true"]{outline:2px solid var(--tint);outline-offset:-2px}
+}
+/* Integrated one-page shell and compact control/status layout. */
+.tab-panel{scroll-margin-top:118px}
+.control-panel .hero-grid{margin-bottom:0}
+.control-panel .stack{align-content:start}
+.recording-panel{width:min(820px,100%);margin:0 auto}
+.status-panel .device-grid,.status-panel .manage-grid{margin-bottom:0}
+.status-panel #n1Settings{margin-top:0}
+.device-card{padding:16px 17px;border-radius:22px}
+.device-card .card-title{font-size:15px}
+.device-card .card-kicker{margin-bottom:2px;font-size:9px}
+.device-status-lines{gap:6px;font-size:11.5px}
+.device-address{margin-top:9px}
+.tab-panel .fine{max-width:72ch}
+@media (max-width:680px){
+  .status-panel{gap:14px}
+  .status-panel .device-grid,.status-panel .manage-grid{gap:10px}
+  .status-panel #n1Settings{margin-top:0}
+  .device-card{padding:17px}
+  .recording-panel{width:100%}
+}
+
 </style>
 </head>
 <body>
@@ -405,14 +672,22 @@ html{scroll-behavior:smooth}
 </section>
 
 <section class="panel" id="panel" hidden>
-  <nav class="quick-nav" aria-label="控制台区域快捷导航">
-    <span class="quick-nav-label">快速前往</span>
-    <a href="#channelsSection">信道与频率</a>
-    <a href="#recordingsSection">电台录音</a>
-    <a href="#n1Settings">设备状态</a>
-    <a href="#controlTokenSection">密钥与发射</a>
-    <a href="#tailscaleSection">Tailscale</a>
+  <nav class="app-tabbar" role="tablist" aria-label="操作界面页签">
+    <button class="app-tab" id="tab-control" type="button" role="tab" data-tab="control" aria-selected="true" aria-controls="panel-control">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      <span>控制</span>
+    </button>
+    <button class="app-tab" id="tab-recording" type="button" role="tab" data-tab="recording" aria-selected="false" aria-controls="panel-recording" tabindex="-1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 5.5h8a3.5 3.5 0 0 1 0 7H10l-3.5 3v-3H6.5a3.5 3.5 0 0 1 0-7Z"/><path d="M13.5 11.5h4a3 3 0 0 1 3 3v1.5a3 3 0 0 1-3 3h-1v2l-3-2h-1"/></svg>
+      <span>录音</span>
+    </button>
+    <button class="app-tab" id="tab-status" type="button" role="tab" data-tab="status" aria-selected="false" aria-controls="panel-status" tabindex="-1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M7 17a5 5 0 1 1 10 0"/><path d="M10 17a2 2 0 1 1 4 0"/><path d="M12 15.5 15.5 9"/></svg>
+      <span>状态</span>
+    </button>
   </nav>
+
+  <section class="tab-panel control-panel" id="panel-control" role="tabpanel" aria-labelledby="tab-control">
   <div class="hero-grid">
     <article class="card status-hero">
       <div>
@@ -454,7 +729,7 @@ html{scroll-behavior:smooth}
     </article>
   </div>
 
-  <div class="content-grid">
+  <div class="control-grid">
     <div class="stack">
       <article class="card">
         <div class="card-head">
@@ -496,7 +771,8 @@ html{scroll-behavior:smooth}
         <p class="audio-hint" id="audioHint">首次按 PTT 会自动开启接收。iPhone 的侧边静音拨片和媒体音量都会影响网页声音。</p>
         <div class="settings-note">音质选择只影响网页收听，录音保留原始格式。网页所在手机或电脑才是麦克风来源。</div>
       </article>
-
+    </div>
+    <div class="stack">
       <article class="card" id="channelsSection">
         <div class="card-head">
           <div><div class="card-kicker">Channels</div><h2 class="card-title">信道与频率</h2></div>
@@ -550,9 +826,11 @@ html{scroll-behavior:smooth}
         <div id="writemessage" class="message" role="status"></div>
       </article>
     </div>
+  </div>
+  </section>
 
-    <div class="stack">
-      <article class="card recording-card" id="recordingsSection">
+  <section class="tab-panel recording-panel" id="panel-recording" role="tabpanel" aria-labelledby="tab-recording" hidden>
+  <article class="card recording-card" id="recordingsSection">
         <div class="card-head">
           <div><div class="card-kicker">Archive chat</div><h2 class="card-title">电台录音</h2></div>
           <label class="record-toggle" id="recordingrow"><input type="checkbox" id="record">自动录音</label>
@@ -576,9 +854,10 @@ html{scroll-behavior:smooth}
           <p id="recordingEmptyText">RX 电台接收显示在左侧，TX 远程讲话显示在右侧。录音会在通话结束或分段完成后出现。</p>
         </div>
         <p class="settings-note">录音保存在 N1，断电或电脑关机不会影响已完成的文件。默认总空间约 2 GB，超额会删除较早的记录。</p>
-      </article>
-    </div>
-  </div>
+  </article>
+  </section>
+
+  <section class="tab-panel status-panel" id="panel-status" role="tabpanel" aria-labelledby="tab-status" hidden>
   <div class="section-heading" id="n1Settings">
     <div>
       <div class="card-kicker">N1 Gateway System</div>
@@ -704,6 +983,7 @@ html{scroll-behavior:smooth}
     </div>
   </article>
 </section>
+</section>
 
 <footer>
   <strong>安全边界：</strong>网页、Tailscale 设置、控制台密钥、发射许可和信道显示偏好均由 N1 本机提供与保存，不依赖当前电脑。Tailscale Serve 仅允许你 Tailnet 内的设备访问，不使用公网 Funnel。场强来自电台 RSSI 原始等级 0–15，未校准为 dBm。
@@ -773,7 +1053,11 @@ function setPill(id,text,kind='plain'){
   el.className='status-pill '+kind;
   const dot=el.querySelector('.dot');if(dot)dot.className='dot';
   let label=el.querySelector('span:not(.dot)');
-  if(!label){label=document.createElement('span');el.append(label);}
+  if(!label){
+    const raw=[...el.childNodes].find(node=>node.nodeType===Node.TEXT_NODE&&node.textContent.trim());
+    label=document.createElement('span');
+    if(raw)raw.replaceWith(label);else el.append(label);
+  }
   label.textContent=text;
 }
 function setStatus(id,text,kind='plain'){
@@ -781,7 +1065,11 @@ function setStatus(id,text,kind='plain'){
   el.className='status '+kind;
   const dot=el.querySelector('.status-dot');if(dot)dot.className='status-dot '+kind;
   let label=el.querySelector('span:not(.status-dot)');
-  if(!label){label=document.createElement('span');el.append(label);}
+  if(!label){
+    const raw=[...el.childNodes].find(node=>node.nodeType===Node.TEXT_NODE&&node.textContent.trim());
+    label=document.createElement('span');
+    if(raw)raw.replaceWith(label);else el.append(label);
+  }
   label.textContent=text;
 }
 function setHeaderTx(enabled,pttActive=false){
@@ -1557,4 +1845,74 @@ loadFiles();
 loadSystem();
 fetch('/recordings').then(response=>{if(response.ok)connect();}).catch(()=>{});
 </script>
+<script>
+(() => {
+  const tabs = [...document.querySelectorAll('.app-tab')];
+  const panels = [...document.querySelectorAll('.tab-panel')];
+  const names = tabs.map(tab => tab.dataset.tab);
+  const legacy = {
+    recordingsSection: 'recording',
+    n1Settings: 'status',
+    controlTokenSection: 'status',
+    tailscaleSection: 'status',
+    channelsSection: 'control',
+    'panel-control': 'control',
+    'panel-recording': 'recording',
+    'panel-status': 'status'
+  };
+  if (!tabs.length || !panels.length) return;
+
+  function tabForHash() {
+    const target = decodeURIComponent(location.hash.slice(1));
+    if (!target) return '';
+    return names.includes(target) ? target : legacy[target] || '';
+  }
+
+  function activate(name, { focus = false, route = false, scrollTarget = '' } = {}) {
+    if (!names.includes(name)) return;
+    tabs.forEach(tab => {
+      const selected = tab.dataset.tab === name;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+    });
+    panels.forEach(panel => {
+      panel.hidden = panel.id !== 'panel-' + name;
+    });
+    const active = tabs.find(tab => tab.dataset.tab === name);
+    if (focus) active?.focus();
+    if (route) history.replaceState(null, '', '#' + name);
+    if (scrollTarget) setTimeout(() => document.getElementById(scrollTarget)?.scrollIntoView({ block: 'start' }), 0);
+  }
+
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+      activate(tab.dataset.tab, { route: true });
+    });
+    tab.addEventListener('keydown', event => {
+      const current = names.indexOf(tab.dataset.tab);
+      let next = -1;
+      if (event.key === 'ArrowRight') next = (current + 1) % names.length;
+      else if (event.key === 'ArrowLeft') next = (current - 1 + names.length) % names.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = names.length - 1;
+      if (next < 0) return;
+      event.preventDefault();
+      activate(names[next], { focus: true, route: true });
+    });
+  });
+
+  const initialTarget = decodeURIComponent(location.hash.slice(1));
+  const initial = tabForHash();
+  if (initial) activate(initial, { route: true, scrollTarget: initialTarget });
+  else activate('control', { route: true });
+
+  window.addEventListener('hashchange', () => {
+    const target = decodeURIComponent(location.hash.slice(1));
+    const name = tabForHash();
+    if (name) activate(name, { scrollTarget: target });
+  });
+})();
+</script>
+</body>
 </html>

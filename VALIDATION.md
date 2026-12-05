@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-05
-发布版本：`0.2.6-n1`（服务端/网页 `0.2.5-n1`，安卓 APK `0.2.3-n1`）
+发布版本：`0.2.7-n1`（服务端/网页 `0.2.5-n1`，安卓 APK `0.2.3-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -47,6 +47,27 @@ Python 语法编译：
 python -m py_compile app.py audio.py protocol.py streaming.py tailscale_manager.py test_radio.py
 OK
 ```
+
+## 0.2.7 Apple 风格单页页签界面检查
+
+使用 Edge 无头浏览器连接本机临时测试站，并以模拟的电台状态、系统状态和录音列表检查真实页面外壳。结果：
+
+```text
+PASS: Apple-style segmented tabs, control / recording / status panels,
+light and dark appearance, 1440 px desktop, 390 px mobile,
+keyboard navigation, legacy hash routing, status badge refresh,
+responsive geometry and zero horizontal overflow
+```
+
+- 默认进入“控制”页签；三个页签点击、左右方向键、Home 和 End 均可正确切换。
+- 控制页保留电台状态、PTT、收听音频和“信道与频率”组合写入卡；录音页显示 4 条模拟 RX/TX 对话，计数为全部 4、接收 2、发射 2。
+- 状态页集中展示网页服务、安卓蓝牙网关、电台链路、控制台访问密钥、发射许可和 Tailscale；这些状态来自原有 `/api/system` 路径，本次只改变分组与展示。
+- 深色模式、磨砂导航和大圆角样式已生效；桌面和 390 px 手机页面均无横向溢出，手机录音控件无裁切。
+- `#recordingsSection`、`#n1Settings`、`#channelsSection`、`#tailscaleSection` 旧链接均自动进入正确页签。
+- 修复了状态徽标重复显示“检测中 + 在线”“读取中 + 已关闭”等初始文字的问题；仅修改状态文字刷新方式。
+- 页面无脚本错误或控制台错误；HTML 解析器检查通过。
+
+本次截图和浏览器检查使用模拟数据，用于验证界面外壳行为；不替代 N1 实机上的真实录音播放、蓝牙控制、PTT 或 Tailscale 联通验收。
 
 ## 0.2.4 录音聊天室界面检查
 
@@ -144,6 +165,7 @@ test_slow_audio_listener_does_not_block_fast_listener_or_recording ... ok
 
 - **源码级自动回归：通过。**
 - **录音聊天室桌面与手机界面检查：通过（模拟录音数据）。**
+- **`0.2.7-n1` Apple 风格单页页签界面、深色模式、键盘导航与旧锚点兼容检查：通过（模拟状态与录音数据）。**
 - **安卓 APK `0.2.3-n1` 当前源码构建、签名与覆盖安装：通过。**
 - **N1 本机回环连接、管理模块显示、页面可达性与 Tailscale Serve：通过。**
 - **PTT/发射现场人工测试：使用者的既有反馈为通过；本次升级未重复触发真实发射。**
