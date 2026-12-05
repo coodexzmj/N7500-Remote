@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
         controlToken = edit(layout, "输入 CONTROL_TOKEN（6～32 位）", true, 32);
         text(layout, "密钥只用于调用 N1 现有登录接口；登录成功后保存在安卓 Keystore 加密存储中。", 13, false);
         adminLogin = button(layout, "登录 N1 / 刷新状态", v -> refreshAdmin());
+        button(layout, "打开 N1 本机操作页面", v -> openLocalConsole());
         adminStatus = text(layout, "尚未登录 N1 控制台", 14, false);
         text(layout, "修改控制台密钥", 15, true);
         newControlToken = edit(layout, "新控制台密钥 6～32 位", true, 32);
@@ -262,6 +263,17 @@ public class MainActivity extends Activity {
         adminStatus.setText(message);
         lastAdminRefresh = SystemClock.elapsedRealtime();
         updateAdminButtons();
+    }
+
+    private void openLocalConsole() {
+        String secret = currentControlToken();
+        if (secret.length() < 6 || secret.length() > 32 || hasWhitespace(secret)) {
+            Toast.makeText(this, "请先输入有效的 6～32 位控制台访问密钥", Toast.LENGTH_LONG).show();
+            return;
+        }
+        rememberControlToken(secret);
+        startActivity(new Intent(this, LocalConsoleActivity.class)
+            .putExtra(LocalConsoleActivity.CONTROL_TOKEN, secret));
     }
 
     private void refreshAdmin() {

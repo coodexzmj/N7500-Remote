@@ -145,6 +145,17 @@ final class N1ApiClient {
         return text.length() > 300 ? text.substring(0, 300) : text;
     }
 
+    String sessionCookie() {
+        synchronized (cookies) {
+            for (List<Cookie> stored : cookies.values()) {
+                for (Cookie cookie : stored) {
+                    if ("session".equals(cookie.name())) return cookie.value();
+                }
+            }
+        }
+        return "";
+    }
+
     JSONObject login(String controlToken) throws IOException {
         JSONObject body = new JSONObject();
         try { body.put("token", controlToken); }

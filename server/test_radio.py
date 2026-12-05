@@ -786,7 +786,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.14-n1')
+        self.assertEqual(data['server']['version'], '0.2.15-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])
@@ -797,6 +797,20 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(data['tailscale']['login_url'])
         self.assertEqual(self.app['radio'].owner, None)
         self.assertEqual(self.app['radio'].tx_samples, 0)
+
+    async def test_local_webview_is_standalone_android_compatible_page(self):
+        response = await self.client.get(self.server.make_url('/local-webview'))
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.headers.get('Cache-Control'), 'no-cache')
+        html = await response.text()
+        self.assertIn('<title>N1 本机操作页面</title>', html)
+        self.assertIn('id="voiceEffect"', html)
+        self.assertIn('<option value="original">原声</option><option value="deep">低沉</option><option value="robot">机器人</option><option value="high">高亢</option>', html)
+        self.assertIn('webkitGetUserMedia', html)
+        self.assertIn('carrier.gain.value=.62', html)
+        self.assertNotIn('remote_ptu', html)
+        self.assertNotIn('pTTPlaceholder', html)
+        self.assertNotIn('AudioWorklet', html)
 
     async def test_clear_channel_backs_up_writes_empty_and_reads_back(self):
         await self.login(); await self.fake_gateway()

@@ -20,7 +20,7 @@ from tailscale_manager import TailscaleManager
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.14-n1'
+SERVER_VERSION = '0.2.15-n1'
 
 
 
@@ -840,6 +840,9 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     async def index(request):
         return web.FileResponse(ROOT / 'static' / 'index.html',headers={'Cache-Control':'no-cache'})
 
+    async def local_webview(request):
+        return web.FileResponse(ROOT / 'static' / 'local-webview.html', headers={'Cache-Control':'no-cache'})
+
     async def worklet(request):
         return web.FileResponse(ROOT / 'static' / 'pcm-worklet.js',headers={'Cache-Control':'no-cache'})
 
@@ -864,6 +867,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             await radio.gateway.close(code=1001, message=b'Server shutdown')
     app.on_shutdown.append(shutdown)
     app.router.add_get('/', index)
+    app.router.add_get('/local-webview', local_webview)
     app.router.add_get('/pcm-worklet.js', worklet)
     app.router.add_post('/login', login)
     app.router.add_get('/api/system', system_status)

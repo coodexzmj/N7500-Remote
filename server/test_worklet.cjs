@@ -103,6 +103,13 @@ assert.deepEqual(recordingRefreshCallLines,[
   'if(recordingWasTransmitting&&!transmitting)scheduleRecordingRefresh();',
   'if(!active){held=false;cleanupMic();if(wasActive)scheduleRecordingRefresh();}'
 ], 'recording refresh may only be triggered after RX or TX completes');
+const localHtml=fs.readFileSync(path.join(__dirname,'static/local-webview.html'),'utf8');
+assert.match(localHtml, /<title>N1 本机操作页面<\/title>/, 'local APK page must remain standalone');
+assert.match(localHtml, /<option value="original">原声<\/option><option value="deep">低沉<\/option><option value="robot">机器人<\/option><option value="high">高亢<\/option>/, 'local APK page must expose original plus three voice effects');
+assert.match(localHtml, /carrier\.gain\.value=\.62[\s\S]*?mod\.gain\.value=\.38/, 'robot modulation must keep a positive carrier baseline');
+assert.match(localHtml, /navigator\.webkitGetUserMedia/, 'local APK page must support legacy Chromium microphone capture');
+assert.doesNotMatch(localHtml, /remote_ptu|pTTPlaceholder/, 'local APK page must not keep broken placeholder fields');
+assert.doesNotMatch(localHtml, /AudioWorklet|=>/,'local APK page must not require AudioWorklet or arrow functions on Chromium 52');
 assert.match(html, /id="tsLogin"[^>]*>生成 Tailscale 登录链接<\/button>/,'web Tailscale login button must stay visible');
 assert.match(html, /id="tsOpenLogin"[^>]*>打开 Tailscale 登录页<\/button>/,'web Tailscale login-page fallback must stay visible');
 assert.match(html, /id="tsServeBtn"[^>]*>启用 Tailscale 网页访问<\/button>/,'web Tailscale Serve button must stay visible');
