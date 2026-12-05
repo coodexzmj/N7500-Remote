@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-05
-发布版本：`0.2.0-n1`
+发布版本：`0.2.2-n1`（安卓 APK `0.2.1-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -103,7 +103,7 @@ test_slow_audio_listener_does_not_block_fast_listener_or_recording ... ok
 
 ### 安卓 APK
 
-本仓库不提交 APK。需要用 JDK 17 和 Android SDK 35 从当前 `0.2.0-n1` 源码自行构建。未把任何旧测试 APK、调试签名包或本机专用包混入 Release。
+本仓库不提交 APK。需要用 JDK 17 和 Android SDK 35 从当前 `0.2.1-n1` APK 源码自行构建。未把任何旧测试 APK、调试签名包或本机专用包混入 Release。
 
 ## 发布结论
 

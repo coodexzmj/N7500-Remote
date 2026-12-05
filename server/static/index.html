@@ -214,28 +214,37 @@ input[type="checkbox"]#record{width:18px;height:18px;accent-color:var(--tint)}
 .n1-local-icon{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;flex:0 0 auto;background:var(--tint);color:#fff;font-size:12px;font-weight:800;letter-spacing:.03em}
 .n1-local-note strong{display:block;font-size:14px;margin-bottom:2px}
 .n1-local-note p{font-size:12px;color:var(--secondary);line-height:1.55;margin:0}
-.access-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(330px,.92fr);gap:18px;margin-bottom:18px}
-.access-grid>.card{height:100%}
-.system-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
-.system-card{padding:20px}
-.status-list{display:grid;gap:0}
-.status-row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:44px;border-bottom:1px solid var(--separator);font-size:13px}
-.status-row:last-child{border-bottom:0}
-.status-row .label{color:var(--secondary)}
-.status-row .value{text-align:right;max-width:65%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.status{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:99px;font-size:11px;font-weight:650}
-.service-icon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--surface-2);color:var(--tint);font-size:18px;margin-bottom:15px}
-.tailscale-card{grid-column:span 2;padding:20px}
-.tailscale-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,.55fr);gap:18px}
-.tailscale-meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
-.meta-box{padding:12px;border-radius:12px;background:var(--surface-2);min-width:0}
-.meta-label{display:block;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--tertiary);margin-bottom:4px}
-.meta-value{font-size:12px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.tailscale-actions{display:grid;gap:9px;align-content:start}
-.tailscale-actions .primary,.tailscale-actions .secondary,.tailscale-actions .danger{width:100%;margin:0}
-.ts-address{padding:12px;border-radius:12px;background:var(--surface-2);font-size:12px;overflow-wrap:anywhere;color:var(--secondary);margin-top:12px}
-.ts-error{margin:10px 0 0}
+/* Device overview: deliberately compact so live radio controls stay primary. */
+.device-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.device-card{padding:16px 17px}
+.device-card .card-head{margin-bottom:9px;align-items:center}
+.device-card .card-title{font-size:15px}
+.device-card .card-kicker{margin-bottom:2px}
+.device-status-lines{display:grid;gap:6px;font-size:11.5px;line-height:1.4}
+.device-status-line{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-width:0}
+.device-status-line>span{flex:0 0 auto;color:var(--secondary)}
+.device-status-line>strong{min-width:0;text-align:right;font-weight:600;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.device-address{margin-top:9px;padding-top:8px;border-top:1px solid var(--separator);font-size:10.5px;line-height:1.45;color:var(--tertiary);overflow-wrap:anywhere}
+.manage-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.manage-grid>.card{height:100%;padding:18px}
+.apk-manage-note{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid var(--separator);border-radius:15px;background:var(--surface-2)}
+.apk-manage-icon{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:0 0 auto;background:var(--tint);color:#fff;font-size:11px;font-weight:800;letter-spacing:.02em}
+.apk-manage-note strong{display:block;font-size:13px;margin-bottom:2px}
+.apk-manage-note p{font-size:11.5px;line-height:1.5;color:var(--secondary);margin:0}
+.manage-location{display:inline-flex;margin-top:10px;padding:5px 9px;border-radius:8px;background:var(--surface-2);color:var(--secondary);font-size:10.5px;font-weight:650}
+.tx-state-row{display:flex;align-items:center;gap:8px;margin-top:11px;font-size:12px;color:var(--secondary)}
+.tailscale-card{padding:18px}
+.tailscale-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,.32fr);gap:14px}
+.tailscale-meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.meta-box{padding:10px 11px;border-radius:11px;background:var(--surface-2);min-width:0}
+.meta-label{display:block;font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--tertiary);margin-bottom:3px}
+.meta-value{font-size:11.5px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.tailscale-actions{display:grid;gap:8px;align-content:start}
+.tailscale-actions .secondary{width:100%;margin:0}
+.ts-address{padding:10px 11px;border-radius:11px;background:var(--surface-2);font-size:11.5px;overflow-wrap:anywhere;color:var(--secondary);margin-top:9px}
+.ts-error{margin:8px 0 0}
 .copy-button{justify-self:start}
+.status{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:99px;font-size:11px;font-weight:650}
 footer{color:var(--tertiary);font-size:11px;line-height:1.6;padding:28px 4px 0;max-width:820px}
 footer strong{color:var(--secondary);font-weight:600}
 dialog{
@@ -260,10 +269,9 @@ html{scroll-behavior:smooth}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation-duration:.01ms!important}}
 @media (max-width:900px){
   .hero-grid,.content-grid{grid-template-columns:1fr}
-  .access-grid{grid-template-columns:1fr}
-  .system-grid{grid-template-columns:1fr 1fr}
-  .tailscale-card{grid-column:span 2}
+  .device-grid{grid-template-columns:1fr 1fr}
   .tailscale-layout{grid-template-columns:1fr}
+  .tailscale-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
   .status-hero,.ptt-card{min-height:auto}
 }
 @media (max-width:620px){
@@ -279,12 +287,9 @@ html{scroll-behavior:smooth}
   .freq small{display:block;margin:6px 0 0}
   .audio-controls,.fields,.tailscale-meta{grid-template-columns:1fr}
   .audio-diagnostics{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .access-grid,.system-grid{grid-template-columns:1fr}
-  .tailscale-card{grid-column:auto}
+  .device-grid,.manage-grid{grid-template-columns:1fr}
   .section-heading{align-items:flex-start;flex-direction:column;margin-top:28px}
   .section-heading h2{font-size:22px}
-  .status-row{align-items:flex-start;padding:9px 0}
-  .status-row .value{max-width:62%}
   .action-row button{flex:1 1 140px}
   .dialog-actions{flex-direction:column-reverse}
 }
@@ -330,7 +335,7 @@ html{scroll-behavior:smooth}
     <p id="loginerror" class="error" role="alert"></p>
     <div class="divider"></div>
     <a class="inline-link" href="https://github.com/coodexzmj/N7500-Remote/releases/latest">安卓网关源码与发布说明 · GitHub Releases</a>
-    <p class="fine">控制密钥支持 6～32 位，可在登录后的系统中修改；页面不会回显或保存密钥明文。</p>
+    <p class="fine">控制密钥支持 6～32 位，请在安卓 APK 中修改；网页不会回显或保存密钥明文。</p>
   </div>
 </section>
 
@@ -338,8 +343,8 @@ html{scroll-behavior:smooth}
   <nav class="quick-nav" aria-label="控制台区域快捷导航">
     <span class="quick-nav-label">快速前往</span>
     <a href="#channelsSection">信道与频率</a>
-    <a href="#n1Settings">N1 网关设置</a>
-    <a href="#controlTokenSection">控制台密钥</a>
+    <a href="#n1Settings">设备状态</a>
+    <a href="#controlTokenSection">密钥与发射</a>
     <a href="#tailscaleSection">Tailscale</a>
   </nav>
   <div class="hero-grid">
@@ -360,7 +365,7 @@ html{scroll-behavior:smooth}
         <p id="radioerror" class="error radio-error" role="alert"></p>
         <div class="hero-details">
           <span>N1 内网服务器</span>
-          <span>蓝牙网关 0.2.0-n1</span>
+          <span>网页服务 0.2.2-n1</span>
           <span>32 信道 · 自动录音</span>
         </div>
       </div>
@@ -373,7 +378,7 @@ html{scroll-behavior:smooth}
             <div class="card-kicker">Transmit</div>
             <h2 class="card-title">远程讲话</h2>
           </div>
-          <span class="status-pill plain" id="pttPermission"><span class="dot"></span>只读</span>
+          <span class="status-pill plain" id="pttPermission"><span class="dot"></span><span>只读</span></span>
         </div>
         <div class="ptt-warning"><span class="icon" aria-hidden="true">⚠︎</span><span>按下 PTT 会让电台真实发射。请先确认频率、天线、功率与执照要求，并由你本人手动测试。</span></div>
         <button class="ptt-button" id="ptt" type="button" disabled>按住讲话 · PTT</button>
@@ -496,8 +501,8 @@ html{scroll-behavior:smooth}
   <div class="section-heading" id="n1Settings">
     <div>
       <div class="card-kicker">N1 Gateway System</div>
-      <h2>N1 网关系统设置</h2>
-      <p>控制台密钥、发射许可、Tailscale、安卓网关和电台链路都在 N1 本页管理，不依赖当前电脑。</p>
+      <h2>设备状态与安全管理</h2>
+      <p>设备状态在本页查看；控制台访问密钥、发射许可和 Tailscale 登录在安卓 APK 中管理。真实发射仍只由本网页用户手动按下 PTT 触发。</p>
     </div>
     <div class="section-actions">
       <span class="status-pill good"><span class="dot"></span>N1 本机执行</span>
@@ -508,135 +513,115 @@ html{scroll-behavior:smooth}
   <div class="n1-local-note">
     <div class="n1-local-icon" aria-hidden="true">N1</div>
     <div>
-      <strong>设置保存在 N1，本电脑关机后仍然有效</strong>
-      <p>控制台密钥、真实发射许可、信道网页显示偏好和 Tailscale 登录状态均由 N1 本机服务保存。关闭当前电脑不会关闭电台网关或远程访问。</p>
+      <strong>状态集中展示，敏感设置由安卓 APK 管理</strong>
+      <p>APK 通过 N1 已有管理接口查看或修改控制台密钥、发射许可和 Tailscale；网页不新增第二套配置入口，也不改变 WSS、鉴权、PTT、音频、录音或蓝牙联通逻辑。</p>
     </div>
   </div>
 
-  <div class="access-grid">
-  <article class="card" id="controlTokenSection">
-    <div class="card-head">
-      <div><div class="card-kicker">Access</div><h2 class="card-title">控制台访问密钥</h2></div>
-      <span class="status-pill plain"><span class="dot"></span>6～32 位</span>
-    </div>
-    <p class="fine" style="margin-top:0">自定义 N1 网页控制台的登录密钥。密钥写入 N1 本机配置，保存后其他已登录设备会退出，当前页面继续保持登录；页面不会回显密钥明文。</p>
-    <form id="controlTokenForm">
-      <div class="fields">
-        <div class="field-group">
-          <label for="newControlToken">新控制台密钥</label>
-          <input class="input" id="newControlToken" type="password" autocomplete="new-password" minlength="6" maxlength="32" spellcheck="false" autocapitalize="none" required>
-        </div>
-        <div class="field-group">
-          <label for="confirmControlToken">再次输入新密钥</label>
-          <input class="input" id="confirmControlToken" type="password" autocomplete="new-password" minlength="6" maxlength="32" spellcheck="false" autocapitalize="none" required>
-        </div>
-      </div>
-      <div class="action-row">
-        <button class="primary" id="controlTokenSave" type="submit">保存控制台密钥</button>
-      </div>
-    </form>
-    <div id="controlTokenMessage" class="message" role="status"></div>
-    <div class="settings-note">N1 强制允许 6～32 位可打印字符，不能包含空格或换行。修改后请用新密钥登录其他设备；密钥只保存在 N1。</div>
-  </article>
-
-  <article class="card">
-    <div class="card-head">
-      <div><div class="card-kicker">Safety</div><h2 class="card-title">真实发射许可</h2></div>
-      <span class="status-pill plain" id="txSettingBadge"><span class="dot"></span>读取中</span>
-    </div>
-    <div class="switch-row">
-      <div class="switch-copy">
-        <p class="switch-title">允许网页 PTT 控制电台发射</p>
-        <p>此开关只赋予发射能力，不会自动发射。开启时必须二次确认；关闭会立即终止当前 PTT。</p>
-      </div>
-      <label class="switch" aria-label="真实发射许可">
-        <input type="checkbox" id="txToggle" disabled>
-        <span class="switch-track"></span>
-      </label>
-    </div>
-    <div class="tx-state-row"><span class="status-dot plain" id="txDot"></span><span id="txStateText">正在读取发射开关</span></div>
-    <div id="systemMessage" class="message" role="status"></div>
-    <div class="settings-note">发射许可也保存在 N1 本机。只有你本人按下网页 PTT 才会发射；系统不会自动测试、不会自动播放音频，也不会替你发送语音。</div>
-  </article>
-  </div>
-
-  <div class="system-grid">
-    <article class="card system-card">
-      <div class="service-icon" aria-hidden="true">⌂</div>
+  <div class="device-grid">
+    <article class="card device-card">
       <div class="card-head">
-        <div><div class="card-kicker">Server</div><h2 class="card-title">N1 网页服务</h2></div>
+        <div><div class="card-kicker">Server</div><h2 class="card-title">网页服务</h2></div>
         <span class="status" id="healthWeb"><span class="status-dot plain"></span>检测中</span>
       </div>
-      <div class="status-list">
-        <div class="status-row"><span class="label">版本</span><span class="value" id="sysWebVersion">—</span></div>
-        <div class="status-row"><span class="label">已运行</span><span class="value" id="sysUptime">—</span></div>
-        <div class="status-row"><span class="label">内网地址</span><span class="value" id="sysLanUrl">—</span></div>
-        <div class="status-row"><span class="label">当前入口</span><span class="value" id="sysCurrentUrl">—</span></div>
+      <div class="device-status-lines">
+        <div class="device-status-line"><span>版本</span><strong id="sysWebVersion">—</strong></div>
+        <div class="device-status-line"><span>已运行</span><strong id="sysUptime">—</strong></div>
+        <div class="device-status-line"><span>内网地址</span><strong id="sysLanUrl">—</strong></div>
       </div>
+      <div class="device-address">当前入口 <span id="sysCurrentUrl">—</span></div>
     </article>
 
-    <article class="card system-card">
-      <div class="service-icon" aria-hidden="true">⌁</div>
+    <article class="card device-card">
       <div class="card-head">
         <div><div class="card-kicker">Gateway</div><h2 class="card-title">安卓蓝牙网关</h2></div>
         <span class="status" id="healthGateway"><span class="status-dot plain"></span>检测中</span>
       </div>
-      <div class="status-list">
-        <div class="status-row"><span class="label">网关连接</span><span class="value" id="sysGateway">—</span></div>
-        <div class="status-row"><span class="label">电台初始化</span><span class="value" id="sysRadioReady">—</span></div>
-        <div class="status-row"><span class="label">连接方式</span><span class="value">N1 本机 WebSocket</span></div>
-        <div class="status-row"><span class="label">APP</span><span class="value">org.radio.n7500gateway</span></div>
+      <div class="device-status-lines">
+        <div class="device-status-line"><span>网关连接</span><strong id="sysGateway">—</strong></div>
+        <div class="device-status-line"><span>电台初始化</span><strong id="sysRadioReady">—</strong></div>
+        <div class="device-status-line"><span>连接方式</span><strong>N1 本机 WSS</strong></div>
       </div>
+      <div class="device-address">网关应用 org.radio.n7500gateway</div>
     </article>
 
-    <article class="card system-card">
-      <div class="service-icon" aria-hidden="true">◉</div>
+    <article class="card device-card">
       <div class="card-head">
         <div><div class="card-kicker">Radio</div><h2 class="card-title">电台链路</h2></div>
         <span class="status" id="healthRadio"><span class="status-dot plain"></span>检测中</span>
       </div>
-      <div class="status-list">
-        <div class="status-row"><span class="label">电台图片/状态</span><span class="value" id="sysRadioState">—</span></div>
-        <div class="status-row"><span class="label">自动录音</span><span class="value" id="sysRecording">—</span></div>
-        <div class="status-row"><span class="label">频率来源</span><span class="value">N7500 蓝牙协议</span></div>
-        <div class="status-row"><span class="label">PTT 当前</span><span class="value" id="sysPtt">—</span></div>
+      <div class="device-status-lines">
+        <div class="device-status-line"><span>电台状态</span><strong id="sysRadioState">—</strong></div>
+        <div class="device-status-line"><span>自动录音</span><strong id="sysRecording">—</strong></div>
+        <div class="device-status-line"><span>PTT 当前</span><strong id="sysPtt">—</strong></div>
       </div>
-    </article>
-
-    <article class="card tailscale-card" id="tailscaleSection">
-      <div class="card-head">
-        <div><div class="card-kicker">Private mesh</div><h2 class="card-title">Tailscale</h2></div>
-        <span class="status" id="healthTailscale"><span class="status-dot plain"></span>检测中</span>
-      </div>
-      <div class="tailscale-layout">
-        <div>
-          <p class="fine" style="margin-top:0">Tailscale 登录、Serve 和状态查询全部在 N1 本机执行。登录后，手机或电脑可直接访问 N1，无需公网端口映射；此集成只使用 Tailnet，不启用 Funnel。</p>
-          <div class="status-list" style="margin-top:12px">
-            <div class="status-row"><span class="label">运行状态</span><span class="value" id="tsRunning">—</span></div>
-            <div class="status-row"><span class="label">设备名称</span><span class="value" id="tsHostname">—</span></div>
-            <div class="status-row"><span class="label">Tailnet 地址</span><span class="value" id="tsIps">—</span></div>
-            <div class="status-row"><span class="label">Tailnet 域名</span><span class="value" id="tsDns">—</span></div>
-            <div class="status-row"><span class="label">Serve 网页</span><span class="value" id="tsServe">—</span></div>
-            <div class="status-row"><span class="label">设置位置</span><span class="value">N1 本机</span></div>
-          </div>
-          <div class="ts-address" id="tsServeAddress">Serve 尚未配置。登录 Tailscale 后可一键启用 N1 网页访问。</div>
-          <p class="error ts-error" id="tsError" role="alert"></p>
-          <div class="meta-box" style="margin-top:12px">
-            <span class="meta-label">模式</span>
-            <span class="meta-value">用户态网络 · 不改安卓系统路由 · 不设置系统 DNS</span>
-          </div>
-        </div>
-        <div class="tailscale-actions">
-          <button class="primary" id="tsLogin" type="button" disabled>生成 Tailscale 登录链接</button>
-          <button class="secondary" id="tsOpenLogin" type="button" hidden>打开 Tailscale 登录页</button>
-          <button class="secondary" id="tsServeBtn" type="button" disabled>启用 Tailscale 网页访问</button>
-          <button class="secondary copy-button" id="tsCopy" type="button" disabled>复制 Serve 地址</button>
-          <p class="fine" id="tsHint">请先安装并启动 Tailscale 守护进程。</p>
-          <p class="fine">登录链接是一次性凭据，只在当前页面内存中保留，不显示、不写入日志。</p>
-        </div>
-      </div>
+      <div class="device-address">频率来源：N7500 蓝牙协议</div>
     </article>
   </div>
+
+  <div class="manage-grid">
+    <article class="card" id="controlTokenSection">
+      <div class="card-head">
+        <div><div class="card-kicker">Access</div><h2 class="card-title">控制台访问密钥</h2></div>
+        <span class="status-pill plain"><span class="dot"></span>APK 管理</span>
+      </div>
+      <div class="apk-manage-note">
+        <div class="apk-manage-icon" aria-hidden="true">APK</div>
+        <div>
+          <strong>请在安卓 APK 中查看或修改</strong>
+          <p>打开已连接的 N1 蓝牙网关 APK，进入“控制台访问密钥”。网页只提示管理位置，不读取、不回显、不保存密钥明文。</p>
+        </div>
+      </div>
+      <span class="manage-location">路径：安卓 APK → 控制台访问密钥</span>
+      <div class="settings-note">密钥由 N1 本机保存，长度仍限定 6～32 位。修改后其他已登录设备需要重新登录；当前网页登录不会由本页主动更改。</div>
+    </article>
+
+    <article class="card">
+      <div class="card-head">
+        <div><div class="card-kicker">Safety</div><h2 class="card-title">真实发射许可</h2></div>
+        <span class="status-pill plain" id="txSettingBadge"><span class="dot"></span>读取中</span>
+      </div>
+      <div class="apk-manage-note">
+        <div class="apk-manage-icon" aria-hidden="true">APK</div>
+        <div>
+          <strong>发射许可已移至安卓 APK</strong>
+          <p>APK 负责查看、开启二次确认和关闭许可；本网页只显示许可结果，并保留现有 PTT 按钮供你本人手动发射。</p>
+        </div>
+      </div>
+      <div class="tx-state-row"><span class="status-dot plain" id="txDot"></span><span id="txStateText">正在读取发射开关</span></div>
+      <span class="manage-location">路径：安卓 APK → 发射许可</span>
+      <div class="settings-note">许可不会自动发射，也不会播放或代发语音。真实发射仍必须由本网页用户按住 PTT；关闭许可时现有服务端会立即终止当前发射。</div>
+    </article>
+  </div>
+  <div id="systemMessage" class="message" role="status" aria-live="polite"></div>
+
+  <div class="section-heading" id="tailscaleSection">
+    <div>
+      <div class="card-kicker">Private mesh</div>
+      <h2>Tailscale</h2>
+      <p>本页只展示连接状态和 Serve 地址；登录、退出和 Serve 启停请在安卓 APK 中操作。</p>
+    </div>
+    <div class="section-actions"><span class="status" id="healthTailscale"><span class="status-dot plain"></span>检测中</span></div>
+  </div>
+  <article class="card tailscale-card">
+    <div class="tailscale-layout">
+      <div>
+        <div class="tailscale-meta">
+          <div class="meta-box"><span class="meta-label">运行状态</span><span class="meta-value" id="tsRunning">—</span></div>
+          <div class="meta-box"><span class="meta-label">设备名称</span><span class="meta-value" id="tsHostname">—</span></div>
+          <div class="meta-box"><span class="meta-label">Tailnet 地址</span><span class="meta-value" id="tsIps">—</span></div>
+          <div class="meta-box"><span class="meta-label">Serve</span><span class="meta-value" id="tsServe">—</span></div>
+        </div>
+        <div class="ts-address" id="tsServeAddress">Serve 尚未配置。请在安卓 APK 中登录 Tailscale 并启用网页访问。</div>
+        <p class="error ts-error" id="tsError" role="alert" hidden></p>
+      </div>
+      <div class="tailscale-actions">
+        <button class="secondary copy-button" id="tsCopy" type="button" disabled>复制 Serve 地址</button>
+        <p class="fine" id="tsHint">Tailscale 登录与 Serve 管理已移至安卓 APK。</p>
+        <span class="manage-location">路径：安卓 APK → Tailscale</span>
+      </div>
+    </div>
+  </article>
 </section>
 
 <footer>
@@ -644,17 +629,6 @@ html{scroll-behavior:smooth}
 </footer>
 </main>
 
-<dialog id="txDialog">
-  <div class="dialog-body">
-    <div class="dialog-icon" aria-hidden="true">⚠︎</div>
-    <h2>确认真实发射？</h2>
-    <p>开启后，按下网页 PTT 会让 N7500 真实发射。请确认频率已获授权、天线已连接、功率设置正确，并确保现场环境安全。</p>
-    <div class="dialog-actions">
-      <button class="secondary" id="txCancel" type="button">取消</button>
-      <button class="danger" id="txConfirm" type="button">我确认，开启发射</button>
-    </div>
-  </div>
-</dialog>
 <dialog id="channelDeleteDialog">
   <div class="dialog-body">
     <div class="dialog-icon" aria-hidden="true">⌫</div>
@@ -675,7 +649,7 @@ const $=id=>document.getElementById(id);
 let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,starting=false,retry;
 let commandPending=false,lastOperation='',powerTargetKey='',powerDirty=false,audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0;
 let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,playStatsAt=0,audioDeliveryError='';
-let systemState=null,systemTimer=null,lastSystemError='',txBusy=false,tsBusy=false,systemLoadBusy=false,controlTokenBusy=false,tailscaleLoginUrl='';
+let systemState=null,systemTimer=null,lastSystemError='',systemLoadBusy=false;
 let pendingDeleteChannel=null;
 
 function message(text,error=false){$('message').textContent=text;$('message').className='message ptt-message'+(error?' error':'');}
@@ -1237,40 +1211,30 @@ function renderSystem(data){
   setText('sysPtt',radio.ptt_active?'正在发射':'空闲');
 
   const txEnabled=!!radio.tx_enabled,pttActive=!!radio.ptt_active||!!radioState?.radio?.is_in_tx;
-  $('txToggle').checked=txEnabled;
-  $('txToggle').disabled=txBusy||!systemState;
   setPill('txSettingBadge',txEnabled?'已授权':'已关闭',txEnabled?'warn':'plain');
-  $('txDot').className='status-dot '+(txEnabled?'warn':'plain');
-  setText('txStateText',txEnabled?'真实发射已授权；只有按下 PTT 才会发射':'真实发射已关闭，网页只能收听和设置');
+  const txDot=$('txDot');if(txDot)txDot.className='status-dot '+(txEnabled?'warn':'plain');
+  setText('txStateText',txEnabled?'真实发射已授权；需由网页用户手动按下 PTT':'真实发射已关闭，网页只能收听和设置');
   setHeaderTx(txEnabled,pttActive);
 
-  if(ts.online)tailscaleLoginUrl='';
-  else if(ts.login_url)tailscaleLoginUrl=ts.login_url;
   const tsKind=!ts.installed?'bad':!ts.running?'bad':ts.online?'good':(ts.backend_state==='NeedsLogin'?'warn':ts.error?'bad':'plain');
   const tsLabel=!ts.installed?'未安装':!ts.running?'服务未运行':ts.online?'在线':(ts.state_label||ts.backend_state||'未连接');
   setStatus('healthTailscale',tsLabel,tsKind);
   setText('tsRunning',!ts.installed?'未安装':!ts.running?'未运行':(ts.state_label||ts.backend_state||'未知')+(ts.login_pending?' · 等待登录':''));
   setText('tsHostname',ts.hostname||'—');
   setText('tsIps',(ts.ips||[]).length?(ts.ips||[]).join('、'):'尚未分配');
-  setText('tsDns',ts.dns_name||'尚未分配');
   setText('tsServe',ts.serve_enabled?'已启用':'未启用');
-  setText('tsServeAddress',ts.serve_url?'Tailnet 网页地址：'+ts.serve_url:'Serve 尚未配置。登录 Tailscale 后可一键启用 N1 网页访问。');
+  setText('tsServeAddress',ts.serve_url?'Tailnet 网页地址：'+ts.serve_url:'Serve 尚未配置。请在安卓 APK 中登录 Tailscale 并启用网页访问。');
   const errorText=ts.error||'';
-  setText('tsError',errorText);$('tsError').hidden=!errorText;
+  setText('tsError',errorText);const errorBox=$('tsError');if(errorBox)errorBox.hidden=!errorText;
+  const copy=$('tsCopy');if(copy)copy.disabled=!ts.serve_url;
 
-  const canLogin=!!ts.installed&&!!ts.running&&!ts.online;
-  const loginBtn=$('tsLogin');loginBtn.disabled=tsBusy||!canLogin;
-  loginBtn.textContent=ts.backend_state==='NeedsLogin'?'生成新的 Tailscale 登录链接':'生成 Tailscale 登录链接';
-  $('tsOpenLogin').hidden=!(tailscaleLoginUrl&&!ts.online);
-  $('tsServeBtn').disabled=tsBusy||!ts.online||!!ts.serve_enabled;
-  $('tsCopy').disabled=tsBusy||!ts.serve_url;
-  let hint='Tailscale 尚未连接';
+  let hint='Tailscale 登录与 Serve 管理已移至安卓 APK。';
   if(!ts.installed)hint='Tailscale 组件未安装，请先检查 N1 部署。';
   else if(!ts.running)hint='Tailscale 守护进程未运行，请检查 N1 自启动日志。';
-  else if(ts.online&&ts.serve_enabled)hint='已通过 Tailnet 提供 HTTPS 网页访问；登录链接已从页面内存清除。';
-  else if(ts.online)hint='已登录 Tailnet，可启用 Serve 网页访问。';
-  else if(ts.backend_state==='NeedsLogin')hint='等待你完成一次性登录。登录成功后，状态会自动刷新。';
-  else if(ts.backend_state==='Starting')hint='Tailscale 正在连接，请稍候。';
+  else if(ts.online&&ts.serve_enabled)hint='已在 Tailnet 内提供网页访问。登录与 Serve 管理请在安卓 APK 中操作。';
+  else if(ts.online)hint='Tailscale 已登录；请在安卓 APK 中启用 Serve 网页访问。';
+  else if(ts.backend_state==='NeedsLogin')hint='需要在安卓 APK 中生成一次性登录链接并完成登录。';
+  else if(ts.backend_state==='Starting')hint='Tailscale 正在连接，请稍候；登录入口在安卓 APK 中。';
   setText('tsHint',hint);
   commandBusy(commandPending);
 }
@@ -1287,114 +1251,6 @@ async function loadSystem(){
     systemLoadBusy=false;if(button){button.disabled=false;button.textContent='刷新状态';}
   }
 }
-function openTailscaleLogin(){
-  if(!tailscaleLoginUrl){systemMessage('登录链接尚未生成，请先点击“生成 Tailscale 登录链接”。',true);return false;}
-  const popup=window.open('about:blank','n7500TailscaleLogin');
-  if(!popup){systemMessage('浏览器拦截了新窗口，请允许此站点打开弹窗后重试。',true);return false;}
-  try{popup.opener=null;popup.location.replace(tailscaleLoginUrl);return true;}
-  catch{popup.close();systemMessage('无法打开 Tailscale 登录页，请重试。',true);return false;}
-}
-function controlTokenMessage(text,error=false){
-  const el=$('controlTokenMessage');if(!el)return;
-  el.textContent=text;el.className='message'+(error?' error':'');
-}
-async function saveControlToken(event){
-  event.preventDefault();
-  if(controlTokenBusy)return;
-  const token=$('newControlToken').value,confirmed=$('confirmControlToken').value;
-  if(token.length<6||token.length>32){controlTokenMessage('控制台密钥必须为 6～32 位。',true);return;}
-  if(/\s/.test(token)){controlTokenMessage('控制台密钥不能包含空格或换行。',true);return;}
-  if(token!==confirmed){controlTokenMessage('两次输入的控制台密钥不一致。',true);return;}
-  const button=$('controlTokenSave');controlTokenBusy=true;button.disabled=true;
-  controlTokenMessage('正在保存控制台密钥…');
-  try{
-    const result=await apiJSON('/api/settings/control-token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,confirm:true})});
-    $('newControlToken').value='';$('confirmControlToken').value='';
-    controlTokenMessage(result.message||'控制台密钥已保存。');
-  }catch(error){controlTokenMessage('控制台密钥保存失败：'+error.message,true);}
-  finally{controlTokenBusy=false;button.disabled=false;}
-}
-$('controlTokenForm').onsubmit=saveControlToken;
-
-async function saveTx(enabled){
-  if(txBusy)return;
-  txBusy=true;$('txToggle').disabled=true;
-  systemMessage(enabled?'正在开启真实发射许可…':'正在关闭真实发射许可…');
-  try{
-    const result=await apiJSON('/api/settings/tx',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled,confirm:enabled})});
-    systemMessage(result.message||(enabled?'真实发射已开启':'真实发射已关闭'));
-    if(radioState)radioState.tx_enabled=result.tx_enabled;
-    await loadSystem();
-  }catch(error){
-    $('txToggle').checked=!enabled;
-    systemMessage('发射设置失败：'+error.message,true);
-  }finally{
-    txBusy=false;$('txToggle').disabled=!systemState;
-  }
-}
-$('txToggle').onchange=()=>{
-  if(txBusy)return;
-  if($('txToggle').checked){
-    $('txToggle').checked=false;
-    const dialog=$('txDialog');
-    if(typeof dialog.showModal==='function')dialog.showModal();
-    else if(confirm('开启后按下 PTT 会让电台真实发射。确认开启？'))saveTx(true);
-    else systemMessage('已取消开启真实发射。');
-  }else{
-    saveTx(false);
-  }
-};
-$('txConfirm').onclick=()=>{$('txDialog').close();saveTx(true);};
-$('txCancel').onclick=()=>{$('txDialog').close();systemMessage('已取消开启真实发射。');};
-
-$('tsLogin').onclick=async()=>{
-  if(tsBusy)return;
-  const current=systemState?.tailscale||{};
-  if(current.online){await loadSystem();return;}
-  let popup=window.open('about:blank','n7500TailscaleLogin');
-  if(popup)popup.opener=null;
-  tsBusy=true;$('tsLogin').disabled=true;$('tsOpenLogin').hidden=true;
-  systemMessage('正在生成一次性 Tailscale 登录链接…');
-  try{
-    const result=await apiJSON('/api/tailscale/login',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-    const ts=result.tailscale||{};
-    if(ts.login_url){tailscaleLoginUrl=ts.login_url;}
-    else if(ts.online)tailscaleLoginUrl='';
-    if(ts.online){
-      if(popup)popup.close();
-      systemMessage(ts.serve_enabled?'Tailscale 已登录并启用网页访问。':'Tailscale 已登录，请启用网页访问。');
-    }else if(tailscaleLoginUrl){
-      if(popup){
-        try{popup.location.replace(tailscaleLoginUrl);systemMessage('Tailscale 登录页已在新窗口打开，请由你本人完成登录。');}
-        catch{popup.close();$('tsOpenLogin').hidden=false;systemMessage('请在本次会话中点击“打开 Tailscale 登录页”完成登录。');}
-      }else{
-        $('tsOpenLogin').hidden=false;systemMessage('浏览器拦截了新窗口。请点击“打开 Tailscale 登录页”。');
-      }
-    }else{
-      if(popup)popup.close();
-      systemMessage('Tailscale 尚未返回登录入口，请稍后刷新状态重试。',true);
-    }
-    await loadSystem();
-  }catch(error){
-    if(popup)popup.close();
-    systemMessage('Tailscale 登录操作失败：'+error.message,true);
-  }finally{
-    tsBusy=false;if(systemState)renderSystem(systemState);
-  }
-};
-$('tsOpenLogin').onclick=openTailscaleLogin;
-$('tsServeBtn').onclick=async()=>{
-  if(tsBusy)return;
-  tsBusy=true;$('tsServeBtn').disabled=true;
-  systemMessage('正在配置 Tailscale Serve（仅 Tailnet，不启用 Funnel）…');
-  try{
-    const result=await apiJSON('/api/tailscale/serve',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-    if(result.tailscale)renderSystem({...systemState,tailscale:result.tailscale});
-    systemMessage('Tailscale 网页访问已启用。');
-    await loadSystem();
-  }catch(error){systemMessage('启用 Tailscale 网页访问失败：'+error.message,true);}
-  finally{tsBusy=false;if(systemState)renderSystem(systemState);}
-};
 async function copyText(text){
   if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);return;}
   const area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.opacity='0';document.body.append(area);area.select();
