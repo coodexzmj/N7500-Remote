@@ -786,7 +786,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.15-n1')
+        self.assertEqual(data['server']['version'], '0.2.16-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])

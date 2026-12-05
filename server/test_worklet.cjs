@@ -104,6 +104,16 @@ assert.deepEqual(recordingRefreshCallLines,[
   'if(!active){held=false;cleanupMic();if(wasActive)scheduleRecordingRefresh();}'
 ], 'recording refresh may only be triggered after RX or TX completes');
 const localHtml=fs.readFileSync(path.join(__dirname,'static/local-webview.html'),'utf8');
+assert.match(html, /id="voiceEffect" disabled>[\s\S]*?<option value="original">原声<\/option>[\s\S]*?<option value="deep">低沉<\/option>[\s\S]*?<option value="robot">机器人<\/option>[\s\S]*?<option value="high">高亢<\/option>[\s\S]*?<\/select>/, 'web PTT must expose original plus three voice effects');
+assert.ok(pressBlock.indexOf("lockedVoiceEffect=$('voiceEffect').value")<pressBlock.indexOf('await mediaDevices.getUserMedia'), 'web PTT must lock the voice choice before microphone capture');
+assert.ok(pressBlock.indexOf('await setupAudio({capture:true})')<pressBlock.indexOf('setupVoiceGraph(stream,lockedVoiceEffect)'), 'voice graph must start only after capture setup');
+const voiceGraphBlock=uiScript.slice(uiScript.indexOf('function setupVoiceGraph'),uiScript.indexOf('function cleanupMic'));
+assert.match(voiceGraphBlock, /tail\.connect\(lowpass\);lowpass\.connect\(node\)/, 'TX graph must end at the PCM worklet, never the receive output');
+assert.doesNotMatch(voiceGraphBlock, /context\.destination|playbackGain|connectAudio/, 'web voice effects must not enter the receive playback path');
+assert.match(voiceGraphBlock, /carrier\.gain\.value=\.62[\s\S]*?mod\.gain\.value=\.38/, 'web robot modulation must match the local APK effect');
+assert.match(uiScript, /function cleanupVoiceEffect[\(][\s\S]*?robotOsc\.stop\(\)[\s\S]*?source=null;filter=null;/, 'releasing PTT must stop the robot oscillator and clear the TX graph');
+assert.match(uiScript, /function updateVoiceControl[\(][\s\S]*?!s\.ready[\s\S]*?!s\.tx_enabled[\s\S]*?s\.remote_ptt[\s\S]*?r\.is_in_tx[\s\S]*?held[\s\S]*?starting[\s\S]*?awaitingCapture[\s\S]*?active/, 'voice choice must lock for connection, permission, PTT ownership, transmit and capture states');
+assert.match(uiScript, /function cleanupMic\(\)\{cleanupVoiceEffect\(\);if\(mic\)mic\.getTracks\(\)\.forEach\(t=>t\.stop\(\)\);mic=null;\}/, 'microphone cleanup must tear down the voice graph before stopping tracks');
 assert.match(localHtml, /<title>N1 本机操作页面<\/title>/, 'local APK page must remain standalone');
 assert.match(localHtml, /<option value="original">原声<\/option><option value="deep">低沉<\/option><option value="robot">机器人<\/option><option value="high">高亢<\/option>/, 'local APK page must expose original plus three voice effects');
 assert.match(localHtml, /carrier\.gain\.value=\.62[\s\S]*?mod\.gain\.value=\.38/, 'robot modulation must keep a positive carrier baseline');
@@ -116,4 +126,4 @@ assert.match(html, /id="tsServeBtn"[^>]*>启用 Tailscale 网页访问<\/button>
 assert.match(uiScript, /apiJSON\('\/api\/tailscale\/login'/,'web login button must reuse the existing Tailscale login API');
 assert.match(uiScript, /apiJSON\('\/api\/tailscale\/serve'/,'web Serve button must reuse the existing Tailscale Serve API');
 assert.match(uiScript, /tailscaleLoginUrl='';[\s\S]*?if\(ts\.online\)tailscaleLoginUrl='';[\s\S]*?else if\(ts\.login_url\)tailscaleLoginUrl=ts\.login_url;/,'pending Tailscale login URL must remain in page memory only');
-console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards, recording-tab latest scroll, single-page recording refresh policy, web Tailscale controls and UI syntax');
+console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards, TX-only web voice effects, recording-tab latest scroll, single-page recording refresh policy, web Tailscale controls and UI syntax');

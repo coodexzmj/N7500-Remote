@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-06
-发布版本：`0.2.14-n1`（服务端/网页 `0.2.14-n1`，安卓 APK `0.2.3-n1`）
+发布版本：`0.2.16-n1`（服务端/网页 `0.2.16-n1`，安卓 APK `0.2.4-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -11,13 +11,13 @@
 
 - Windows / Python 3.12.10
 - Node.js 24.21.0
-- 本机没有可用的 `javac`，因此本次未重新编译 Java 断言测试程序
+- Android SDK 35 / JDK 17：用于本次 APK 0.2.4-n1 的构建与签名检查
 
 结果：
 
 ```text
 python -m unittest -v test_radio.py
-Ran 40 tests in 7.065s
+Ran 41 tests in 6.959s
 OK
 ```
 
@@ -26,6 +26,7 @@ OK
 - Gaia/Audio 协议分片、重组、转义和重同步。
 - SBC 编解码、32 kHz PCM 和 mu-law 播放线路。
 - 32/48 kHz 工作线程、自适应抖动缓冲、积压追赶和短突发。
+- PTT 变声的四档选项、TX-only 音频图、效果参数、发射锁定和清理路径。
 - 快速监听者完整接收音频突发，慢监听者不阻塞其他监听者或录音。
 - 鉴权、Origin、控制台私密录音和会话处理。
 - 控制台密钥 6～32 位边界、自定义、持久化和当前会话保持。
@@ -39,7 +40,8 @@ Node 工作线程与网页检查：
 
 ```text
 PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer,
-backlog catch-up, short bursts, receive diagnostics and UI syntax
+backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards,
+TX-only web voice effects and UI syntax
 ```
 
 Python 语法编译：
@@ -48,6 +50,38 @@ Python 语法编译：
 python -m py_compile app.py audio.py protocol.py streaming.py tailscale_manager.py test_radio.py
 OK
 ```
+
+## 0.2.16 PTT TX 变声
+
+本版只给远程操作界面的 PTT 上行语音增加可选效果；未改变 WSS、鉴权、蓝牙、PTT 所有权、RX 音频、录音、信道写入或 Tailscale 联通逻辑。
+
+```text
+PASS: 41 Python regression tests in 6.959s
+PASS: Node worklet / UI syntax and TX-only web voice effect guards
+PASS: 101 unique HTML IDs, no duplicate IDs
+PASS: Python syntax compilation
+```
+
+- PTT 卡片显示“变声效果 · 下次发射生效”，下拉列表为原声、低沉、机器人、高亢；默认原声。
+- 静态断言确认效果图终止于既有 PCM 工作线程 `node`，不出现 `context.destination`、`playbackGain` 或 `connectAudio`，因此不会进入接收播放线路。
+- 静态断言确认按下 PTT 时先锁定选择，获取麦克风并完成 capture 设置后才建立效果图；释放时停止机器人振荡器并清理 TX 图。
+- 机器人调制保留 `.62` 的正增益基线并叠加 `.38` 调制，避免载波跌到零；低沉和高亢均限制了总增益。
+- 自动检查只覆盖音频图边界、参数和生命周期；本轮没有自动触发真实无线电发射，也没有用 N7500 对实际音色做人耳验收。
+
+## 0.2.15 N1 本机页面与 APK 0.2.4
+
+```text
+PASS: N1 /local-webview endpoint serves a standalone page
+PASS: local page exposes original + three TX-only voice options
+PASS: legacy Chromium 52 compatibility guards
+PASS: APK v2/v3 signature and N1 overlay install
+PASS: N1 gateway, radio, recordings and Tailscale internal status checks
+```
+
+- N1 `/local-webview` 返回 HTTP 200，页面可从 N1 本机 WebView 登录并复用既有控制接口。
+- APK 名称为 `0.2.4-n1` / versionCode 6，签名证书 SHA-256 为 `7077fdd93d7f5671f072611a0428afb56f441dd5b8009636bcb7633ec8b9228`；覆盖安装后应用数据保留。
+- N1 实机 `RECORD_AUDIO` 权限为已授予；本机页面入口、麦克风申请和旧页面返回流程已接入。
+- N1 服务端已切换到 `0.2.16-n1`，服务状态、蓝牙网关、电台和 Tailscale Serve 均在线；部署前备份位于 `/data/n7500-server/backups/pre-0.2.16-n1-20261206-033437`。
 
 ## 0.2.14 Live radio 内聚合链路状态
 
@@ -285,16 +319,17 @@ test_slow_audio_listener_does_not_block_fast_listener_or_recording ... ok
 
 ### 安卓 APK
 
-本次已在 Windows 使用 JDK 17 和 Android SDK 35 成功构建 `0.2.3-n1` / versionCode 5 调试签名 APK。签名证书 SHA-256 与设备原 APK 一致，v2/v3 签名校验通过，并通过 `adb install -r` 覆盖安装，应用数据保留。仓库不提交 APK；后续重建仍应使用同一签名证书。该版本最低支持 Android 7.1（API 25），以兼容 N1 实机。
+本次已在 Windows 使用 JDK 17 和 Android SDK 35 成功构建 `0.2.4-n1` / versionCode 6 签名 APK。签名证书 SHA-256 与设备原 APK 一致，v2/v3 签名校验通过，并通过 `adb install -r` 覆盖安装，应用数据保留。仓库不提交 APK；后续重建仍应使用同一签名证书。该版本最低支持 Android 7.1（API 25），以兼容 N1 实机。
 
 ## 发布结论
 
 - **源码级自动回归：通过。**
 - **录音聊天室桌面与手机界面检查：通过（模拟录音数据）。**
 - **`0.2.7-n1` Apple 风格单页页签界面、深色模式、键盘导航与旧锚点兼容检查：通过（模拟状态与录音数据）。**
-- **安卓 APK `0.2.3-n1` 当前源码构建、签名与覆盖安装：通过。**
+- **安卓 APK `0.2.4-n1` 当前源码构建、签名与覆盖安装：通过。**
 - **N1 本机回环连接、管理模块显示、页面可达性与 Tailscale Serve：通过。**
 - **PTT/发射现场人工测试：使用者的既有反馈为通过；本次升级未重复触发真实发射。**
+- **PTT 变声：自动边界与生命周期检查通过；真实 N7500 RF 音色人工试听待复验。**
 - **N1 Python 3.10 大突发专项：待实机重跑。**
 - **iPhone 远程接收人耳闭环：待最终复验。**
 - **仓库不附 APK 二进制。**

@@ -134,6 +134,9 @@ a:hover{text-decoration:underline}
 .radio-error{margin:7px 0 0}
 .ptt-card{display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(165deg,rgba(255,255,255,.86),rgba(255,255,255,.62));min-height:290px}
 @media (prefers-color-scheme:dark){.ptt-card{background:linear-gradient(165deg,var(--surface-solid),rgba(28,28,30,.68))}}
+.ptt-voice{display:grid;gap:7px;margin:0 0 12px}
+.ptt-voice label{font-size:12px;font-weight:650;color:var(--secondary)}
+.ptt-voice select{min-height:44px}
 .ptt-warning{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--orange-bg);color:var(--orange);font-size:12px;line-height:1.45;margin-bottom:14px}
 .ptt-warning .icon{font-size:16px;line-height:1.1}
 .ptt-button{
@@ -699,7 +702,7 @@ dialog{border-radius:26px}
         <p id="radioerror" class="error radio-error" role="alert"></p>
         <div class="hero-details">
           <span>N1 内网服务器</span>
-          <span>网页服务 0.2.14-n1</span>
+          <span>网页服务 0.2.16-n1</span>
           <span>32 信道 · 自动录音</span>
         </div>
       </div>
@@ -715,6 +718,15 @@ dialog{border-radius:26px}
           <span class="status-pill plain" id="pttPermission"><span class="dot"></span><span>只读</span></span>
         </div>
         <div class="ptt-warning"><span class="icon" aria-hidden="true">⚠︎</span><span>按下 PTT 会让电台真实发射。请先确认频率、天线、功率与执照要求，并由你本人手动测试。</span></div>
+        <div class="ptt-voice">
+          <label for="voiceEffect">变声效果 · 下次发射生效</label>
+          <select id="voiceEffect" disabled>
+            <option value="original">原声</option>
+            <option value="deep">低沉</option>
+            <option value="robot">机器人</option>
+            <option value="high">高亢</option>
+          </select>
+        </div>
         <button class="ptt-button" id="ptt" type="button" disabled>按住讲话 · PTT</button>
         <p class="ptt-hint" id="txhint">等待服务器与电台就绪</p>
       </div>
@@ -984,6 +996,7 @@ dialog{border-radius:26px}
 <script>
 const $=id=>document.getElementById(id);
 let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,starting=false,awaitingCapture=false,retry;
+let voiceNodes=[],robotOsc=null,lockedVoiceEffect='original';
 let commandPending=false,lastOperation='',powerOptionsKey='',channelFormDirty=false,channelFormKey='',audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0;
 let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,playStatsAt=0,audioDeliveryError='';
 let systemState=null,systemTimer=null,lastSystemError='',systemLoadBusy=false,tsBusy=false,tailscaleLoginUrl='';
@@ -1022,7 +1035,13 @@ function commandBusy(value){
   if(deleteButton)deleteButton.disabled=disabled||!target||selected===s.active_channel||!Number.isFinite(target.rx)||target.rx<=0;
   syncChannelFormLocks(target,disabled);
   $('ptt').disabled=ws?.readyState!==1||!s.ready||!s.tx_enabled||value;
+  updateVoiceControl();
   if(!s.tx_enabled&&held)release();
+}
+function updateVoiceControl(){
+  const s=radioState||{},r=s.radio||{};
+  const disabled=ws?.readyState!==1||!s.ready||!s.tx_enabled||!!s.remote_ptt||!!r.is_in_tx||commandPending||held||starting||awaitingCapture||active;
+  $('voiceEffect').disabled=disabled;
 }
 function setPill(id,text,kind='plain'){
   const el=$(id);if(!el)return;
@@ -1375,7 +1394,32 @@ async function testSpeaker(){
     message('测试音已通过接收播放线路播放；若无声音，请检查 iPhone 侧边静音拨片、媒体音量和蓝牙耳机。');
   }catch(error){message('扬声器测试失败：'+error.message,true);drawAudioInfo();}
 }
-function cleanupMic(){if(source)source.disconnect();if(filter)filter.disconnect();source=null;filter=null;if(mic)mic.getTracks().forEach(t=>t.stop());mic=null;}
+function trackVoiceNode(value){voiceNodes.push(value);return value;}
+function cleanupVoiceEffect(){
+  for(const value of voiceNodes){try{value.disconnect();}catch(error){}}
+  voiceNodes=[];
+  if(robotOsc){try{robotOsc.stop();}catch(error){}try{robotOsc.disconnect();}catch(error){}robotOsc=null;}
+  source=null;filter=null;
+}
+function setupVoiceGraph(stream,effect){
+  const input=trackVoiceNode(context.createMediaStreamSource(stream));source=input;
+  let tail=input;
+  if(effect==='deep'){
+    const low=trackVoiceNode(context.createBiquadFilter());low.type='lowshelf';low.frequency.value=220;low.gain.value=8;
+    const gain=trackVoiceNode(context.createGain());gain.gain.value=.82;tail.connect(low);low.connect(gain);tail=gain;
+  }else if(effect==='robot'){
+    const carrier=trackVoiceNode(context.createGain());carrier.gain.value=.62;
+    robotOsc=trackVoiceNode(context.createOscillator());robotOsc.type='sine';robotOsc.frequency.value=34;
+    const mod=trackVoiceNode(context.createGain());mod.gain.value=.38;robotOsc.connect(mod);mod.connect(carrier.gain);robotOsc.start();tail.connect(carrier);tail=carrier;
+  }else if(effect==='high'){
+    const high=trackVoiceNode(context.createBiquadFilter());high.type='highpass';high.frequency.value=650;high.Q.value=.7;
+    const peak=trackVoiceNode(context.createBiquadFilter());peak.type='peaking';peak.frequency.value=2600;peak.Q.value=1.15;peak.gain.value=6;
+    const gain=trackVoiceNode(context.createGain());gain.gain.value=.82;tail.connect(high);high.connect(peak);peak.connect(gain);tail=gain;
+  }
+  const lowpass=trackVoiceNode(context.createBiquadFilter());lowpass.type='lowpass';lowpass.frequency.value=6500;filter=lowpass;
+  tail.connect(lowpass);lowpass.connect(node);
+}
+function cleanupMic(){cleanupVoiceEffect();if(mic)mic.getTracks().forEach(t=>t.stop());mic=null;}
 function restorePlaybackAudio(){
   setAudioSessionType('playback');primeAudioContext();
   if(listening)prepareIOSMediaPlayback().catch(()=>{});
@@ -1386,9 +1430,11 @@ function release(){
   if(node)node.port.postMessage({type:'tx',active:false});
   if(ws?.readyState===1)ws.send(JSON.stringify({type:'ptt_stop'}));
   cleanupMic();$('ptt').classList.remove('on');$('ptt').textContent='按住讲话 · PTT';setHeaderTx(radioState?.tx_enabled,false);
+  updateVoiceControl();
 }
 async function press(e){
   e.preventDefault();if(held||starting||!radioState?.ready||!radioState.tx_enabled)return;
+  lockedVoiceEffect=$('voiceEffect').value||'original';
   held=true;starting=true;awaitingCapture=true;setAudioSessionType('play-and-record');
   try{
     if(e.pointerId!==undefined)$('ptt').setPointerCapture(e.pointerId);
@@ -1405,7 +1451,7 @@ async function press(e){
     mic=stream;
     await setupAudio({capture:true});
     if(!held||!context||!node){cleanupMic();return;}
-    source=context.createMediaStreamSource(stream);filter=context.createBiquadFilter();filter.type='lowpass';filter.frequency.value=6500;source.connect(filter);filter.connect(node);
+    setupVoiceGraph(stream,lockedVoiceEffect);
     if(!listening){listening=true;$('listen').textContent='停止收听';setHeaderListen(true);connectAudio();}
     send({type:'ptt_start'});message('正在请求 PTT…');
   }catch(error){
@@ -1418,6 +1464,7 @@ async function press(e){
     if(!held&&listening)restorePlaybackAudio();
   }
 }
+$('voiceEffect').onchange=()=>{const label=$('voiceEffect').selectedOptions[0]?.text||'原声';message(label==='原声'?'原声将在下一次按住 PTT 时生效':'变声「'+label+'」将在下一次按住 PTT 时生效');};
 $('ptt').onpointerdown=press;
 ['pointerup','pointercancel','lostpointercapture'].forEach(event=>$('ptt').addEventListener(event,release));
 window.addEventListener('pointerup',()=>{if(held)release();});
@@ -1504,6 +1551,7 @@ function connect(){
       $('ptt').classList.toggle('on',active);$('ptt').textContent=active?'正在讲话 · 松开结束':'按住讲话 · PTT';
       message(active?'PTT 已授予':'PTT 已结束');setHeaderTx(radioState?.tx_enabled,active);
       if(!active){held=false;cleanupMic();if(wasActive)scheduleRecordingRefresh();}
+      updateVoiceControl();
     }
     else if(data.type==='error'){commandBusy(false);release();commandMessage(data.message,true);}
     else if(data.type==='ok'){commandBusy(false);commandMessage(data.message);}
