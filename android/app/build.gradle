@@ -4,10 +4,10 @@ android {
     compileSdk 35
     defaultConfig {
         applicationId 'org.radio.n7500gateway'
-        minSdk 26
+        minSdk 25
         targetSdk 35
-        versionCode 3
-        versionName '0.2.1-n1'
+        versionCode 4
+        versionName '0.2.2-n1'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     buildTypes { release { minifyEnabled false } }

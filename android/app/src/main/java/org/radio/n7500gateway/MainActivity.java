@@ -220,7 +220,8 @@ public class MainActivity extends Activity {
                 .putString("url", uri.toString())
                 .putString("device", paired.get(position).getAddress())
                 .apply();
-            startForegroundService(new Intent(this, GatewayService.class));
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(new Intent(this, GatewayService.class));
+            else startService(new Intent(this, GatewayService.class));
         } catch (Exception exc) {
             Toast.makeText(this, exc.getMessage(), Toast.LENGTH_LONG).show();
         }

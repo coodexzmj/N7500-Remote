@@ -31,9 +31,14 @@ public class GatewayService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
-        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("gateway", "N7500 蓝牙网关", NotificationManager.IMPORTANCE_LOW));
+        if (Build.VERSION.SDK_INT >= 26) {
+            getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("gateway", "N7500 蓝牙网关", NotificationManager.IMPORTANCE_LOW));
+        }
         PendingIntent open = PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE);
-        Notification n = new Notification.Builder(this,"gateway").setSmallIcon(android.R.drawable.stat_sys_data_bluetooth).setContentTitle("N7500 远程网关").setContentText("正在保持电台与服务器连接").setContentIntent(open).setOngoing(true).build();
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+            ? new Notification.Builder(this,"gateway")
+            : new Notification.Builder(this);
+        Notification n = builder.setSmallIcon(android.R.drawable.stat_sys_data_bluetooth).setContentTitle("N7500 远程网关").setContentText("正在保持电台与服务器连接").setContentIntent(open).setOngoing(true).build();
         if (Build.VERSION.SDK_INT >= 29) startForeground(1,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE); else startForeground(1,n);
         wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"n7500:gateway"); wake.acquire(12*60*60*1000L);
         client = new OkHttpClient.Builder().pingInterval(5,TimeUnit.SECONDS).connectTimeout(15,TimeUnit.SECONDS).readTimeout(0,TimeUnit.MILLISECONDS).build();
