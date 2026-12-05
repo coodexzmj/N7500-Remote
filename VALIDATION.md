@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-05
-发布版本：`0.2.2-n1`（安卓 APK `0.2.1-n1`）
+发布版本：`0.2.3-n1`（安卓 APK `0.2.1-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -17,7 +17,7 @@
 
 ```text
 python -m unittest -v test_radio.py
-Ran 35 tests in 5.451s
+Ran 40 tests in 6.338s
 OK
 ```
 
@@ -29,9 +29,9 @@ OK
 - 快速监听者完整接收音频突发，慢监听者不阻塞其他监听者或录音。
 - 鉴权、Origin、控制台私密录音和会话处理。
 - 控制台密钥 6～32 位边界、自定义、持久化和当前会话保持。
-- 信道隐藏/恢复、频率备份、写后读回、主信道功率和无 APRS 误切换。
+- 信道隐藏/恢复、组合频率/功率/收发亚音写入、单次备份与逐项读回、功率/频率锁定和无 APRS 误切换。
 - PTT 单一持有者、断线、静音超时和释放。
-- Tailscale 登录/Serve API 的模拟状态。
+- Tailscale 登录/Serve API 的模拟状态；控制台密钥、发射许可与 Tailscale 管理入口集中在安卓 APK。
 
 Node 工作线程与网页检查：
 
@@ -74,7 +74,7 @@ test_slow_audio_listener_does_not_block_fast_listener_or_recording ... ok
 
 此前在 N1 Python 3.10 上运行三条音频专项测试时，两条通过，聚合突发测试失败，数量为 `28160 != 64000`。
 
-本次已修复“同步一次发布完整解码突发”的时序问题，并在 Python 3.12 的完整 35 项回归中通过；**尚未把新代码部署到 N1 后在 Python 3.10 重跑该专项测试**。
+本次已在 Python 3.12 的完整 40 项回归中通过；**尚未把新代码部署到 N1 后在 Python 3.10 重跑该专项测试**。
 
 在完成 N1 实机重跑前，不应把 Python 3.10 大突发场景写成已通过。
 
@@ -103,7 +103,7 @@ test_slow_audio_listener_does_not_block_fast_listener_or_recording ... ok
 
 ### 安卓 APK
 
-本仓库不提交 APK。需要用 JDK 17 和 Android SDK 35 从当前 `0.2.1-n1` APK 源码自行构建。未把任何旧测试 APK、调试签名包或本机专用包混入 Release。
+本仓库不提交 APK。需要用 JDK 17 和 Android SDK 35 从当前 `0.2.1-n1` APK 源码自行构建；按约定，全部网页迭代结束后统一重建 APK。未把任何旧测试 APK、调试签名包或本机专用包混入 Release。
 
 ## 发布结论
 

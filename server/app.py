@@ -13,14 +13,14 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web, WSMsgType
-from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, patch_channel_frequencies, channel_power, patch_channel_power, settings_dict, patch_active_channel, END, p
+from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, patch_channel_power, patch_channel_settings, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, END, p
 from audio import SbcDecoder, SbcEncoder, Recorder, RATE
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
 from tailscale_manager import TailscaleManager
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.2-n1'
+SERVER_VERSION = '0.2.3-n1'
 
 
 
@@ -186,7 +186,10 @@ class Radio:
         self.channels[channel_id] = dict(id=channel_id, name=channel.name_str,
                                          rx=channel.rx_freq, tx=channel.tx_freq,
                                          tx_disable=channel.tx_disable, power=channel_power(channel),
-                                         power_locked=channel.fixed_tx_power)
+                                         power_locked=channel.fixed_tx_power,
+                                         frequency_locked=channel.fixed_freq,
+                                         rx_sub_audio=sub_audio_json(channel.rx_sub_audio),
+                                         tx_sub_audio=sub_audio_json(channel.tx_sub_audio))
         return channel, raw
 
     async def read_settings(self):
@@ -238,22 +241,43 @@ class Radio:
             raise ValueError('频率须在 136–174 或 400–480 MHz 内，并符合你的设备频段')
         return round(value, 6)
 
-    async def tune(self, channel_id, rx, tx):
+    async def tune(self, channel_id, rx, tx, power=UNSET, rx_sub_audio=UNSET, tx_sub_audio=UNSET):
         async with self.operation_lock:
             if not self.ready or self.owner is not None or self.status.get('is_in_tx'):
                 raise RuntimeError('请等待电台就绪并结束发射')
             rx, tx = self.frequency(rx), self.frequency(tx)
             if type(channel_id) is not int or not 0 <= channel_id < self.info['channel_count']:
                 raise ValueError('信道编号无效')
+            if power is not UNSET:
+                if power not in ('low', 'medium', 'high'):
+                    raise ValueError('功率档位无效')
+                if power == 'medium' and not self.info.get('support_medium_power'):
+                    raise ValueError('这台电台未回报中功率支持')
+            rx_sub_audio = encode_sub_audio(rx_sub_audio)
+            tx_sub_audio = encode_sub_audio(tx_sub_audio)
             channel, original = await self.read_channel(channel_id)
             if channel.fixed_freq:
                 raise ValueError('该信道频率已锁定')
-            backup = dict(channel_id=channel_id, payload_hex=original.hex(), time=time.time())
+            if channel.fixed_tx_power and power is not UNSET:
+                raise RuntimeError('该信道发射功率已锁定，请保留原功率后只写频率与亚音')
+            self.status = status_dict(await self.rpc(20))
+            if self.status['is_in_tx']:
+                raise RuntimeError('电台正在发射，请松开 PTT 后再写入信道')
+            backup = dict(channel_id=channel_id, payload_hex=original.hex(), time=time.time(), action='tune')
             (self.backups / f'{time.time_ns()}-ch{channel_id}.json').write_text(json.dumps(backup), encoding='utf-8')
-            await self.rpc(14, patch_channel_frequencies(original, rx, tx))
+            payload = patch_channel_settings(
+                original, rx, tx, power=power,
+                rx_sub_audio=rx_sub_audio, tx_sub_audio=tx_sub_audio)
+            await self.rpc(14, payload)
             actual, _ = await self.read_channel(channel_id)
             if abs(actual.rx_freq-rx) > .000001 or abs(actual.tx_freq-tx) > .000001:
                 raise RuntimeError('写入后读回频率不一致，请检查电台')
+            if power is not UNSET and channel_power(actual) != power:
+                raise RuntimeError('写入后读回功率不一致，请检查电台')
+            if rx_sub_audio is not UNSET and sub_audio_json(actual.rx_sub_audio) != sub_audio_json(rx_sub_audio):
+                raise RuntimeError('写入后读回收亚音不一致，请检查电台')
+            if tx_sub_audio is not UNSET and sub_audio_json(actual.tx_sub_audio) != sub_audio_json(tx_sub_audio):
+                raise RuntimeError('写入后读回发亚音不一致，请检查电台')
             await self._activate_channel(channel_id)
             await self.broadcast(self.snapshot())
 
@@ -769,8 +793,12 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                 label={'low':'低','medium':'中','high':'高'}[data['level']]
                                 result=f'主信道第 {channel_id+1} 信道已设为{label}功率（回读验证通过）'
                             elif action=='tune':
-                                await radio.tune(channel_id,data['rx'],data['tx'])
-                                result=f'已写入并切换到第 {channel_id+1} 信道（读回验证通过）'
+                                await radio.tune(
+                                    channel_id, data['rx'], data['tx'],
+                                    power=data.get('power', UNSET),
+                                    rx_sub_audio=data.get('rx_sub_audio', UNSET),
+                                    tx_sub_audio=data.get('tx_sub_audio', UNSET))
+                                result=f'已写入并切换到第 {channel_id+1} 信道（频率、功率与亚音读回验证通过）'
                             else:
                                 await radio.select_channel(channel_id)
                                 result=f'已切换到第 {channel_id+1} 信道（电台状态已确认）'

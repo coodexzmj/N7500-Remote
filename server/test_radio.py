@@ -14,7 +14,7 @@ from aiohttp.test_utils import TestServer
 from app import create_app, Radio
 from audio import SbcEncoder, SbcDecoder, Recorder, RATE
 from streaming import AudioSubscriber,VoiceEncoder
-from protocol import gaia, GaiaParser, AudioParser, audio_data, status_dict, decode_channel, patch_channel_frequencies, channel_power, patch_channel_power, settings_dict, patch_active_channel, p, END
+from protocol import gaia, GaiaParser, AudioParser, audio_data, status_dict, decode_channel, patch_channel_frequencies, channel_power, patch_channel_power, patch_channel_settings, patch_channel_sub_audios, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, p, END
 
 
 class CodecTests(unittest.TestCase):
@@ -67,6 +67,59 @@ class CodecTests(unittest.TestCase):
             self.assertEqual(decode_channel(updated).rx_freq,439.125)
             self.assertEqual(decode_channel(updated).tx_freq,431.125)
             self.assertEqual(decode_channel(updated).name_str,name)
+
+    def test_sub_audio_codec_and_json_values(self):
+        self.assertIs(encode_sub_audio(UNSET),UNSET)
+        self.assertIsNone(encode_sub_audio(None))
+        self.assertIsNone(encode_sub_audio('   '))
+        self.assertEqual(encode_sub_audio(88.5),88.5)
+        self.assertEqual(encode_sub_audio('CTCSS88.5'),88.5)
+        self.assertEqual(encode_sub_audio('t 88.5'),88.5)
+        self.assertEqual(encode_sub_audio('DCS023'),p.DCS(23))
+        self.assertEqual(encode_sub_audio('D023'),p.DCS(23))
+        self.assertEqual(sub_audio_json(None),None)
+        self.assertEqual(sub_audio_json(88.5),88.5)
+        self.assertEqual(sub_audio_json(p.DCS(23)),'DCS023')
+        for value in ('DCS000','DCS6700','CTCSS66.9','CTCSS254.2','hello',True):
+            with self.assertRaises(ValueError):encode_sub_audio(value)
+
+    def test_combined_channel_patch_preserves_unrelated_bytes_and_optional_fields(self):
+        original=p.RfCh.from_bytes(bytes(25))
+        original.tx_mod=p.ModulationType.AM
+        original.rx_mod=p.ModulationType.AM
+        original.tx_freq=431.125
+        original.rx_freq=439.125
+        original.tx_sub_audio=p.DCS(23)
+        original.rx_sub_audio=88.5
+        original.tx_at_max_power=True
+        original.bandwidth=p.BandwidthType.WIDE
+        original.name_str='LOCAL'
+        raw=original.to_bytes()
+        updated=patch_channel_settings(raw,145.5,145.5,power='low',
+                                      rx_sub_audio='CTCSS103.5',tx_sub_audio='DCS754')
+        decoded=decode_channel(updated)
+        self.assertEqual((decoded.tx_freq,decoded.rx_freq),(145.5,145.5))
+        self.assertEqual(channel_power(decoded),'low')
+        self.assertEqual(sub_audio_json(decoded.rx_sub_audio),103.5)
+        self.assertEqual(sub_audio_json(decoded.tx_sub_audio),'DCS754')
+        self.assertEqual(decoded.name_str,'LOCAL')
+        self.assertEqual(decoded.bandwidth,original.bandwidth)
+        self.assertEqual(updated[:1]+updated[14:],raw[:1]+raw[14:])
+        self.assertEqual(updated[1]&0xc0,raw[1]&0xc0)
+        self.assertEqual(updated[5]&0xc0,raw[5]&0xc0)
+
+        unchanged=patch_channel_settings(raw,438.5,438.5,power=UNSET)
+        decoded=decode_channel(unchanged)
+        self.assertEqual(channel_power(decoded),'high')
+        self.assertEqual(sub_audio_json(decoded.rx_sub_audio),88.5)
+        self.assertEqual(sub_audio_json(decoded.tx_sub_audio),'DCS023')
+
+        cleared=patch_channel_sub_audios(raw,rx=None,tx=None)
+        decoded=decode_channel(cleared)
+        self.assertIsNone(decoded.rx_sub_audio)
+        self.assertIsNone(decoded.tx_sub_audio)
+        self.assertEqual(cleared[9:13],bytes(4))
+        self.assertEqual(cleared[:9]+cleared[13:],raw[:9]+raw[13:])
 
     def test_unrecognized_name_bytes_do_not_break_status(self):
         raw=bytes(15)+b'\xff'*10
@@ -202,6 +255,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.monitor_locked=False
         self.disabled_channels=set()
         self.local_tx=False
+        self.channel_writes=0
 
     async def asyncTearDown(self):
         if self.gateway:
@@ -262,7 +316,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
                             channel.tx_disable=body[0] in self.disabled_channels
                             reply=channel.to_bytes()
                         elif command==14:
-                            self.channel=p.RfCh.from_bytes(body);reply=bytes([self.channel.channel_id])
+                            self.channel=p.RfCh.from_bytes(body);self.channel_writes+=1;reply=bytes([self.channel.channel_id])
                         elif command==10:
                             reply=bytes(self.settings)
                         elif command==11:
@@ -471,6 +525,80 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.app['radio'].status['channel'],4)
         await ws.close()
 
+    async def test_combined_tune_writes_frequency_power_and_sub_audio_once(self):
+        self.channel.tx_sub_audio=p.DCS(23)
+        self.channel.rx_sub_audio=88.5
+        self.channel.tx_at_max_power=True
+        await self.login();await self.fake_gateway()
+        ws=await self.control()
+        await ws.send_json(dict(type='tune',channel=0,rx=439.125,tx=431.125,
+                                power='low',rx_sub_audio='CTCSS103.5',tx_sub_audio='DCS754'))
+        result=await self.receive(ws,'ok')
+        self.assertIn('频率、功率与亚音',result['message'])
+        self.assertEqual((self.channel.rx_freq,self.channel.tx_freq),(439.125,431.125))
+        self.assertEqual(channel_power(self.channel),'low')
+        self.assertEqual(sub_audio_json(self.channel.rx_sub_audio),103.5)
+        self.assertEqual(sub_audio_json(self.channel.tx_sub_audio),'DCS754')
+        self.assertEqual(self.channel_writes,1)
+        self.assertEqual(len(list((Path(self.tmp.name)/'backups').glob('*-ch0.json'))),1)
+        snap=self.app['radio'].channels[0]
+        self.assertEqual(snap['rx_sub_audio'],103.5)
+        self.assertEqual(snap['tx_sub_audio'],'DCS754')
+        self.assertIn('frequency_locked',snap)
+        await ws.close()
+
+    async def test_combined_tune_keeps_omitted_power_and_clears_null_sub_audio(self):
+        self.channel.tx_at_max_power=True
+        self.channel.rx_sub_audio=p.DCS(23)
+        self.channel.tx_sub_audio=88.5
+        self.channel.fixed_tx_power=True
+        await self.login();await self.fake_gateway()
+        ws=await self.control()
+        await ws.send_json(dict(type='tune',channel=0,rx=438.75,tx=438.75,
+                                rx_sub_audio=None,tx_sub_audio=''))
+        result=await self.receive(ws,'ok')
+        self.assertIn('频率、功率与亚音',result['message'])
+        self.assertEqual(channel_power(self.channel),'high')
+        self.assertIsNone(self.channel.rx_sub_audio)
+        self.assertIsNone(self.channel.tx_sub_audio)
+        self.assertEqual(self.channel_writes,1)
+        await ws.send_json(dict(type='tune',channel=0,rx=438.75,tx=438.75,power='high'))
+        self.assertIn('功率已锁定',(await self.receive(ws,'error'))['message'])
+        self.assertEqual(self.channel_writes,1)
+        await ws.close()
+
+    async def test_combined_tune_capability_locks_and_transmission_guards(self):
+        await self.login();await self.fake_gateway()
+        ws=await self.control()
+        await ws.send_json(dict(type='tune',channel=0,rx=438.75,tx=438.75,power='medium'))
+        self.assertIn('未回报中功率',(await self.receive(ws,'error'))['message'])
+        self.assertEqual(self.channel_writes,0)
+        self.app['radio'].info['support_medium_power']=True
+        await ws.send_json(dict(type='tune',channel=0,rx=438.75,tx=438.75,
+                                power='medium',rx_sub_audio='DCS023'))
+        self.assertIn('读回验证通过',(await self.receive(ws,'ok'))['message'])
+        self.assertEqual(channel_power(self.channel),'medium')
+
+        self.channel.fixed_freq=True
+        writes=self.channel_writes
+        await ws.send_json(dict(type='tune',channel=0,rx=439.0,tx=431.0))
+        self.assertIn('频率已锁定',(await self.receive(ws,'error'))['message'])
+        self.assertEqual(self.channel_writes,writes)
+        self.channel.fixed_freq=False
+
+        self.local_tx=True
+        await ws.send_json(dict(type='tune',channel=0,rx=439.0,tx=431.0))
+        self.assertIn('正在发射',(await self.receive(ws,'error'))['message'])
+        self.assertEqual(self.channel_writes,writes)
+        self.local_tx=False
+
+        self.app['radio'].owner=object()
+        await ws.send_json(dict(type='tune',channel=0,rx=439.0,tx=431.0))
+        self.assertIn('结束发射',(await self.receive(ws,'error'))['message'])
+        self.app['radio'].owner=None
+        self.assertEqual(self.channel_writes,writes)
+        await ws.close()
+
     async def test_power_write_readback_and_capability(self):
         await self.login();await self.fake_gateway()
         ws=await self.control()
@@ -646,7 +774,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.2-n1')
+        self.assertEqual(data['server']['version'], '0.2.3-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])

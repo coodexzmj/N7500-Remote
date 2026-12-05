@@ -2,7 +2,7 @@
 # The primary supported N1 deployment is native Python under systemd; Docker is optional.
 services:
   radio:
-    image: n7500-remote:0.2.2-n1
+    image: n7500-remote:0.2.3-n1
     build:
       context: .
       dockerfile: deploy/Dockerfile

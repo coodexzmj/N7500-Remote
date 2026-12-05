@@ -1,4 +1,5 @@
 """N7500 RFCOMM GAIA framing; bit fields use the vendored benlink protocol."""
+import math
 import sys
 import struct
 from pathlib import Path
@@ -45,6 +46,9 @@ class GaiaParser:
                 continue
             cmd = int.from_bytes(packet[6:8], 'big')
             yield cmd & 0x7fff, bool(cmd & 0x8000), packet[8:8+length]
+
+
+UNSET = object()
 
 
 class AudioParser:
@@ -115,6 +119,64 @@ def patch_channel_frequencies(original, rx, tx):
     return bytes(result)
 
 
+def sub_audio_json(value):
+    """Return the channel sub-audio in a stable JSON-safe representation."""
+    if value is None:
+        return None
+    if isinstance(value, p.DCS):
+        return f'DCS{value.n:03d}'
+    tone = float(value)
+    if not math.isfinite(tone):
+        raise ValueError('亚音频率无效')
+    return round(tone, 1)
+
+
+def encode_sub_audio(value):
+    """Normalize webpage / JSON sub-audio values for the radio protocol."""
+    if value is UNSET:
+        return UNSET
+    if value is None:
+        return None
+    if isinstance(value, p.DCS):
+        if not 0 < value.n < 6700:
+            raise ValueError('DCS 编码无效')
+        return value
+    if isinstance(value, bool):
+        raise ValueError('亚音格式无效')
+    if isinstance(value, (int, float)):
+        tone = float(value)
+    elif isinstance(value, str):
+        text = value.strip().upper().replace(' ', '')
+        if not text:
+            return None
+        if text.startswith('DCS'):
+            code = text[3:]
+        elif text.startswith('D'):
+            code = text[1:]
+        else:
+            code = ''
+        if code:
+            if not code.isdigit():
+                raise ValueError('DCS 编码须为数字，例如 DCS023')
+            number = int(code)
+            if not 0 < number < 6700:
+                raise ValueError('DCS 编码须在 001–6699 之间')
+            return p.DCS(number)
+        if text.startswith('CTCSS'):
+            text = text[5:]
+        elif text.startswith('T'):
+            text = text[1:]
+        try:
+            tone = float(text)
+        except ValueError as exc:
+            raise ValueError('亚音格式无效，请输入 88.5、CTCSS88.5 或 DCS023') from exc
+    else:
+        raise ValueError('亚音格式无效')
+    if not math.isfinite(tone) or not 67 <= tone <= 254.1:
+        raise ValueError('CTCSS 亚音须在 67.0–254.1 Hz 之间')
+    return round(tone, 1)
+
+
 def channel_power(channel):
     return 'high' if channel.tx_at_max_power else 'medium' if channel.tx_at_med_power else 'low'
 
@@ -127,6 +189,29 @@ def patch_channel_power(original, level):
         raise ValueError('功率档位无效')
     result=bytearray(original)
     result[13]=(result[13] & ~0x42) | flags[level]
+    return bytes(result)
+
+
+def patch_channel_sub_audios(original, rx=UNSET, tx=UNSET):
+    """Patch one or both 16-bit sub-audio fields and preserve all other bytes."""
+    if len(original) not in (25, 27):
+        raise ValueError('Unsupported channel block length')
+    result = bytearray(original)
+    mapper = p.SubAudioMap()
+    for offset, value in ((9, tx), (11, rx)):
+        if value is UNSET:
+            continue
+        normalized = encode_sub_audio(value)
+        struct.pack_into('>H', result, offset, mapper.back(normalized))
+    return bytes(result)
+
+
+def patch_channel_settings(original, rx, tx, power=UNSET, rx_sub_audio=UNSET, tx_sub_audio=UNSET):
+    """Apply a combined channel edit in memory without preserving stale intermediate copies."""
+    result = bytearray(patch_channel_frequencies(original, rx, tx))
+    if power is not UNSET:
+        result[:] = patch_channel_power(bytes(result), power)
+    result[:] = patch_channel_sub_audios(bytes(result), rx=rx_sub_audio, tx=tx_sub_audio)
     return bytes(result)
 
 

@@ -174,8 +174,10 @@ a:hover{text-decoration:underline}
 .action-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .field-group label{display:block;margin:0 0 6px;font-size:12px;font-weight:650;color:var(--secondary)}
+.field-group.full-field{grid-column:1/-1}
+.channel-lock-note{padding:10px 12px;border-radius:11px;background:var(--surface-2);color:var(--secondary);font-size:12px;line-height:1.5;margin-top:12px}
+.channel-lock-note[hidden]{display:none}
 .divider{height:1px;background:var(--separator);margin:18px 0}
-.power-current{font-size:13px;color:var(--secondary);margin-bottom:14px}
 .switch-row{
   display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:64px;
   padding:13px 14px;border-radius:14px;background:var(--surface-2);
@@ -365,7 +367,7 @@ html{scroll-behavior:smooth}
         <p id="radioerror" class="error radio-error" role="alert"></p>
         <div class="hero-details">
           <span>N1 内网服务器</span>
-          <span>网页服务 0.2.2-n1</span>
+          <span>网页服务 0.2.3-n1</span>
           <span>32 信道 · 自动录音</span>
         </div>
       </div>
@@ -453,35 +455,35 @@ html{scroll-behavior:smooth}
             <div class="hidden-channel-list" id="hiddenChannelsList"></div>
           </div>
         </div>
-        <div class="settings-note">切换现有信道不会改动频率。下方写入会修改所选存储信道的 RX/TX，原亚音、带宽和功率保留；写入前备份，完成后回读确认。</div>
+        <div class="settings-note">切换现有信道不会改动频率。下方组合写入会修改所选存储信道的 RX/TX 频率、功率和收发亚音；写入前备份，完成后回读确认。亚音留空表示清除，可填 <code>88.5</code>、<code>CTCSS88.5</code> 或 <code>DCS023</code>。</div>
         <div class="fields" style="margin-top:14px">
           <div class="field-group">
             <label for="rx">接收频率 / MHz</label>
-            <input class="input" id="rx" inputmode="decimal" placeholder="例如 438.500000">
+            <input class="input" id="rx" inputmode="decimal" placeholder="例如 438.500000" autocomplete="off">
           </div>
           <div class="field-group">
             <label for="tx">发射频率 / MHz</label>
-            <input class="input" id="tx" inputmode="decimal" placeholder="例如 438.500000">
+            <input class="input" id="tx" inputmode="decimal" placeholder="例如 438.500000" autocomplete="off">
+          </div>
+          <div class="field-group">
+            <label for="txsubaudio">发射亚音 / TX</label>
+            <input class="input" id="txsubaudio" placeholder="空 = 无，例如 88.5 或 DCS023" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field-group">
+            <label for="rxsubaudio">接收亚音 / RX</label>
+            <input class="input" id="rxsubaudio" placeholder="空 = 无，例如 88.5 或 DCS023" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field-group full-field">
+            <label for="powerlevel">发射功率</label>
+            <select id="powerlevel" disabled>
+              <option value="low">低功率</option>
+              <option value="high">高功率</option>
+            </select>
           </div>
         </div>
-        <button class="secondary" id="tune" type="button" style="margin-top:12px">写入频率并切换到此信道</button>
+        <div class="channel-lock-note" id="channelLockNote" role="status" hidden></div>
+        <button class="secondary" id="tune" type="button" style="margin-top:12px">一次写入频率、功率与亚音并切换</button>
         <div id="writemessage" class="message" role="status"></div>
-      </article>
-
-      <article class="card">
-        <div class="card-head">
-          <div><div class="card-kicker">Power</div><h2 class="card-title">主信道发射功率</h2></div>
-          <span class="status-pill plain"><span class="dot"></span>硬件回读</span>
-        </div>
-        <div class="power-current" id="powercurrent">等待读取主信道功率</div>
-        <label class="field-label" for="powerlevel">选择功率档位</label>
-        <select id="powerlevel" disabled>
-          <option value="low">低功率</option>
-          <option value="high">高功率</option>
-        </select>
-        <button class="primary wide" id="powerapply" type="button" disabled>保存功率并验证</button>
-        <div id="powermessage" class="message" role="status"></div>
-        <div class="settings-note">保存到当前主信道。APRS 监守信道保留自己的功率设置。</div>
       </article>
     </div>
 
@@ -647,27 +649,41 @@ html{scroll-behavior:smooth}
 <script>
 const $=id=>document.getElementById(id);
 let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,starting=false,retry;
-let commandPending=false,lastOperation='',powerTargetKey='',powerDirty=false,audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0;
+let commandPending=false,lastOperation='',powerOptionsKey='',channelFormDirty=false,channelFormKey='',audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0;
 let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,playStatsAt=0,audioDeliveryError='';
 let systemState=null,systemTimer=null,lastSystemError='',systemLoadBusy=false;
 let pendingDeleteChannel=null;
 
 function message(text,error=false){$('message').textContent=text;$('message').className='message ptt-message'+(error?' error':'');}
 function send(data){if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));else throw Error('控制连接未建立');}
-function commandMessage(text,error=false){message(text,error);for(const id of ['channelmessage','writemessage','powermessage']){const el=$(id);if(!el)continue;el.textContent=text;el.className='message'+(error?' error':'');}}
+function commandMessage(text,error=false){message(text,error);for(const id of ['channelmessage','writemessage']){const el=$(id);if(!el)continue;el.textContent=text;el.className='message'+(error?' error':'');}}
+function channelFormKeyFor(channel){
+  if(!channel)return '';
+  return [channel.id,channel.rx,channel.tx,channel.power,channel.rx_sub_audio,channel.tx_sub_audio,channel.frequency_locked,channel.power_locked].join(':');
+}
+function syncChannelFormLocks(channel,disabled=false){
+  const frequencyLocked=!!channel?.frequency_locked,powerLocked=!!channel?.power_locked;
+  const formDisabled=disabled||!channel||frequencyLocked;
+  for(const id of ['rx','tx','rxsubaudio','txsubaudio'])$(id).disabled=formDisabled;
+  $('powerlevel').disabled=formDisabled||powerLocked;
+  const note=$('channelLockNote');
+  note.hidden=!frequencyLocked&&!powerLocked;
+  note.textContent=frequencyLocked?'该信道频率已锁定，网页不能组合写入；仍可直接切换到此信道。'
+    :powerLocked?'该信道发射功率已锁定：网页会保留原功率，仍可写入频率和收发亚音。':'';
+}
 function commandBusy(value){
   commandPending=value;
   const s=radioState||{},r=s.radio||{};
   const disabled=ws?.readyState!==1||!s.ready||s.remote_ptt||!!r.is_in_tx||value;
-  for(const id of ['select','tune']){const el=$(id);if(el)el.disabled=disabled;}
-  const main=(s.channels||[]).find(c=>c.id===s.active_channel);
   const selectedValue=$('channel').value,selected=selectedValue===''?null:Number(selectedValue);
+  const target=(s.channels||[]).find(c=>c.id===selected);
+  const selectButton=$('select');if(selectButton)selectButton.disabled=disabled||!target;
+  const tuneButton=$('tune');if(tuneButton)tuneButton.disabled=disabled||!target||!!target.frequency_locked;
   const hidden=new Set(s.hidden_channels||[]);
   const deleteButton=$('channelDelete');
   if(deleteButton)deleteButton.disabled=disabled||selected===null||!Number.isInteger(selected)||selected===s.active_channel||hidden.has(selected);
   for(const button of document.querySelectorAll('.channel-restore'))button.disabled=disabled;
-  $('powerapply').disabled=disabled||!main?.power||!!main.power_locked;
-  $('powerlevel').disabled=$('powerapply').disabled;
+  syncChannelFormLocks(target,disabled);
   $('ptt').disabled=ws?.readyState!==1||!s.ready||!s.tx_enabled||value;
   if(!s.tx_enabled&&held)release();
 }
@@ -696,7 +712,37 @@ function visibleChannels(){
   const s=radioState||{},hidden=new Set(s.hidden_channels||[]);
   return (s.channels||[]).filter(c=>!hidden.has(c.id));
 }
-function fillChannel(){const c=visibleChannels().find(c=>c.id===Number($('channel').value));if(c){$('rx').value=c.rx.toFixed(6);$('tx').value=c.tx.toFixed(6);}}
+const POWER_NAMES={low:'低功率',medium:'中功率',high:'高功率'};
+function ensurePowerOptions(supportMedium=false,currentPower=''){
+  const key=String(!!supportMedium);
+  if(key===powerOptionsKey&&$('powerlevel').options.length)return;
+  powerOptionsKey=key;$('powerlevel').replaceChildren();
+  for(const level of (supportMedium?['low','medium','high']:['low','high'])){
+    const option=document.createElement('option');option.value=level;option.textContent=POWER_NAMES[level];$('powerlevel').append(option);
+  }
+}
+function subAudioInput(value){return value===null||value===undefined?'':String(value);}
+function subAudioPayload(input){
+  const value=input.value.trim();
+  return value?value:null;
+}
+function fillChannel(){
+  const c=visibleChannels().find(c=>c.id===Number($('channel').value));
+  if(!c){
+    for(const id of ['rx','tx','txsubaudio','rxsubaudio'])$(id).value='';
+    $('powerlevel').value='low';channelFormDirty=false;channelFormKey='';commandBusy(commandPending);return;
+  }
+  ensurePowerOptions(!!(radioState?.info||{}).support_medium_power,c.power);
+  $('rx').value=c.rx.toFixed(6);
+  $('tx').value=c.tx.toFixed(6);
+  $('txsubaudio').value=subAudioInput(c.tx_sub_audio);
+  $('rxsubaudio').value=subAudioInput(c.rx_sub_audio);
+  if(c.power&&![...$('powerlevel').options].some(option=>option.value===c.power)){
+    const option=document.createElement('option');option.value=c.power;option.textContent=(POWER_NAMES[c.power]||c.power)+'（当前回读值）';option.disabled=true;$('powerlevel').append(option);
+  }
+  if(c.power)$('powerlevel').value=c.power;
+  channelFormDirty=false;channelFormKey=channelFormKeyFor(c);commandBusy(commandPending);
+}
 function audioEngineLabel(){
   const state=context?.state;
   if(!state)return '未启动';
@@ -1008,14 +1054,7 @@ function render(s){
   const mainChannel=s.active_channel??r.channel;
   const current=allChannels.find(c=>c.id===mainChannel);
   const received=allChannels.find(c=>c.id===r.channel);
-  const powerNames={low:'低功率',medium:'中功率',high:'高功率'};
-  const powerKey=String(mainChannel)+':'+!!info.support_medium_power;
-  if(powerKey!==powerTargetKey){
-    powerTargetKey=powerKey;powerDirty=false;$('powerlevel').replaceChildren();
-    for(const level of (info.support_medium_power?['low','medium','high']:['low','high'])){const o=document.createElement('option');o.value=level;o.textContent=powerNames[level];$('powerlevel').append(o);}
-  }
-  $('powercurrent').textContent=current?'主信道 '+(current.id+1)+' · '+current.name+' · 当前 '+(powerNames[current.power]||'读取中')+(current.power_locked?'（已锁定）':''):'等待读取主信道功率';
-  if(!powerDirty&&current?.power)$('powerlevel').value=current.power;
+  ensurePowerOptions(!!info.support_medium_power,current?.power);
   $('currentchannel').textContent=current?'主工作信道：'+(current.id+1)+' · '+current.name+' · '+current.rx.toFixed(6)+' MHz':'主工作信道：等待电台';
   const badgeText=channels.length?'网页可用 '+channels.length+' 个'+(hiddenChannels.length?' · 已移除 '+hiddenChannels.length:'')
     :allChannels.length?'信道已全部从网页移除':'等待载入';
@@ -1035,7 +1074,7 @@ function render(s){
   setHeaderTx(!!s.tx_enabled,!!r.is_in_tx);
   $('record').checked=s.recording;
   const selected=$('channel').value;
-  const signature=[...allChannels].sort((a,b)=>a.id-b.id).map(c=>c.id+':'+c.name+':'+c.rx+':'+c.tx).join('|')+'#hidden='+[...hiddenIds].sort((a,b)=>a-b).join(',');
+  const signature=[...allChannels].sort((a,b)=>a.id-b.id).map(c=>c.id+':'+c.name+':'+c.rx+':'+c.tx+':'+c.power+':'+c.rx_sub_audio+':'+c.tx_sub_audio+':'+c.frequency_locked+':'+c.power_locked).join('|')+'#hidden='+[...hiddenIds].sort((a,b)=>a-b).join(',');
   let selectionChanged=false;
   if($('channel').dataset.signature!==signature){
     $('channel').replaceChildren();
@@ -1061,12 +1100,14 @@ function render(s){
     button.setAttribute('aria-label','恢复第 '+(c.id+1)+' 信道到网页列表');
     item.append(meta,button);hiddenList.append(item);
   }
-  if(selectionChanged||(!$('rx').value&&!$('tx').value))fillChannel();
+  const selectedChannel=channels.find(c=>c.id===Number($('channel').value));
+  const selectedFormKey=channelFormKeyFor(selectedChannel);
+  if(selectionChanged||(!channelFormDirty&&selectedFormKey!==channelFormKey)||(!$('rx').value&&!$('tx').value))fillChannel();
   if(s.operation?.id){
     const key=s.operation.id+':'+s.operation.state;
     if(key!==lastOperation){
       lastOperation=key;commandMessage(s.operation.message,s.operation.state==='error');commandPending=s.operation.state==='running';
-      if(s.operation.action==='power'&&s.operation.state==='done'){powerDirty=false;if(current?.power)$('powerlevel').value=current.power;}
+      if(s.operation.action==='tune'&&s.operation.state==='done'){channelFormDirty=false;fillChannel();}
     }
   }
   commandBusy(commandPending);
@@ -1119,10 +1160,20 @@ $('speakerTest').onclick=testSpeaker;
 $('audioquality').onchange=()=>{if(listening)connectAudio();};
 $('audiomode').onchange=()=>{node?.port.postMessage({type:'mode',mode:$('audiomode').value});};
 $('fill').onclick=fillChannel;$('channel').onchange=fillChannel;
-$('powerlevel').onchange=()=>{powerDirty=true;};
-$('powerapply').onclick=()=>{try{if(!radioState?.ready)throw Error('请等待电台就绪');commandBusy(true);commandMessage('正在保存主信道发射功率，请等待回读确认…');send({type:'power',channel:radioState.active_channel,level:$('powerlevel').value});}catch(e){commandBusy(false);commandMessage(e.message,true);}};
+for(const id of ['rx','tx','txsubaudio','rxsubaudio','powerlevel'])$(id).addEventListener('input',()=>{channelFormDirty=true;});
 $('select').onclick=()=>{try{commandBusy(true);commandMessage('正在切换到第 '+(Number($('channel').value)+1)+' 信道，请等待电台确认…');send({type:'select',channel:Number($('channel').value)});}catch(e){commandBusy(false);commandMessage(e.message,true);}};
-$('tune').onclick=()=>{try{if(!$('rx').value.trim()||!$('tx').value.trim())throw Error('请填写接收和发射频率');commandBusy(true);commandMessage('正在写入频率并切换信道，请等待电台确认…');send({type:'tune',channel:Number($('channel').value),rx:Number($('rx').value),tx:Number($('tx').value)});}catch(e){commandBusy(false);commandMessage(e.message,true);}};
+$('tune').onclick=()=>{
+  try{
+    if(!$('rx').value.trim()||!$('tx').value.trim())throw Error('请填写接收和发射频率');
+    const channelId=Number($('channel').value),target=(radioState?.channels||[]).find(c=>c.id===channelId);
+    if(!target)throw Error('请先选择要写入的信道');
+    if(target.frequency_locked)throw Error('该信道频率已锁定，不能组合写入');
+    const payload={type:'tune',channel:channelId,rx:Number($('rx').value),tx:Number($('tx').value),
+      rx_sub_audio:subAudioPayload($('rxsubaudio')),tx_sub_audio:subAudioPayload($('txsubaudio'))};
+    if(!target.power_locked)payload.power=$('powerlevel').value;
+    commandBusy(true);commandMessage(target.power_locked?'正在写入频率与收发亚音并切换，功率保持原值…':'正在一次写入频率、功率与亚音并切换，请等待电台确认…');send(payload);
+  }catch(e){commandBusy(false);commandMessage(e.message,true);}
+};
 $('channelDelete').onclick=()=>{
   try{
     if(commandPending)return;
