@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-05
-发布版本：`0.2.3-n1`（安卓 APK `0.2.1-n1`）
+发布版本：`0.2.4-n1`（安卓 APK `0.2.1-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -32,6 +32,7 @@ OK
 - 信道隐藏/恢复、组合频率/功率/收发亚音写入、单次备份与逐项读回、功率/频率锁定和无 APRS 误切换。
 - PTT 单一持有者、断线、静音超时和释放。
 - Tailscale 登录/Serve API 的模拟状态；控制台密钥、发射许可与 Tailscale 管理入口集中在安卓 APK。
+- 录音列表仍通过既有 `/recordings` 接口读取，网页只改变展示方式，未修改录音生成、WAV 格式、配额清理或录音开关消息。
 
 Node 工作线程与网页检查：
 
@@ -46,6 +47,26 @@ Python 语法编译：
 python -m py_compile app.py audio.py protocol.py streaming.py tailscale_manager.py test_radio.py
 OK
 ```
+
+## 0.2.4 录音聊天室界面检查
+
+使用 Edge 无头浏览器和模拟录音列表，分别检查 1440 px 桌面与 390 px 手机布局：
+
+```text
+PASS: empty state, RX/TX bubble layout, local date/time grouping,
+filters and playback pause, audio/download controls, append-only refresh,
+record WS switch, 20-second polling/reconnect source, responsive layout
+```
+
+- 空录音列表能结束“正在读取”并显示空状态。
+- RX 显示在左侧，TX 显示在右侧；UTC 文件名按浏览器本机时区转换为日期和时分秒。
+- “全部 / 接收 / 发射”数量正确，隐藏方向时对应播放器暂停。
+- 每段录音都有播放器和独立 WAV 下载按钮；新增文件只追加气泡，不重建已有节点。
+- 自动录音开关仍发送原有 `{"type":"record","enabled":...}` WS 消息；20 秒刷新、启动加载和断线重连代码保持原样。
+- 桌面信道卡、手机录音卡和筛选控件均无横向溢出或裁切，页面无脚本错误。
+- 登录前原有 `/recordings` 探测会返回一次预期 401，随后登录建立控制连接；该既有逻辑未修改。
+
+此检查使用浏览器的模拟录音数据，用于验证界面和前端行为，不等同于 N1 实机上生成、播放和下载真实录音的最终验收。
 
 ## 本次针对性修复
 
@@ -108,6 +129,7 @@ test_slow_audio_listener_does_not_block_fast_listener_or_recording ... ok
 ## 发布结论
 
 - **源码级自动回归：通过。**
+- **录音聊天室桌面与手机界面检查：通过（模拟录音数据）。**
 - **PTT/发射现场人工测试：使用者的既有反馈为通过。**
 - **N1 Python 3.10 大突发专项：待实机重跑。**
 - **iPhone 远程接收人耳闭环：待最终复验。**
