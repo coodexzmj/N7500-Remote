@@ -79,4 +79,18 @@ assert.match(pressBlock,/stream\.getTracks\(\).forEach\(t=>t\.stop\(\)\)/,'an ea
 assert.match(setupBlock,/if\(capture\)pauseIOSMediaPlaybackForCapture\(\);[\s\S]*?else prepareIOSMediaPlayback\(\)\.catch/,'capture setup must not start playback media');
 assert.match(uiScript,/function scheduleRecordingToBottom\(\)[\s\S]*?requestAnimationFrame\(\(\)=>requestAnimationFrame\(scrollRecordingToBottom\)\)/,'recording tab must schedule a post-layout scroll');
 assert.match(tabScript,/if \(name === 'recording'\) scheduleRecordingToBottom\(\)/,'entering the recording tab must scroll to the latest recording');
-console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards, recording-tab latest scroll and UI syntax');
+assert.doesNotMatch(html, /recordingFilter|data-recording-filter|recordingrow|recording-toolbar|recording-refresh/, 'recording filters, filter counters and manual refresh UI must stay removed');
+assert.doesNotMatch(html, /id="refresh"|id="record"/, 'manual recording refresh and auto-record checkbox IDs must stay removed');
+assert.ok(!html.includes('RX 电台接收在左，TX 远程讲话在右。每条录音在通话结束或约 5 分钟分段后出现，时间按本机时区显示。'), 'old receive/transmit guidance text must stay removed');
+assert.ok(!html.includes('录音保存在 N1，断电或电脑关机不会影响已完成的文件。默认总空间约 2 GB，超额会删除较早的记录。'), 'old recording storage explanation must stay removed');
+assert.match(uiScript, /const RECORDING_INITIAL_LIMIT=30,RECORDING_LOAD_STEP=20/,'recording page must keep 30 initial and 20 incremental items');
+assert.match(uiScript, /ws\.onopen=\(\)=>\{[\s\S]*?loadFiles\(\);[\s\S]*?\};/, 'recording list must load when the control connection opens');
+assert.ok(!uiScript.split('\n').some(line=>line.includes('setInterval')&&(line.includes('loadFiles')||line.includes('/recordings'))), 'recordings must not be polled on a timer');
+const recordingRefreshCallLines=uiScript.split('\n').map(line=>line.trim()).filter(line=>line.includes('scheduleRecordingRefresh')&&!line.startsWith('function ')&&!line.includes('recordingRefreshPending'));
+assert.deepEqual(recordingRefreshCallLines,[
+  "else if(data.type==='audio_end'){node.port.postMessage({type:'end'});scheduleRecordingRefresh();}",
+  'if(recordingWasReceiving&&!receiving)scheduleRecordingRefresh();',
+  'if(recordingWasTransmitting&&!transmitting)scheduleRecordingRefresh();',
+  'if(!active){held=false;cleanupMic();if(wasActive)scheduleRecordingRefresh();}'
+], 'recording refresh may only be triggered after RX or TX completes');
+console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards, recording-tab latest scroll, single-page recording refresh policy and UI syntax');

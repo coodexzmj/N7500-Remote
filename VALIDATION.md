@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-05
-发布版本：`0.2.10-n1`（服务端/网页 `0.2.10-n1`，安卓 APK `0.2.3-n1`）
+发布版本：`0.2.11-n1`（服务端/网页 `0.2.11-n1`，安卓 APK `0.2.3-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -47,6 +47,27 @@ Python 语法编译：
 python -m py_compile app.py audio.py protocol.py streaming.py tailscale_manager.py test_radio.py
 OK
 ```
+
+## 0.2.11 录音页单页聊天与结束刷新
+
+本版只调整远程操作界面的录音页显示与刷新时机，不改变录音读取接口、录音生成、音频流、WSS、鉴权、蓝牙、PTT、信道或 Tailscale 联通逻辑。
+
+```text
+PASS: Python regression tests
+PASS: Node worklet / UI syntax and single-page recording refresh guards
+PASS: HTML duplicate-ID and JavaScript syntax checks
+PASS: Python syntax compilation
+PASS: Playwright real 390 x 844 viewport with 60 recordings
+```
+
+- 删除“全部 / 接收 / 发射”方向筛选、计数、刷新录音按钮和自动录音选择框。
+- 删除方向、分段和录音保存说明；录音页保持单页聊天室时间线。
+- 首次控制连接加载已有录音；之后只在 RX 接收结束、TX 发射结束或本地 PTT 释放后刷新。
+- 删除每 20 秒读取 `/recordings` 的轮询，空闲期间不再请求录音列表。
+- 首屏最近 30 条、向上每次最多加载 20 条更早录音，并且仍按浏览器本机时区显示。
+- 真实 390 x 844 CSS 视口验证：页面和录音聊天无横向溢出，卡片边界为 10～380 px，气泡无裁切；60 条模拟录音首屏显示 30 条，第一次加载变为 50 条，第二次加载变为 60 条。
+- 真实 390 x 844 视口静置 21 秒，`/recordings` 请求增量为 0；模拟一次接收结束后，录音列表只请求 1 次。登录前对 `/recordings` 的一次 401 探测属于既有会话检查，不产生空闲轮询。
+- 服务端 `/api/system` 版本与网页显示同步为 `0.2.11-n1`。
 
 ## 0.2.10 收听入口前置与录音增量加载
 

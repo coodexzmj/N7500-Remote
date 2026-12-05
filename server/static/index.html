@@ -199,18 +199,8 @@ a:hover{text-decoration:underline}
 .switch input:focus-visible+.switch-track{box-shadow:0 0 0 4px rgba(0,122,255,.18)}
 .switch input:disabled+.switch-track{opacity:.5;cursor:default}
 .tx-state-row{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:var(--secondary)}
-.record-toggle{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--secondary);cursor:pointer}
-input[type="checkbox"]#record{width:18px;height:18px;accent-color:var(--tint)}
 .recording-card{padding:20px}
-.recording-card .card-head{align-items:center;margin-bottom:10px}
-.recording-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px}
-.recording-filter{display:inline-flex;align-items:center;gap:3px;padding:3px;border-radius:12px;background:var(--surface-2)}
-.recording-filter button{min-height:32px;padding:6px 10px;border-radius:9px;background:transparent;color:var(--secondary);font-size:11.5px;font-weight:650;white-space:nowrap}
-.recording-filter button span{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-left:3px;padding:0 5px;border-radius:99px;background:var(--surface-3);color:var(--secondary);font-size:9.5px;font-variant-numeric:tabular-nums}
-.recording-filter button[aria-pressed="true"]{background:var(--surface-solid);color:var(--label);box-shadow:0 1px 5px rgba(0,0,0,.10)}
-.recording-filter button[aria-pressed="true"] span{background:var(--tint);color:#fff}
-.recording-filter button:focus-visible{outline:0;box-shadow:0 0 0 3px rgba(0,122,255,.18)}
-.recording-refresh{min-height:38px;padding:8px 13px;border-radius:10px;font-size:12px}
+.recording-card .card-head{align-items:center;margin-bottom:0}
 .recording-summary{margin:9px 1px 0;color:var(--tertiary);font-size:11px;line-height:1.45;font-variant-numeric:tabular-nums}
 .recording-chat{
   min-height:300px;max-height:520px;overflow-y:auto;overflow-x:hidden;margin-top:11px;
@@ -266,10 +256,6 @@ input[type="checkbox"]#record{width:18px;height:18px;accent-color:var(--tint)}
 .recording-empty strong{font-size:14px;margin-bottom:5px}
 .recording-empty p{max-width:290px;margin:0;color:var(--secondary);font-size:11.5px;line-height:1.6}
 @media (max-width:620px){
-  .recording-toolbar{align-items:stretch}
-  .recording-filter{width:100%}
-  .recording-filter button{flex:1}
-  .recording-refresh{width:100%}
   .recording-chat{max-height:440px}
 }
 @media (max-width:390px){
@@ -607,7 +593,6 @@ dialog{border-radius:26px}
   .app-tab span{font-size:11.5px}
   .card{padding:18px}
   .freq{font-size:40px}
-  .recording-toolbar{align-items:stretch}
 }
 @media (prefers-reduced-motion:reduce){
   .tab-panel:not([hidden]){animation:none!important}
@@ -716,7 +701,7 @@ dialog{border-radius:26px}
         <p id="radioerror" class="error radio-error" role="alert"></p>
         <div class="hero-details">
           <span>N1 内网服务器</span>
-          <span>网页服务 0.2.10-n1</span>
+          <span>网页服务 0.2.11-n1</span>
           <span>32 信道 · 自动录音</span>
         </div>
       </div>
@@ -801,16 +786,6 @@ dialog{border-radius:26px}
   <article class="card recording-card" id="recordingsSection">
         <div class="card-head">
           <div><div class="card-kicker">Archive chat</div><h2 class="card-title">电台录音</h2></div>
-          <label class="record-toggle" id="recordingrow"><input type="checkbox" id="record">自动录音</label>
-        </div>
-        <p class="fine">RX 电台接收在左，TX 远程讲话在右。每条录音在通话结束或约 5 分钟分段后出现，时间按本机时区显示。</p>
-        <div class="recording-toolbar">
-          <div class="recording-filter" role="group" aria-label="录音方向筛选">
-            <button type="button" data-recording-filter="all" aria-pressed="true">全部 <span id="recordingAllCount">0</span></button>
-            <button type="button" data-recording-filter="rx" aria-pressed="false">接收 <span id="recordingRxCount">0</span></button>
-            <button type="button" data-recording-filter="tx" aria-pressed="false">发射 <span id="recordingTxCount">0</span></button>
-          </div>
-          <button class="secondary recording-refresh" id="refresh" type="button">刷新录音</button>
         </div>
         <p class="recording-summary" id="recordingSummary" role="status" aria-live="polite">正在读取录音…</p>
         <div class="recording-chat" id="recordingChat" tabindex="0" aria-label="录音聊天时间线" hidden>
@@ -823,9 +798,8 @@ dialog{border-radius:26px}
         <div class="recording-empty" id="recordingEmpty" role="status">
           <div class="recording-empty-icon" aria-hidden="true">⌁</div>
           <strong id="recordingEmptyTitle">暂无已完成录音</strong>
-          <p id="recordingEmptyText">RX 电台接收显示在左侧，TX 远程讲话显示在右侧。录音会在通话结束或分段完成后出现。</p>
+          <p id="recordingEmptyText">暂无录音。完成一次接收或发射后，这里会自动更新。</p>
         </div>
-        <p class="settings-note">录音保存在 N1，断电或电脑关机不会影响已完成的文件。默认总空间约 2 GB，超额会删除较早的记录。</p>
   </article>
   </section>
 
@@ -1027,7 +1001,8 @@ let systemState=null,systemTimer=null,lastSystemError='',systemLoadBusy=false;
 let pendingDeleteChannel=null;
 let recordingFilesByName=new Map(),recordingOrder=[],recordingMessageNodes=new Map(),recordingDays=new Map();
 const RECORDING_INITIAL_LIMIT=30,RECORDING_LOAD_STEP=20;
-let recordingFilter='all',recordingInitialized=false,recordingLoadBusy=false,recordingFileSignature='',lastRecordingError='',recordingVisibleLimit=RECORDING_INITIAL_LIMIT,recordingTopLoadArmed=false;
+let recordingInitialized=false,recordingLoadBusy=false,recordingFileSignature='',lastRecordingError='',recordingVisibleLimit=RECORDING_INITIAL_LIMIT,recordingTopLoadArmed=false;
+let recordingRefreshTimer=null,recordingRefreshPending=false,recordingActivityInitialized=false,recordingWasReceiving=false,recordingWasTransmitting=false;
 
 function message(text,error=false){$('message').textContent=text;$('message').className='message ptt-message'+(error?' error':'');}
 function send(data){if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));else throw Error('控制连接未建立');}
@@ -1347,7 +1322,7 @@ function connectAudio(resetStats=true){
       node.port.postMessage({type:'format',codec:data.codec,rate:data.rate});
       node.port.postMessage({type:'mode',mode:$('audiomode').value});
     }
-    else if(data.type==='audio_end')node.port.postMessage({type:'end'});
+    else if(data.type==='audio_end'){node.port.postMessage({type:'end'});scheduleRecordingRefresh();}
   };
   socket.onclose=event=>{
     if(socket!==audioWS)return;
@@ -1494,7 +1469,12 @@ function render(s){
   setPill('pttPermission',s.tx_enabled?'可手动发射':'只读',s.tx_enabled?'warn':'plain');
   $('txhint').textContent=!s.tx_enabled?'真实发射开关未启用':s.ready?'使用当前网页设备的麦克风':'等待电台就绪';
   setHeaderTx(!!s.tx_enabled,!!r.is_in_tx);
-  $('record').checked=s.recording;
+  const receiving=!!r.is_in_rx,transmitting=!!r.is_in_tx;
+  if(recordingActivityInitialized){
+    if(recordingWasReceiving&&!receiving)scheduleRecordingRefresh();
+    if(recordingWasTransmitting&&!transmitting)scheduleRecordingRefresh();
+  }
+  recordingActivityInitialized=true;recordingWasReceiving=receiving;recordingWasTransmitting=transmitting;
   const selected=$('channel').value;
   const signature=[...allChannels].sort((a,b)=>a.id-b.id).map(c=>c.id+':'+c.name+':'+c.rx+':'+c.tx+':'+c.power+':'+c.rx_sub_audio+':'+c.tx_sub_audio+':'+c.frequency_locked+':'+c.power_locked).join('|')+'#hidden='+[...hiddenIds].sort((a,b)=>a-b).join(',');
   let selectionChanged=false;
@@ -1550,10 +1530,10 @@ function connect(){
     else if(data.type==='pong'&&Number.isFinite(data.sent)){webRtt=Math.round(performance.now()-data.sent);drawAudioInfo();}
     else if(data.type==='ptt'){
       if(data.active&&!held){send({type:'ptt_stop'});return;}
-      active=data.active;node?.port.postMessage({type:'tx',active});
+      const wasActive=active;active=data.active;node?.port.postMessage({type:'tx',active});
       $('ptt').classList.toggle('on',active);$('ptt').textContent=active?'正在讲话 · 松开结束':'按住讲话 · PTT';
       message(active?'PTT 已授予':'PTT 已结束');setHeaderTx(radioState?.tx_enabled,active);
-      if(!active){held=false;cleanupMic();}
+      if(!active){held=false;cleanupMic();if(wasActive)scheduleRecordingRefresh();}
     }
     else if(data.type==='error'){commandBusy(false);release();commandMessage(data.message,true);}
     else if(data.type==='ok'){commandBusy(false);commandMessage(data.message);}
@@ -1736,7 +1716,6 @@ $('tsCopy').onclick=async()=>{
   catch(error){systemMessage('复制失败：'+error.message,true);}
 };
 
-$('record').onchange=()=>{try{send({type:'record',enabled:$('record').checked});}catch(error){$('record').checked=radioState?.recording??false;message(error.message,true);}};
 const RECORDING_DIRECTIONS={rx:{title:'电台接收',badge:'RX'},tx:{title:'远程讲话',badge:'TX'}};
 const RECORDING_BYTES_PER_SECOND=64000;
 function recordingClockPart(value){return String(value).padStart(2,'0');}
@@ -1773,7 +1752,6 @@ function recordingDuration(bytes){
   const total=Math.max(0,Math.round((Number(bytes)-44)/RECORDING_BYTES_PER_SECOND)),hours=Math.floor(total/3600),minutes=Math.floor(total%3600/60),seconds=total%60;
   return hours?hours+':'+recordingClockPart(minutes)+':'+recordingClockPart(seconds):minutes+':'+recordingClockPart(seconds);
 }
-function recordingMatchesFilter(meta){return recordingFilter==='all'||meta?.direction===recordingFilter;}
 function createRecordingMessage(meta){
   const direction=RECORDING_DIRECTIONS[meta.direction],row=document.createElement('article'),avatar=document.createElement('div'),bubble=document.createElement('div');
   row.className='voice-message '+(meta.direction==='tx'?'outgoing':'incoming');
@@ -1831,17 +1809,11 @@ function scheduleRecordingToBottom(){
   scrollRecordingToBottom();
   requestAnimationFrame(()=>requestAnimationFrame(scrollRecordingToBottom));
 }
-function recordingFilteredNames(){
-  return recordingOrder.filter(name=>recordingMatchesFilter(recordingFilesByName.get(name)));
-}
-function updateRecordingView(filteredCount,visible){
-  const all=recordingOrder.length,rxCount=recordingOrder.filter(name=>recordingFilesByName.get(name)?.direction==='rx').length,txCount=recordingOrder.filter(name=>recordingFilesByName.get(name)?.direction==='tx').length;
-  const remaining=Math.max(0,filteredCount-visible),filterLabel={all:'全部',rx:'接收',tx:'发射'}[recordingFilter];
-  setText('recordingAllCount',String(all));setText('recordingRxCount',String(rxCount));setText('recordingTxCount',String(txCount));
+function updateRecordingView(visible){
+  const all=recordingOrder.length,remaining=Math.max(0,all-visible);
   if(!all)setText('recordingSummary','暂无已完成录音');
-  else if(!filteredCount)setText('recordingSummary','共 '+all+' 段录音 · '+filterLabel+'筛选暂无录音 · 本机时间');
-  else if(remaining)setText('recordingSummary','共 '+all+' 段录音 · '+filterLabel+'筛选已显示最近 '+visible+' 条（还有 '+remaining+' 条更早） · 本机时间');
-  else setText('recordingSummary','共 '+all+' 段录音 · '+filterLabel+'筛选当前显示 '+visible+' 条 · 本机时间');
+  else if(remaining)setText('recordingSummary','共 '+all+' 段录音 · 已显示最近 '+visible+' 条（还有 '+remaining+' 条更早） · 本机时间');
+  else setText('recordingSummary','共 '+all+' 段录音 · 当前显示 '+visible+' 条 · 本机时间');
   const loadMore=$('recordingLoadMore');
   if(loadMore){
     loadMore.hidden=remaining<=0;loadMore.disabled=remaining<=0;
@@ -1850,18 +1822,16 @@ function updateRecordingView(filteredCount,visible){
     setText('recordingLoadMoreRemaining',remaining?'还有 '+remaining+' 条':'');
     loadMore.setAttribute('aria-label',remaining?'加载更早的 '+nextBatch+' 条录音，还有 '+remaining+' 条':'没有更早的录音');
   }
-  $('recordingChat').hidden=!filteredCount;
-  $('recordingEmpty').hidden=!!filteredCount;
-  if(!filteredCount){
-    const filtered=all>0&&recordingFilter!=='all';
-    setText('recordingEmptyTitle',filtered?'这个筛选暂无录音':'暂无已完成录音');
-    setText('recordingEmptyText',filtered?'切回“全部”可查看其他方向的录音。':'RX 电台接收显示在左侧，TX 远程讲话显示在右侧。录音会在通话结束或分段完成后出现。');
+  $('recordingChat').hidden=!all;
+  $('recordingEmpty').hidden=!!all;
+  if(!all){
+    setText('recordingEmptyTitle','暂无已完成录音');
+    setText('recordingEmptyText','暂无录音。完成一次接收或发射后，这里会自动更新。');
   }
 }
-function applyRecordingFilter(){
-  const filteredNames=recordingFilteredNames();
-  const pageStart=Math.max(0,filteredNames.length-recordingVisibleLimit);
-  const shownNames=new Set(filteredNames.slice(pageStart));
+function applyRecordingView(){
+  const pageStart=Math.max(0,recordingOrder.length-recordingVisibleLimit);
+  const shownNames=new Set(recordingOrder.slice(pageStart));
   let visible=0;
   for(const [name,row] of recordingMessageNodes){
     const show=shownNames.has(name);
@@ -1872,29 +1842,18 @@ function applyRecordingFilter(){
     const messages=[...group.querySelectorAll('.voice-message')];
     group.hidden=!messages.some(message=>!message.hidden);
   }
-  updateRecordingView(filteredNames.length,visible);
+  updateRecordingView(visible);
 }
 function loadEarlierRecordings(){
-  const filteredNames=recordingFilteredNames();
-  const current=Math.min(filteredNames.length,recordingVisibleLimit);
-  if(filteredNames.length<=current)return;
+  const current=Math.min(recordingOrder.length,recordingVisibleLimit);
+  if(recordingOrder.length<=current)return;
   const chat=$('recordingChat'),beforeHeight=chat.scrollHeight,beforeTop=chat.scrollTop;
   recordingTopLoadArmed=false;
-  recordingVisibleLimit+=Math.min(RECORDING_LOAD_STEP,filteredNames.length-current);
-  applyRecordingFilter();
+  recordingVisibleLimit+=Math.min(RECORDING_LOAD_STEP,recordingOrder.length-current);
+  applyRecordingView();
   const growth=Math.max(0,chat.scrollHeight-beforeHeight);
   chat.scrollTop=beforeTop+growth;
   if(chat.scrollTop>56)recordingTopLoadArmed=true;
-}
-function setRecordingFilter(value,{pausePlayback=true}={}){
-  if(!['all','rx','tx'].includes(value))value='all';
-  const changed=value!==recordingFilter;
-  if(pausePlayback&&changed)for(const audio of $('recordingTimeline').querySelectorAll('audio'))if(!audio.paused)audio.pause();
-  if(changed)recordingVisibleLimit=RECORDING_INITIAL_LIMIT;
-  recordingFilter=value;
-  for(const button of document.querySelectorAll('[data-recording-filter]'))button.setAttribute('aria-pressed',button.dataset.recordingFilter===value?'true':'false');
-  applyRecordingFilter();
-  if(changed)scheduleRecordingToBottom();
 }
 function renderRecordingFiles(files){
   const next=parseRecordingFiles(files),signature=next.map(file=>file.name+':'+file.size).join('|');
@@ -1910,21 +1869,32 @@ function renderRecordingFiles(files){
     recordingFilesByName=new Map(next.map(file=>[file.name,file]));recordingOrder=next.map(file=>file.name);
     for(const file of next)if(!previousNames.has(file.name))insertRecordingMessage(file);
   }
-  recordingFileSignature=signature;recordingInitialized=true;setRecordingFilter(recordingFilter,{pausePlayback:false});
+  recordingFileSignature=signature;recordingInitialized=true;applyRecordingView();
   if(follow)requestAnimationFrame(scrollRecordingToBottom);
+}
+function scheduleRecordingRefresh(delay=600){
+  recordingRefreshPending=true;
+  clearTimeout(recordingRefreshTimer);
+  recordingRefreshTimer=setTimeout(runRecordingRefresh,delay);
+}
+async function runRecordingRefresh(){
+  recordingRefreshTimer=null;
+  if(recordingLoadBusy){recordingRefreshTimer=setTimeout(runRecordingRefresh,100);return;}
+  recordingRefreshPending=false;
+  await loadFiles();
+  if(recordingRefreshPending)scheduleRecordingRefresh(0);
 }
 async function loadFiles(){
   if(recordingLoadBusy||!ws||ws.readyState!==1)return;
-  recordingLoadBusy=true;const button=$('refresh');if(button){button.disabled=true;button.textContent='读取中…';}
+  recordingLoadBusy=true;
   try{
     const files=await apiJSON('/recordings');lastRecordingError='';renderRecordingFiles(files);
   }catch(error){
     const text='录音列表加载失败：'+error.message;if(text!==lastRecordingError){lastRecordingError=text;systemMessage(text,true);}
   }finally{
-    recordingLoadBusy=false;if(button){button.disabled=false;button.textContent='刷新录音';}
+    recordingLoadBusy=false;
   }
 }
-for(const button of document.querySelectorAll('[data-recording-filter]'))button.onclick=()=>setRecordingFilter(button.dataset.recordingFilter);
 $('recordingLoadMore').onclick=loadEarlierRecordings;
 $('recordingChat').addEventListener('scroll',()=>{
   const chat=$('recordingChat');
@@ -1933,12 +1903,9 @@ $('recordingChat').addEventListener('scroll',()=>{
   if(!recordingTopLoadArmed||chat.scrollTop>28)return;
   recordingTopLoadArmed=false;loadEarlierRecordings();
 },{passive:true});
-$('refresh').onclick=loadFiles;
 $('sysRefresh').onclick=loadSystem;
-setInterval(()=>{if(ws?.readyState===1)loadFiles();},20000);
 setInterval(()=>{if(ws?.readyState===1)loadSystem();},20000);
 setInterval(()=>{if(ws?.readyState===1)ws.send(JSON.stringify({type:'ping',sent:performance.now()}));},5000);
-loadFiles();
 loadSystem();
 fetch('/recordings').then(response=>{if(response.ok)connect();}).catch(()=>{});
 </script>
