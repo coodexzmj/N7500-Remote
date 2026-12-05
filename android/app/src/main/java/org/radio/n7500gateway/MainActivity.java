@@ -73,8 +73,8 @@ public class MainActivity extends Activity {
         text(layout, "安卓 APK " + versionName() + " · 蓝牙电台与 N1 私有链路", 14, false);
 
         section(layout, "服务器与蓝牙网关");
-        text(layout, "服务器 WSS 地址", 15, true);
-        url = edit(layout, "wss://your-tailnet-host.ts.net/gateway", false, 120);
+        text(layout, "服务器地址", 15, true);
+        url = edit(layout, "ws://127.0.0.1:8081/gateway", false, 120);
         text(layout, "网关密钥（GATEWAY_TOKEN）", 15, true);
         token = edit(layout, "输入 6～32 位网关密钥", true, 32);
         text(layout, "已配对电台", 15, true);

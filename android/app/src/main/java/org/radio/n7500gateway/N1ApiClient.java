@@ -34,13 +34,15 @@ final class N1ApiClient {
 
     N1ApiClient(String gatewayUrl) {
         URI uri = parseGateway(gatewayUrl);
+        boolean secure = "wss".equalsIgnoreCase(uri.getScheme());
+        int defaultPort = secure ? 443 : 80;
         String host = uri.getHost();
         if (host == null) throw new IllegalArgumentException("服务器地址缺少主机名");
         String authority;
         if (host.contains(":") && !host.startsWith("[")) authority = "[" + host + "]";
         else authority = host;
-        if (uri.getPort() != -1 && uri.getPort() != 443) authority += ":" + uri.getPort();
-        origin = "https://" + authority;
+        if (uri.getPort() != -1 && uri.getPort() != defaultPort) authority += ":" + uri.getPort();
+        origin = (secure ? "https://" : "http://") + authority;
         base = HttpUrl.get(origin + "/");
         CookieJar jar = new CookieJar() {
             @Override public void saveFromResponse(HttpUrl url, List<Cookie> values) {
@@ -78,13 +80,17 @@ final class N1ApiClient {
         URI uri;
         try { uri = URI.create(value.trim()); }
         catch (Exception exc) { throw new IllegalArgumentException("服务器地址格式无效"); }
-        if (!"wss".equalsIgnoreCase(uri.getScheme())
+        boolean secure = "wss".equalsIgnoreCase(uri.getScheme());
+        boolean localLoopback = "ws".equalsIgnoreCase(uri.getScheme())
+                && "127.0.0.1".equals(uri.getHost())
+                && uri.getPort() == 8081;
+        if ((!secure && !localLoopback)
                 || uri.getHost() == null
                 || uri.getUserInfo() != null
                 || uri.getQuery() != null
                 || uri.getFragment() != null
                 || !"/gateway".equals(uri.getPath())) {
-            throw new IllegalArgumentException("服务器地址须为 wss://你的域名/gateway");
+            throw new IllegalArgumentException("服务器地址须为 wss://你的域名/gateway；N1 本机可使用 ws://127.0.0.1:8081/gateway");
         }
         return uri;
     }

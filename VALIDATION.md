@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-05
-发布版本：`0.2.5-n1`（安卓 APK `0.2.2-n1`）
+发布版本：`0.2.6-n1`（服务端/网页 `0.2.5-n1`，安卓 APK `0.2.3-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -89,6 +89,20 @@ test_slow_audio_listener_does_not_block_fast_listener_or_recording ... ok
 
 此记录只说明对应的现场步骤曾经成功，不等同于把所有硬件、网络和音频组合都标记为通过。
 
+## 0.2.6 N1 本机回环部署实机验证
+
+验证环境：N1 `192.168.0.42`（p230，Android 7.1）、APK `0.2.3-n1` / versionCode 5、服务端与网页 `0.2.5-n1`、本机网关地址 `ws://127.0.0.1:8081/gateway`。
+
+已确认：
+
+- APK 构建和覆盖安装成功，升级后应用数据保留；签名证书与设备原 APK 一致，v2/v3 签名校验通过。
+- APK 当前界面显示“蓝牙与服务器已连接 · 等待网页控制”。
+- 现场读取 `/api/system` 返回：`gateway.connected=true`、`gateway.ready=true`、`radio.recording=true`、`radio.tx_enabled=true`、`radio.ptt_active=false`、`tailscale.running=true`、`tailscale.online=true`、`tailscale.serve=true`，服务端版本为 `0.2.5-n1`。
+- 局域网地址 `http://192.168.0.42:8081/` 和 Tailscale Serve 地址 `https://n7500-n1.tail7f8d52.ts.net/` 均返回 HTTP 200，页面正文大小均为 103532 字节。
+- 已恢复厂家蓝牙服务 `com.kehdev.kehdevmanger = enabled`；停止并重新启动安卓网关后，蓝牙与服务器连接仍然正常。
+- APK 中“控制台访问密钥”“发射许可”“Tailscale”三个管理模块均已在 N1 实机显示，布局和连接状态正常。
+
+本次未触发真实 PTT，也未在不登录控制台的情况下重新验收 APK 内 Tailscale 管理按钮；Tailscale 运行、在线与 Serve 状态已通过 `/api/system` 现场读取确认。
 ## 尚未闭环或未重跑
 
 ### N1 上的 Python 3.10 聚合突发
@@ -124,13 +138,15 @@ test_slow_audio_listener_does_not_block_fast_listener_or_recording ... ok
 
 ### 安卓 APK
 
-本仓库不提交 APK。需要用 JDK 17 和 Android SDK 35 从当前 `0.2.2-n1` APK 源码自行构建。该版本最低支持 Android 7.1（API 25），以兼容 N1 实机。
+本次已在 Windows 使用 JDK 17 和 Android SDK 35 成功构建 `0.2.3-n1` / versionCode 5 调试签名 APK。签名证书 SHA-256 与设备原 APK 一致，v2/v3 签名校验通过，并通过 `adb install -r` 覆盖安装，应用数据保留。仓库不提交 APK；后续重建仍应使用同一签名证书。该版本最低支持 Android 7.1（API 25），以兼容 N1 实机。
 
 ## 发布结论
 
 - **源码级自动回归：通过。**
 - **录音聊天室桌面与手机界面检查：通过（模拟录音数据）。**
-- **PTT/发射现场人工测试：使用者的既有反馈为通过。**
+- **安卓 APK `0.2.3-n1` 当前源码构建、签名与覆盖安装：通过。**
+- **N1 本机回环连接、管理模块显示、页面可达性与 Tailscale Serve：通过。**
+- **PTT/发射现场人工测试：使用者的既有反馈为通过；本次升级未重复触发真实发射。**
 - **N1 Python 3.10 大突发专项：待实机重跑。**
 - **iPhone 远程接收人耳闭环：待最终复验。**
-- **安卓 APK 当前源码构建：本次未执行，仓库不附二进制。**
+- **仓库不附 APK 二进制。**
