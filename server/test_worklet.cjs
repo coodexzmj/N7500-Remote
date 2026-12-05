@@ -67,5 +67,13 @@ for(const rate of [32000,48000]){
   assert.equal(stats.peakPercent,50);
 }
 const html=fs.readFileSync(path.join(__dirname,'static/index.html'),'utf8');
-new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
-console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics and UI syntax');
+const uiScript=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+new vm.Script(uiScript);
+const pressBlock=uiScript.slice(uiScript.indexOf('async function press'),uiScript.indexOf("$('ptt').onpointerdown"));
+const setupBlock=uiScript.slice(uiScript.indexOf('async function setupAudio'),uiScript.indexOf('async function startListening'));
+assert.match(uiScript,/awaitingCapture/,'first-PTT capture guard must be present');
+assert.match(pressBlock,/setAudioSessionType\('play-and-record'\)/,'first PTT must select play-and-record');
+assert.ok(pressBlock.indexOf('await mediaDevices.getUserMedia')<pressBlock.indexOf('await setupAudio({capture:true})'), 'microphone permission must complete before capture setup');
+assert.match(pressBlock,/stream\.getTracks\(\).forEach\(t=>t\.stop\(\)\)/,'an early release must stop a late microphone stream');
+assert.match(setupBlock,/if\(capture\)pauseIOSMediaPlaybackForCapture\(\);[\s\S]*?else prepareIOSMediaPlayback\(\)\.catch/,'capture setup must not start playback media');
+console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards and UI syntax');

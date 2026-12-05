@@ -706,7 +706,7 @@ dialog{border-radius:26px}
         <p id="radioerror" class="error radio-error" role="alert"></p>
         <div class="hero-details">
           <span>N1 内网服务器</span>
-          <span>网页服务 0.2.5-n1</span>
+          <span>网页服务 0.2.8-n1</span>
           <span>32 信道 · 自动录音</span>
         </div>
       </div>
@@ -1007,7 +1007,7 @@ dialog{border-radius:26px}
 </dialog>
 <script>
 const $=id=>document.getElementById(id);
-let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,starting=false,retry;
+let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,starting=false,awaitingCapture=false,retry;
 let commandPending=false,lastOperation='',powerOptionsKey='',channelFormDirty=false,channelFormKey='',audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0;
 let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,playStatsAt=0,audioDeliveryError='';
 let systemState=null,systemTimer=null,lastSystemError='',systemLoadBusy=false;
@@ -1115,7 +1115,9 @@ function fillChannel(){
 function audioEngineLabel(){
   const state=context?.state;
   if(!state)return '未启动';
-  if(isAppleMobile()&&listening&&(!iosWarmup||iosWarmup.paused))return '等待触摸恢复';
+  if(isAppleMobile()&&awaitingCapture)return '正在申请麦克风';
+  if(isAppleMobile()&&held&&state==='running')return '正在发射';
+  if(isAppleMobile()&&listening&&!held&&(!iosWarmup||iosWarmup.paused))return '等待触摸恢复';
   if(state==='running'){
     if(!listening)return '正在播放';
     if(audioPackets&&playbackProgressMs()>0)return '正在播放';
@@ -1139,6 +1141,10 @@ function setAudioSessionType(type){
 const IOS_SILENT_WAV='data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
 function isAppleMobile(){
   return /iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+}
+function pauseIOSMediaPlaybackForCapture(){
+  if(!isAppleMobile()||!iosWarmup||iosWarmup.paused)return;
+  try{iosWarmup.pause();}catch(error){}
 }
 async function prepareIOSMediaPlayback(){
   if(!isAppleMobile())return true;
@@ -1173,6 +1179,15 @@ function primeAudioContext(){
     source.buffer=buffer;source.connect(context.destination);source.start(0);
   }catch(error){}
   if(context.state!=='running')context.resume().catch(()=>{});
+}
+function ensureAudioContext(){
+  if(context)return context;
+  const AudioContextCtor=window.AudioContext||window.webkitAudioContext;
+  if(typeof AudioContextCtor!=='function')throw Error('当前浏览器不支持网页音频播放');
+  try{context=new AudioContextCtor({sampleRate:32000,latencyHint:'interactive'});}
+  catch(error){context=new AudioContextCtor({latencyHint:'interactive'});}
+  context.onstatechange=()=>drawAudioInfo();
+  return context;
 }
 function decodeRxAudio(payload){
   const bytes=new Uint8Array(payload);
@@ -1220,7 +1235,7 @@ function playbackProgressMs(){
 }
 function drawAudioInfo(){
   const now=performance.now(),age=lastAudioAt?now-lastAudioAt:null,recent=age!==null&&age<3000;
-  const stats=playStats||{},iosReady=!isAppleMobile()||(iosWarmup&&!iosWarmup.paused),
+  const stats=playStats||{},iosReady=!isAppleMobile()||held||(iosWarmup&&!iosWarmup.paused),
     contextRunning=context?.state==='running'&&iosReady,socketOpen=audioWS?.readyState===1,
     playedMs=playbackProgressMs(),underruns=Number(stats.underruns)||0;
   const level=recent?Number(stats.levelPercent)||0:0;
@@ -1261,16 +1276,18 @@ function drawAudioInfo(){
   if(audioCloseInfo)hint+=' 上次音频连接：'+audioCloseInfo+'。';
   setText('audioHint',hint);
 }
-async function ensureAudioRunning(){
+async function ensureAudioRunning(skipIOSMediaPlayback=false){
   if(!context)return false;
-  setAudioSessionType(held?'play-and-record':'playback');
+  if(awaitingCapture){drawAudioInfo();return false;}
+  const capture=held||skipIOSMediaPlayback;
+  setAudioSessionType(capture?'play-and-record':'playback');
   if(context.state!=='running'&&!audioResumePending){
     audioResumePending=true;
     primeAudioContext();
-    const warmup=prepareIOSMediaPlayback();
+    const warmup=capture?Promise.resolve(true):prepareIOSMediaPlayback();
     try{await context.resume();await warmup;}catch(error){}
     finally{audioResumePending=false;}
-  }else{
+  }else if(!capture){
     prepareIOSMediaPlayback().catch(()=>{});
   }
   drawAudioInfo();
@@ -1327,16 +1344,13 @@ function connectAudio(resetStats=true){
   };
   drawAudioInfo();
 }
-async function setupAudio(){
-  setAudioSessionType(held?'play-and-record':'playback');
-  prepareIOSMediaPlayback().catch(()=>{});
+async function setupAudio({capture=false}={}){
+  setAudioSessionType(capture||held?'play-and-record':'playback');
+  if(capture)pauseIOSMediaPlaybackForCapture();
+  else prepareIOSMediaPlayback().catch(()=>{});
   if(!context){
-    const AudioContextCtor=window.AudioContext||window.webkitAudioContext;
-    if(typeof AudioContextCtor!=='function')throw Error('当前浏览器不支持网页音频播放');
-    try{context=new AudioContextCtor({sampleRate:32000,latencyHint:'interactive'});}
-    catch(error){context=new AudioContextCtor({latencyHint:'interactive'});}
-    primeAudioContext();
-    context.onstatechange=()=>drawAudioInfo();
+    ensureAudioContext();
+    if(!capture)primeAudioContext();
   }
   if(!node){
     await context.audioWorklet.addModule('/pcm-worklet.js?v=20261205-audio6');
@@ -1356,7 +1370,7 @@ async function setupAudio(){
       if(data.type==='buffer'){playStats=data;playStatsAt=performance.now();drawAudioInfo();}
     };
   }
-  await ensureAudioRunning();
+  await ensureAudioRunning(capture);
 }
 async function startListening(){
   if(audioStarting)return;
@@ -1386,22 +1400,47 @@ async function testSpeaker(){
   }catch(error){message('扬声器测试失败：'+error.message,true);drawAudioInfo();}
 }
 function cleanupMic(){if(source)source.disconnect();if(filter)filter.disconnect();source=null;filter=null;if(mic)mic.getTracks().forEach(t=>t.stop());mic=null;}
-function release(){held=false;active=false;setAudioSessionType('playback');primeAudioContext();if(node)node.port.postMessage({type:'tx',active:false});if(ws?.readyState===1)ws.send(JSON.stringify({type:'ptt_stop'}));cleanupMic();$('ptt').classList.remove('on');$('ptt').textContent='按住讲话 · PTT';setHeaderTx(radioState?.tx_enabled,false);}
+function restorePlaybackAudio(){
+  setAudioSessionType('playback');primeAudioContext();
+  if(listening)prepareIOSMediaPlayback().catch(()=>{});
+}
+function release(){
+  held=false;active=false;
+  if(awaitingCapture)setAudioSessionType('play-and-record');else restorePlaybackAudio();
+  if(node)node.port.postMessage({type:'tx',active:false});
+  if(ws?.readyState===1)ws.send(JSON.stringify({type:'ptt_stop'}));
+  cleanupMic();$('ptt').classList.remove('on');$('ptt').textContent='按住讲话 · PTT';setHeaderTx(radioState?.tx_enabled,false);
+}
 async function press(e){
   e.preventDefault();if(held||starting||!radioState?.ready||!radioState.tx_enabled)return;
-  held=true;starting=true;setAudioSessionType('play-and-record');primeAudioContext();
+  held=true;starting=true;awaitingCapture=true;setAudioSessionType('play-and-record');
   try{
     if(e.pointerId!==undefined)$('ptt').setPointerCapture(e.pointerId);
     const mediaDevices=navigator.mediaDevices;
     if(!mediaDevices||typeof mediaDevices.getUserMedia!=='function')throw new Error('当前地址不允许使用麦克风，请通过 HTTPS / Tailscale Serve 访问 N1，或在本机 localhost 调试');
-    await setupAudio();
-    if(!listening){listening=true;$('listen').textContent='停止收听';connectAudio();}
-    await ensureAudioRunning();
+    // Keep AudioContext creation in the pointer gesture, but do not resume or play media.
+    // iOS Safari can lock the audio session to playback if media starts before capture.
+    ensureAudioContext();
+    pauseIOSMediaPlaybackForCapture();
+    setAudioSessionType('play-and-record');
     const stream=await mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    awaitingCapture=false;
     if(!held){stream.getTracks().forEach(t=>t.stop());return;}
-    mic=stream;source=context.createMediaStreamSource(stream);filter=context.createBiquadFilter();filter.type='lowpass';filter.frequency.value=6500;source.connect(filter);filter.connect(node);
+    mic=stream;
+    await setupAudio({capture:true});
+    if(!held||!context||!node){cleanupMic();return;}
+    source=context.createMediaStreamSource(stream);filter=context.createBiquadFilter();filter.type='lowpass';filter.frequency.value=6500;source.connect(filter);filter.connect(node);
+    if(!listening){listening=true;$('listen').textContent='停止收听';connectAudio();}
     send({type:'ptt_start'});message('正在请求 PTT…');
-  }catch(error){release();message(error.message,true);}finally{starting=false;}
+  }catch(error){
+    awaitingCapture=false;release();
+    const detail=error.message||String(error);
+    message(/AudioSession category is not compatible with audio capture/i.test(detail)
+      ?'iPhone 音频会话冲突，本次未发射。请松开后重新按住 PTT；仍失败时刷新页面后重试。':detail,true);
+  }finally{
+    awaitingCapture=false;starting=false;
+    if(!held&&listening)restorePlaybackAudio();
+  }
 }
 $('ptt').onpointerdown=press;
 ['pointerup','pointercancel','lostpointercapture'].forEach(event=>$('ptt').addEventListener(event,release));
@@ -1411,7 +1450,7 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){release();return;}
   if(listening){ensureAudioRunning();if(!audioWS||audioWS.readyState>1)connectAudio();}
 });
-document.addEventListener('pointerdown',()=>{if(listening){prepareIOSMediaPlayback().catch(()=>{});ensureAudioRunning();}},{passive:true});
+document.addEventListener('pointerdown',()=>{if(listening&&!held&&!starting&&!awaitingCapture){prepareIOSMediaPlayback().catch(()=>{});ensureAudioRunning();}},{passive:true});
 function render(s){
   radioState=s;
   const r=s.radio||{},info=s.info||{},allChannels=s.channels||[];

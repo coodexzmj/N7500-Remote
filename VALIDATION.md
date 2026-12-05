@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-05
-发布版本：`0.2.7-n1`（服务端/网页 `0.2.5-n1`，安卓 APK `0.2.3-n1`）
+发布版本：`0.2.8-n1`（服务端/网页 `0.2.8-n1`，安卓 APK `0.2.3-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -47,6 +47,21 @@ Python 语法编译：
 python -m py_compile app.py audio.py protocol.py streaming.py tailscale_manager.py test_radio.py
 OK
 ```
+
+## 0.2.8 iPhone 刷新后首次 PTT 音频会话修复检查
+
+本版只调整远程操作界面的首次触摸音频准备顺序，以及麦克风申请失败时的提示；不改变 WSS、鉴权、蓝牙、PTT 持有权、接收音频、录音或信道写入联通逻辑。
+
+```text
+PASS: 40 Python regression tests
+PASS: Node worklet / UI syntax and first-PTT session guards
+PASS: Python syntax compilation
+```
+
+- 静态断言确认首次 PTT 在触摸手势中只创建音频上下文，不提前恢复播放或播放无声媒体。
+- 静态断言确认音频会话先切换为 `play-and-record`，并且 `getUserMedia()` 成功后才建立采集音频工作线程。
+- 短按时若麦克风权限尚未返回，已确认代码会立即停止迟到的麦克风轨道，不发起 PTT。
+- iPhone 刷新 Tailscale 地址后立即首次按 PTT 的音频会话错误仍需 N1 与实体 iPhone 现场复验；本版不宣称实机问题已经彻底闭环。
 
 ## 0.2.7 Apple 风格单页页签界面检查
 
