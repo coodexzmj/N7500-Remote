@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-06
-发布版本：`0.2.13-n1`（服务端/网页 `0.2.13-n1`，安卓 APK `0.2.3-n1`）
+发布版本：`0.2.14-n1`（服务端/网页 `0.2.14-n1`，安卓 APK `0.2.3-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -17,7 +17,7 @@
 
 ```text
 python -m unittest -v test_radio.py
-Ran 40 tests in 6.954s
+Ran 40 tests in 7.065s
 OK
 ```
 
@@ -48,6 +48,26 @@ Python 语法编译：
 python -m py_compile app.py audio.py protocol.py streaming.py tailscale_manager.py test_radio.py
 OK
 ```
+
+## 0.2.14 Live radio 内聚合链路状态
+
+本版只调整远程操作界面的状态展示位置与收听状态同步；未改变 WSS、鉴权、蓝牙、PTT、音频流、录音、信道写入或 Tailscale 联通逻辑。
+
+```text
+PASS: 40 Python regression tests in 7.065s
+PASS: Node worklet / UI syntax and Live radio status guards
+PASS: 101 unique HTML IDs, no duplicate IDs
+PASS: Python syntax compilation
+PASS: Playwright 1440 x 1040 desktop, no horizontal overflow
+PASS: Playwright 390 x 844 mobile, no horizontal overflow; status pills stay inside card
+```
+
+- 网页顶部原状态行及其 CSS、移动端规则已删除。
+- “电台在线 / 发射授权 / 收听开关”状态徽标位于 Live radio 卡片标题区，排在待机状态右侧；手机端自动换到下一行。
+- 桌面实测卡片范围 130～878.84 px、状态徽标 604.14～849.84 px；页面宽度与视口同为 1440 px。
+- 手机实测卡片范围 10～380 px、状态徽标 29～361 px；页面宽度与视口同为 390 px，三个状态均完整显示。
+- 收听状态初始为“收听关闭”，并在开始收听、停止收听、PTT 自动开始收听、重连失败和状态刷新时同步。
+- 服务端 `/api/system` 版本与网页显示同步为 `0.2.14-n1`。
 
 ## 0.2.13 设备信道删除与信道卡精简
 

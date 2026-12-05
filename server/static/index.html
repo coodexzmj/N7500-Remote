@@ -62,7 +62,6 @@ a:hover{text-decoration:underline}
 .brand-icon svg{width:25px;height:25px}
 .brand h1{font-size:20px;line-height:1.15;letter-spacing:-.02em;margin:0;font-weight:700}
 .brand p{font-size:12px;color:var(--secondary);margin:3px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.header-status{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .status-pill{
   display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:5px 11px;border-radius:99px;
   background:var(--surface-2);color:var(--secondary);font-size:12px;font-weight:600;white-space:nowrap;
@@ -119,6 +118,10 @@ a:hover{text-decoration:underline}
   background:radial-gradient(circle,rgba(0,122,255,.20),transparent 68%);pointer-events:none;
 }
 .eyebrow-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.live-status-row{flex-wrap:wrap;align-items:center;gap:9px 16px}
+.live-status-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.live-status-pills{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap;margin-left:auto}
+.live-status-pills .status-pill{min-height:28px;padding:4px 9px;font-size:11px;font-weight:650}
 .mode-label{display:inline-flex;align-items:center;gap:8px;padding:6px 11px;border-radius:99px;background:var(--surface-2);font-size:12px;font-weight:650;color:var(--secondary)}
 .freq{font-size:clamp(44px,7vw,72px);line-height:1.02;letter-spacing:-.055em;font-weight:750;font-variant-numeric:tabular-nums;margin:22px 0 7px;white-space:nowrap}
 .freq small{font-size:13px;letter-spacing:0;color:var(--secondary);font-weight:600;margin-left:8px}
@@ -331,7 +334,7 @@ html{scroll-behavior:smooth}
   .topbar{top:7px;margin-bottom:16px;padding:8px 10px;border-radius:20px}
   .brand-icon{width:42px;height:42px;border-radius:13px}
   .brand h1{font-size:18px}.brand p{font-size:11px}
-  .header-status .status-pill:first-child{display:none}
+  .live-status-pills{width:100%;justify-content:flex-start;margin-left:0}
   .card{border-radius:20px;padding:18px}
   .login-view{padding:16px 0 50px}
   .login-card{padding:25px;border-radius:24px}
@@ -346,7 +349,6 @@ html{scroll-behavior:smooth}
   .dialog-actions{flex-direction:column-reverse}
 }
 @media (max-width:390px){
-  .header-status .status-pill{max-width:112px;overflow:hidden;text-overflow:ellipsis}
   .card{padding:16px}
   .freq{font-size:38px}
 }
@@ -433,7 +435,7 @@ body::before{display:none}
 .brand-icon svg{width:24px;height:24px}
 .brand h1{font-size:19px;letter-spacing:-.025em}
 .brand p{font-size:11.5px;letter-spacing:.005em}
-.header-status{gap:7px}
+.live-status-pills{gap:7px}
 .status-pill{min-height:31px;padding:5px 10px;background:var(--surface-2);font-size:11.5px;letter-spacing:.005em}
 .status-pill.good,.status-dot.good,.status.good{box-shadow:0 0 0 1px rgba(52,199,89,.06) inset}
 
@@ -562,7 +564,8 @@ dialog{border-radius:26px}
   .topbar{top:7px;margin-bottom:12px;min-height:58px;padding:7px 9px;border-radius:19px}
   .brand-icon{width:40px;height:40px;border-radius:12px}
   .brand h1{font-size:18px}.brand p{font-size:10.5px}
-  .header-status .status-pill:first-child{display:none}
+  .live-status-row{align-items:flex-start}
+  .live-status-pills{width:100%;justify-content:flex-start;margin-left:0}
   .app-tabbar{top:78px;margin-bottom:15px;padding:3px;border-radius:17px}
   .app-tab{min-height:43px;padding:7px 8px;gap:6px;font-size:12px;border-radius:13px}
   .app-tab svg{width:18px;height:18px}
@@ -635,10 +638,6 @@ dialog{border-radius:26px}
       <p>N1 网关系统 · 蓝牙电台控制台</p>
     </div>
   </div>
-  <div class="header-status">
-    <span class="status-pill" id="headerServer"><span class="dot"></span><span>服务检测中</span></span>
-    <span class="status-pill" id="headerTx"><span class="dot"></span><span>发射状态</span></span>
-  </div>
 </header>
 
 <section class="login-view" id="login">
@@ -678,9 +677,16 @@ dialog{border-radius:26px}
   <div class="hero-grid">
     <article class="card status-hero">
       <div>
-        <div class="eyebrow-row">
-          <span class="card-kicker">Live radio</span>
-          <span class="mode-label" id="mode"><span class="status-dot plain"></span>等待电台</span>
+        <div class="eyebrow-row live-status-row">
+          <div class="live-status-title">
+            <span class="card-kicker">Live radio</span>
+            <span class="mode-label" id="mode"><span class="status-dot plain"></span>等待电台</span>
+          </div>
+          <div class="live-status-pills" role="status" aria-label="实时链路状态">
+            <span class="status-pill plain" id="headerServer"><span class="dot"></span><span>服务检测中</span></span>
+            <span class="status-pill plain" id="headerTx"><span class="dot"></span><span>发射状态</span></span>
+            <span class="status-pill plain" id="headerListen"><span class="dot"></span><span>收听关闭</span></span>
+          </div>
         </div>
         <div class="freq" id="frequency">— <small>MHz · RX</small></div>
         <div class="transmit-frequency" id="transmitfrequency">TX — MHz</div>
@@ -693,7 +699,7 @@ dialog{border-radius:26px}
         <p id="radioerror" class="error radio-error" role="alert"></p>
         <div class="hero-details">
           <span>N1 内网服务器</span>
-          <span>网页服务 0.2.13-n1</span>
+          <span>网页服务 0.2.14-n1</span>
           <span>32 信道 · 自动录音</span>
         </div>
       </div>
@@ -1047,6 +1053,9 @@ function setHeaderTx(enabled,pttActive=false){
   else if(enabled)setPill('headerTx','发射已授权','good');
   else setPill('headerTx','发射关闭','plain');
 }
+function setHeaderListen(enabled=listening){
+  setPill('headerListen',enabled?'收听已开启':'收听关闭',enabled?'good':'plain');
+}
 function visibleChannels(){return radioState?.channels||[];}
 const POWER_NAMES={low:'低功率',medium:'中功率',high:'高功率'};
 function ensurePowerOptions(supportMedium=false,currentPower=''){
@@ -1345,7 +1354,7 @@ async function startListening(){
   try{
     setAudioSessionType('playback');primeAudioContext();
     await setupAudio();
-    listening=true;$('listen').textContent='停止收听';
+    listening=true;$('listen').textContent='停止收听';setHeaderListen(true);
     connectAudio();drawAudioInfo();
   }finally{audioStarting=false;drawAudioInfo();}
 }
@@ -1397,7 +1406,7 @@ async function press(e){
     await setupAudio({capture:true});
     if(!held||!context||!node){cleanupMic();return;}
     source=context.createMediaStreamSource(stream);filter=context.createBiquadFilter();filter.type='lowpass';filter.frequency.value=6500;source.connect(filter);filter.connect(node);
-    if(!listening){listening=true;$('listen').textContent='停止收听';connectAudio();}
+    if(!listening){listening=true;$('listen').textContent='停止收听';setHeaderListen(true);connectAudio();}
     send({type:'ptt_start'});message('正在请求 PTT…');
   }catch(error){
     awaitingCapture=false;release();
@@ -1443,6 +1452,7 @@ function render(s){
   setPill('pttPermission',s.tx_enabled?'可手动发射':'只读',s.tx_enabled?'warn':'plain');
   $('txhint').textContent=!s.tx_enabled?'真实发射开关未启用':s.ready?'使用当前网页设备的麦克风':'等待电台就绪';
   setHeaderTx(!!s.tx_enabled,!!r.is_in_tx);
+  setHeaderListen(listening);
   const receiving=!!r.is_in_rx,transmitting=!!r.is_in_tx;
   if(recordingActivityInitialized){
     if(recordingWasReceiving&&!receiving)scheduleRecordingRefresh();
@@ -1501,7 +1511,7 @@ function connect(){
   ws.onclose=()=>{
     release();commandBusy(false);lastOperation='';setPill('headerServer','控制连接断开','bad');$('ptt').disabled=true;
     message('连接已断开，正在尝试恢复；PTT 不会自动恢复。',true);
-    retry=setTimeout(async()=>{const r=await fetch('/recordings').catch(()=>null);if(r?.ok)connect();else{listening=false;stopAudio();$('listen').textContent='开始收听';$('login').hidden=false;$('panel').hidden=true;}},3000);
+    retry=setTimeout(async()=>{const r=await fetch('/recordings').catch(()=>null);if(r?.ok)connect();else{listening=false;setHeaderListen(false);stopAudio();$('listen').textContent='开始收听';$('login').hidden=false;$('panel').hidden=true;}},3000);
   };
 }
 $('loginform').onsubmit=async e=>{
@@ -1514,7 +1524,7 @@ $('loginform').onsubmit=async e=>{
 };
 $('listen').onclick=async()=>{
   try{
-    if(listening){listening=false;stopAudio();$('listen').textContent='开始收听';drawAudioInfo();}
+    if(listening){listening=false;setHeaderListen(false);stopAudio();$('listen').textContent='开始收听';drawAudioInfo();}
     else await startListening();
   }catch(error){message(error.message,true);}
 };

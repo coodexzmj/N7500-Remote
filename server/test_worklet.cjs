@@ -83,6 +83,11 @@ assert.doesNotMatch(html, /recordingFilter|data-recording-filter|recordingrow|re
 assert.match(html, /id="channelDelete"[^>]*>删除设备信道<\/button>/, 'channel deletion must remain available as a device operation');
 assert.match(html, /id="tune"[^>]*>修改频率并切换<\/button>/, 'combined channel controls must use the simplified action name');
 assert.doesNotMatch(html, /从网页删除|网页列表|已移除|恢复显示|主工作信道：|下方组合写入会修改|安全边界：/, 'legacy channel visibility and safety-boundary copy must stay removed');
+assert.doesNotMatch(html, /class="header-status"|\.header-status/, 'the former topbar status row and its styles must stay removed');
+assert.match(html, /<article class="card status-hero">[\s\S]*?id="headerServer"[\s\S]*?id="headerTx"[\s\S]*?id="headerListen"/, 'Live radio must contain online, transmit and listening statuses in order');
+assert.match(html, /id="headerListen"><span class="dot"><\/span><span>收听关闭<\/span>/, 'listening status must start with an explicit off label');
+assert.match(uiScript, /function setHeaderListen[\s\S]*?setPill\('headerListen'/, 'listening status must use the existing pill renderer');
+assert.ok(uiScript.indexOf('function setHeaderListen') < uiScript.indexOf('setHeaderListen(true)'), 'the listening status helper must be defined before its first source call');
 assert.doesNotMatch(uiScript, /\/api\/channels\/visibility|hidden_channels|channel-restore/, 'legacy channel visibility API and state must stay removed');
 assert.match(uiScript, /send\(\{type:'clear_channel',channel:channelId,confirm:true\}\)/, 'channel deletion must send the confirmed device clear command');
 assert.doesNotMatch(html, /id="refresh"|id="record"/, 'manual recording refresh and auto-record checkbox IDs must stay removed');
