@@ -167,13 +167,14 @@ Windows 使用 `gradlew.bat assembleDebug`。调试 APK 输出在 `android/app/b
 
 详细记录见 [VALIDATION.md](VALIDATION.md)。
 
-## 来源与修改
+## 来源、提供者与修改
 
 - 原始基础版本：`N7500 Remote 0.1.0 source-and-server` 源码包。
 - 原始包 SHA-256：`1C1A9DDAB37CB7C9D0B9F35B0B4EE2BA64E1B2C1657D8C425549FD3A0532A992`。
-- 原包没有附带可核实的公开上游作者姓名或仓库地址，因此本仓库不臆造署名。
-- N1 适配、Tailscale 集成、网页与 Apple 风格界面、密钥与发射安全设置、音频链路改造：**BI4BYF / coodexzmj**。
-- 同作者的私有阶段工程 `N7500Link` 仅作为研发演进背景，不公开其私有资料，也不改变其仓库可见性。
+- 原始源码包由 **BI4AOO** 提供。
+- **BI4BYF / coodexzmj** 仅在此基础上进行后续修改，并非原始包作者。
+- 后续修改包括：N1 适配、Tailscale 集成、网页与 Apple 风格界面、密钥与发射安全设置、音频链路改造。
+- BI4BYF 的私有阶段工程 `N7500Link` 仅作为研发演进背景，不公开其私有资料，也不改变其仓库可见性。
 
 完整来源、第三方组件和修改记录见 [ATTRIBUTION.md](ATTRIBUTION.md) 与 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)。
 

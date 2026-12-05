@@ -6,9 +6,10 @@ This repository is a modified and extended distribution based on the
 ATTRIBUTION.md (SHA-256:
 1C1A9DDAB37CB7C9D0B9F35B0B4EE2BA64E1B2C1657D8C425549FD3A0532A992).
 
-The original package did not identify a verifiable upstream author or public
-repository. No copyright ownership is claimed over unidentified original
-upstream contributions.
+The original source package was provided by BI4AOO. BI4BYF / coodexzmj is
+the subsequent modifier only and does not claim authorship or ownership of
+the original package. Rights in the original and third-party components
+remain with their respective holders.
 
 Copyright 2026 BI4BYF / coodexzmj for the subsequent N1 adaptation, Tailscale
 integration, web interface, security controls and audio pipeline changes.
