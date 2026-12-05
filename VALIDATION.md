@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-05
-发布版本：`0.2.9-n1`（服务端/网页 `0.2.9-n1`，安卓 APK `0.2.3-n1`）
+发布版本：`0.2.10-n1`（服务端/网页 `0.2.10-n1`，安卓 APK `0.2.3-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -47,6 +47,22 @@ Python 语法编译：
 python -m py_compile app.py audio.py protocol.py streaming.py tailscale_manager.py test_radio.py
 OK
 ```
+
+## 0.2.10 收听入口前置与录音增量加载
+
+本版只调整远程操作界面的卡片位置和录音时间线显示分页，不改变录音读取接口、录音生成、音频流、WSS、鉴权、蓝牙、PTT、信道或 Tailscale 联通逻辑。
+
+```text
+PASS: 40 Python regression tests
+PASS: Node UI syntax check
+PASS: 106 unique HTML IDs, no duplicate IDs
+PASS: Python syntax compilation
+```
+
+- “收听音频”卡位于状态页签首位，原有音质、播放模式、开始收听、扬声器测试和音频诊断控件全部保留。
+- 录音时间线首屏只显示最近 30 条；下拉到顶部或点击顶部按钮时每次最多加载 20 条更早录音。
+- 加载更早录音时按滚动高度差保持当前可见位置，不跳回时间线顶部。
+- 服务端 `/api/system` 版本与网页显示同步为 `0.2.10-n1`。
 
 ## 0.2.9 录音页签进入时定位最新
 

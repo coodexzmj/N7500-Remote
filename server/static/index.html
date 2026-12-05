@@ -218,6 +218,15 @@ input[type="checkbox"]#record{width:18px;height:18px;accent-color:var(--tint)}
   background:radial-gradient(circle at 92% 0,rgba(0,122,255,.09),transparent 42%),var(--surface-2);
 }
 .recording-chat:focus-visible{outline:2px solid rgba(0,122,255,.28);outline-offset:2px}
+.recording-load-more{
+  position:sticky;top:8px;z-index:2;display:flex;width:calc(100% - 20px);min-height:38px;align-items:center;justify-content:center;gap:7px;
+  margin:10px 10px 0;padding:8px 12px;border:1px solid var(--separator);border-radius:12px;
+  background:var(--surface-solid);color:var(--secondary);font-size:11px;font-weight:650;
+  box-shadow:0 5px 16px rgba(0,0,0,.08);
+}
+.recording-load-more:hover:not(:disabled){background:var(--bg-elevated);color:var(--tint)}
+.recording-load-more[hidden]{display:none}
+.recording-load-more small{color:var(--tertiary);font-size:9.5px;font-weight:600}
 .recording-timeline{display:flex;flex-direction:column;gap:14px;min-height:100%;padding:14px 13px 18px}
 .chat-day{display:flex;flex-direction:column;gap:11px}
 .chat-day-messages{display:flex;flex-direction:column;gap:11px}
@@ -486,6 +495,7 @@ body::before{display:none}
 .card-title{font-size:22px;letter-spacing:-.03em;line-height:1.18}
 .hero-grid{grid-template-columns:minmax(0,1.45fr) minmax(320px,.8fr);gap:18px}
 .control-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.control-grid-single{grid-template-columns:minmax(0,1fr)}
 .status-hero{
   min-height:312px;overflow:hidden;padding:28px;
   background:
@@ -706,7 +716,7 @@ dialog{border-radius:26px}
         <p id="radioerror" class="error radio-error" role="alert"></p>
         <div class="hero-details">
           <span>N1 内网服务器</span>
-          <span>网页服务 0.2.9-n1</span>
+          <span>网页服务 0.2.10-n1</span>
           <span>32 信道 · 自动录音</span>
         </div>
       </div>
@@ -729,49 +739,7 @@ dialog{border-radius:26px}
     </article>
   </div>
 
-  <div class="control-grid">
-    <div class="stack">
-      <article class="card">
-        <div class="card-head">
-          <div><div class="card-kicker">Receive</div><h2 class="card-title">收听音频</h2></div>
-          <span class="status-pill plain" id="audioBadge"><span class="dot"></span>未开启</span>
-        </div>
-        <div class="audio-controls">
-          <div class="control-block">
-            <label for="audioquality">收听音质</label>
-            <select id="audioquality">
-              <option value="voice">省流语音（推荐）</option>
-              <option value="pcm">原音质</option>
-            </select>
-          </div>
-          <div class="control-block">
-            <label for="audiomode">播放模式</label>
-            <select id="audiomode">
-              <option value="smooth">流畅优先</option>
-              <option value="realtime">低延迟</option>
-            </select>
-          </div>
-        </div>
-        <div class="listen-row">
-          <button class="primary" id="listen" type="button">开始收听</button>
-          <button class="secondary" id="speakerTest" type="button">测试手机扬声器</button>
-          <span class="audio-info" id="audioinfo">音频未开启</span>
-        </div>
-        <div class="audio-diagnostics" role="status" aria-live="polite">
-          <div class="audio-diagnostic"><span>手机播放</span><strong id="audioEngine">未启动</strong></div>
-          <div class="audio-diagnostic"><span>音频连接</span><strong id="audioChannel">未连接</strong></div>
-          <div class="audio-diagnostic"><span>收到声音</span><strong id="audioPackets">尚未收到</strong></div>
-          <div class="audio-diagnostic"><span>播放进度</span><strong id="audioPlayed">尚未播放</strong></div>
-          <div class="audio-diagnostic"><span>连接记录</span><strong id="audioConnectionLog">尚未连接</strong></div>
-        </div>
-        <div class="audio-level-panel">
-          <div class="audio-level-head"><span>接收信号强度</span><span id="audioLevelText">无信号</span></div>
-          <div class="audio-level-track" aria-hidden="true"><div id="audioLevelBar"></div></div>
-        </div>
-        <p class="audio-hint" id="audioHint">首次按 PTT 会自动开启接收。iPhone 的侧边静音拨片和媒体音量都会影响网页声音。</p>
-        <div class="settings-note">音质选择只影响网页收听，录音保留原始格式。网页所在手机或电脑才是麦克风来源。</div>
-      </article>
-    </div>
+  <div class="control-grid control-grid-single">
     <div class="stack">
       <article class="card" id="channelsSection">
         <div class="card-head">
@@ -846,6 +814,10 @@ dialog{border-radius:26px}
         </div>
         <p class="recording-summary" id="recordingSummary" role="status" aria-live="polite">正在读取录音…</p>
         <div class="recording-chat" id="recordingChat" tabindex="0" aria-label="录音聊天时间线" hidden>
+          <button class="recording-load-more" id="recordingLoadMore" type="button" hidden>
+            <span id="recordingLoadMoreLabel">下拉加载更早的 20 条</span>
+            <small id="recordingLoadMoreRemaining">还有 0 条</small>
+          </button>
           <div class="recording-timeline" id="recordingTimeline" role="log" aria-live="polite" aria-relevant="additions"></div>
         </div>
         <div class="recording-empty" id="recordingEmpty" role="status">
@@ -869,6 +841,47 @@ dialog{border-radius:26px}
       <button class="secondary" id="sysRefresh" type="button">刷新状态</button>
     </div>
   </div>
+
+    <article class="card">
+      <div class="card-head">
+        <div><div class="card-kicker">Receive</div><h2 class="card-title">收听音频</h2></div>
+        <span class="status-pill plain" id="audioBadge"><span class="dot"></span>未开启</span>
+      </div>
+      <div class="audio-controls">
+        <div class="control-block">
+          <label for="audioquality">收听音质</label>
+          <select id="audioquality">
+            <option value="voice">省流语音（推荐）</option>
+            <option value="pcm">原音质</option>
+          </select>
+        </div>
+        <div class="control-block">
+          <label for="audiomode">播放模式</label>
+          <select id="audiomode">
+            <option value="smooth">流畅优先</option>
+            <option value="realtime">低延迟</option>
+          </select>
+        </div>
+      </div>
+      <div class="listen-row">
+        <button class="primary" id="listen" type="button">开始收听</button>
+        <button class="secondary" id="speakerTest" type="button">测试手机扬声器</button>
+        <span class="audio-info" id="audioinfo">音频未开启</span>
+      </div>
+      <div class="audio-diagnostics" role="status" aria-live="polite">
+        <div class="audio-diagnostic"><span>手机播放</span><strong id="audioEngine">未启动</strong></div>
+        <div class="audio-diagnostic"><span>音频连接</span><strong id="audioChannel">未连接</strong></div>
+        <div class="audio-diagnostic"><span>收到声音</span><strong id="audioPackets">尚未收到</strong></div>
+        <div class="audio-diagnostic"><span>播放进度</span><strong id="audioPlayed">尚未播放</strong></div>
+        <div class="audio-diagnostic"><span>连接记录</span><strong id="audioConnectionLog">尚未连接</strong></div>
+      </div>
+      <div class="audio-level-panel">
+        <div class="audio-level-head"><span>接收信号强度</span><span id="audioLevelText">无信号</span></div>
+        <div class="audio-level-track" aria-hidden="true"><div id="audioLevelBar"></div></div>
+      </div>
+      <p class="audio-hint" id="audioHint">首次按 PTT 会自动开启接收。iPhone 的侧边静音拨片和媒体音量都会影响网页声音。</p>
+      <div class="settings-note">音质选择只影响网页收听，录音保留原始格式。网页所在手机或电脑才是麦克风来源。</div>
+    </article>
 
   <div class="n1-local-note">
     <div class="n1-local-icon" aria-hidden="true">N1</div>
@@ -1013,7 +1026,8 @@ let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,pl
 let systemState=null,systemTimer=null,lastSystemError='',systemLoadBusy=false;
 let pendingDeleteChannel=null;
 let recordingFilesByName=new Map(),recordingOrder=[],recordingMessageNodes=new Map(),recordingDays=new Map();
-let recordingFilter='all',recordingInitialized=false,recordingLoadBusy=false,recordingFileSignature='',lastRecordingError='';
+const RECORDING_INITIAL_LIMIT=30,RECORDING_LOAD_STEP=20;
+let recordingFilter='all',recordingInitialized=false,recordingLoadBusy=false,recordingFileSignature='',lastRecordingError='',recordingVisibleLimit=RECORDING_INITIAL_LIMIT,recordingTopLoadArmed=false;
 
 function message(text,error=false){$('message').textContent=text;$('message').className='message ptt-message'+(error?' error':'');}
 function send(data){if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));else throw Error('控制连接未建立');}
@@ -1817,38 +1831,70 @@ function scheduleRecordingToBottom(){
   scrollRecordingToBottom();
   requestAnimationFrame(()=>requestAnimationFrame(scrollRecordingToBottom));
 }
-function updateRecordingView(){
+function recordingFilteredNames(){
+  return recordingOrder.filter(name=>recordingMatchesFilter(recordingFilesByName.get(name)));
+}
+function updateRecordingView(filteredCount,visible){
   const all=recordingOrder.length,rxCount=recordingOrder.filter(name=>recordingFilesByName.get(name)?.direction==='rx').length,txCount=recordingOrder.filter(name=>recordingFilesByName.get(name)?.direction==='tx').length;
-  const visible=recordingOrder.filter(name=>recordingMatchesFilter(recordingFilesByName.get(name))).length;
+  const remaining=Math.max(0,filteredCount-visible),filterLabel={all:'全部',rx:'接收',tx:'发射'}[recordingFilter];
   setText('recordingAllCount',String(all));setText('recordingRxCount',String(rxCount));setText('recordingTxCount',String(txCount));
-  setText('recordingSummary',all?'共 '+all+' 段录音 · 当前显示 '+visible+' 段 · 本机时间':'暂无已完成录音');
-  $('recordingChat').hidden=!visible;
-  $('recordingEmpty').hidden=!!visible;
-  if(!visible){
+  if(!all)setText('recordingSummary','暂无已完成录音');
+  else if(!filteredCount)setText('recordingSummary','共 '+all+' 段录音 · '+filterLabel+'筛选暂无录音 · 本机时间');
+  else if(remaining)setText('recordingSummary','共 '+all+' 段录音 · '+filterLabel+'筛选已显示最近 '+visible+' 条（还有 '+remaining+' 条更早） · 本机时间');
+  else setText('recordingSummary','共 '+all+' 段录音 · '+filterLabel+'筛选当前显示 '+visible+' 条 · 本机时间');
+  const loadMore=$('recordingLoadMore');
+  if(loadMore){
+    loadMore.hidden=remaining<=0;loadMore.disabled=remaining<=0;
+    const nextBatch=Math.min(RECORDING_LOAD_STEP,remaining);
+    setText('recordingLoadMoreLabel',remaining?'下拉加载更早的 '+nextBatch+' 条':'');
+    setText('recordingLoadMoreRemaining',remaining?'还有 '+remaining+' 条':'');
+    loadMore.setAttribute('aria-label',remaining?'加载更早的 '+nextBatch+' 条录音，还有 '+remaining+' 条':'没有更早的录音');
+  }
+  $('recordingChat').hidden=!filteredCount;
+  $('recordingEmpty').hidden=!!filteredCount;
+  if(!filteredCount){
     const filtered=all>0&&recordingFilter!=='all';
     setText('recordingEmptyTitle',filtered?'这个筛选暂无录音':'暂无已完成录音');
     setText('recordingEmptyText',filtered?'切回“全部”可查看其他方向的录音。':'RX 电台接收显示在左侧，TX 远程讲话显示在右侧。录音会在通话结束或分段完成后出现。');
   }
 }
 function applyRecordingFilter(){
+  const filteredNames=recordingFilteredNames();
+  const pageStart=Math.max(0,filteredNames.length-recordingVisibleLimit);
+  const shownNames=new Set(filteredNames.slice(pageStart));
   let visible=0;
   for(const [name,row] of recordingMessageNodes){
-    const match=recordingMatchesFilter(recordingFilesByName.get(name));
-    if(!match)for(const audio of row.querySelectorAll('audio'))if(!audio.paused)audio.pause();
-    row.hidden=!match;if(match)visible++;
+    const show=shownNames.has(name);
+    if(!show)for(const audio of row.querySelectorAll('audio'))if(!audio.paused)audio.pause();
+    row.hidden=!show;if(show)visible++;
   }
   for(const group of recordingDays.values()){
     const messages=[...group.querySelectorAll('.voice-message')];
     group.hidden=!messages.some(message=>!message.hidden);
   }
-  updateRecordingView();
+  updateRecordingView(filteredNames.length,visible);
+}
+function loadEarlierRecordings(){
+  const filteredNames=recordingFilteredNames();
+  const current=Math.min(filteredNames.length,recordingVisibleLimit);
+  if(filteredNames.length<=current)return;
+  const chat=$('recordingChat'),beforeHeight=chat.scrollHeight,beforeTop=chat.scrollTop;
+  recordingTopLoadArmed=false;
+  recordingVisibleLimit+=Math.min(RECORDING_LOAD_STEP,filteredNames.length-current);
+  applyRecordingFilter();
+  const growth=Math.max(0,chat.scrollHeight-beforeHeight);
+  chat.scrollTop=beforeTop+growth;
+  if(chat.scrollTop>56)recordingTopLoadArmed=true;
 }
 function setRecordingFilter(value,{pausePlayback=true}={}){
   if(!['all','rx','tx'].includes(value))value='all';
-  if(pausePlayback&&value!==recordingFilter)for(const audio of $('recordingTimeline').querySelectorAll('audio'))if(!audio.paused)audio.pause();
+  const changed=value!==recordingFilter;
+  if(pausePlayback&&changed)for(const audio of $('recordingTimeline').querySelectorAll('audio'))if(!audio.paused)audio.pause();
+  if(changed)recordingVisibleLimit=RECORDING_INITIAL_LIMIT;
   recordingFilter=value;
   for(const button of document.querySelectorAll('[data-recording-filter]'))button.setAttribute('aria-pressed',button.dataset.recordingFilter===value?'true':'false');
   applyRecordingFilter();
+  if(changed)scheduleRecordingToBottom();
 }
 function renderRecordingFiles(files){
   const next=parseRecordingFiles(files),signature=next.map(file=>file.name+':'+file.size).join('|');
@@ -1879,6 +1925,14 @@ async function loadFiles(){
   }
 }
 for(const button of document.querySelectorAll('[data-recording-filter]'))button.onclick=()=>setRecordingFilter(button.dataset.recordingFilter);
+$('recordingLoadMore').onclick=loadEarlierRecordings;
+$('recordingChat').addEventListener('scroll',()=>{
+  const chat=$('recordingChat');
+  if(chat.hidden)return;
+  if(chat.scrollTop>56){recordingTopLoadArmed=true;return;}
+  if(!recordingTopLoadArmed||chat.scrollTop>28)return;
+  recordingTopLoadArmed=false;loadEarlierRecordings();
+},{passive:true});
 $('refresh').onclick=loadFiles;
 $('sysRefresh').onclick=loadSystem;
 setInterval(()=>{if(ws?.readyState===1)loadFiles();},20000);
