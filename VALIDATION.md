@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-05
-发布版本：`0.2.8-n1`（服务端/网页 `0.2.8-n1`，安卓 APK `0.2.3-n1`）
+发布版本：`0.2.9-n1`（服务端/网页 `0.2.9-n1`，安卓 APK `0.2.3-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -47,6 +47,22 @@ Python 语法编译：
 python -m py_compile app.py audio.py protocol.py streaming.py tailscale_manager.py test_radio.py
 OK
 ```
+
+## 0.2.9 录音页签进入时定位最新
+
+本版只调整“录音”页签进入后的聊天时间线滚动位置，不改变录音读取、录音生成、音频播放、WSS、鉴权、PTT、蓝牙、信道或 Tailscale 联通逻辑。
+
+```text
+PASS: 40 Python regression tests
+PASS: Node worklet / UI syntax and recording-tab scroll guards
+PASS: Chrome headless 390 x 844 and 1440 x 900 recording-tab scroll
+PASS: Python syntax compilation
+```
+
+- 进入或切回录音页签时，页签显示后立即把录音聊天容器定位到最底部，并在两帧内校正布局变化。
+- 页面首次打开录音页签、录音列表首次加载完成时，仍定位到最新录音。
+- 用户停留在录音页签并向上回看时，新录音不会强制抢走当前位置；离开后再次进入才会重新定位最新。
+- Chrome 无头浏览器已用 390 x 844 手机和 1440 x 900 桌面试跑，首次进入及从控制页切回录音页均停在最新一条；不需要改动音频播放器或录音接口。
 
 ## 0.2.8 iPhone 刷新后首次 PTT 音频会话修复检查
 

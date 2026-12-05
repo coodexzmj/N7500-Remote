@@ -706,7 +706,7 @@ dialog{border-radius:26px}
         <p id="radioerror" class="error radio-error" role="alert"></p>
         <div class="hero-details">
           <span>N1 内网服务器</span>
-          <span>网页服务 0.2.8-n1</span>
+          <span>网页服务 0.2.9-n1</span>
           <span>32 信道 · 自动录音</span>
         </div>
       </div>
@@ -1813,6 +1813,10 @@ function scrollRecordingToBottom(){
   const chat=$('recordingChat');
   if(!chat.hidden)chat.scrollTop=chat.scrollHeight;
 }
+function scheduleRecordingToBottom(){
+  scrollRecordingToBottom();
+  requestAnimationFrame(()=>requestAnimationFrame(scrollRecordingToBottom));
+}
 function updateRecordingView(){
   const all=recordingOrder.length,rxCount=recordingOrder.filter(name=>recordingFilesByName.get(name)?.direction==='rx').length,txCount=recordingOrder.filter(name=>recordingFilesByName.get(name)?.direction==='tx').length;
   const visible=recordingOrder.filter(name=>recordingMatchesFilter(recordingFilesByName.get(name))).length;
@@ -1920,6 +1924,7 @@ fetch('/recordings').then(response=>{if(response.ok)connect();}).catch(()=>{});
     const active = tabs.find(tab => tab.dataset.tab === name);
     if (focus) active?.focus();
     if (route) history.replaceState(null, '', '#' + name);
+    if (name === 'recording') scheduleRecordingToBottom();
     if (scrollTarget) setTimeout(() => document.getElementById(scrollTarget)?.scrollIntoView({ block: 'start' }), 0);
   }
 

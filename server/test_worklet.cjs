@@ -67,8 +67,9 @@ for(const rate of [32000,48000]){
   assert.equal(stats.peakPercent,50);
 }
 const html=fs.readFileSync(path.join(__dirname,'static/index.html'),'utf8');
-const uiScript=html.match(/<script>([\s\S]*?)<\/script>/)[1];
-new vm.Script(uiScript);
+const uiScripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match=>match[1]);
+for(const script of uiScripts)new vm.Script(script);
+const uiScript=uiScripts[0],tabScript=uiScripts[1];
 const pressBlock=uiScript.slice(uiScript.indexOf('async function press'),uiScript.indexOf("$('ptt').onpointerdown"));
 const setupBlock=uiScript.slice(uiScript.indexOf('async function setupAudio'),uiScript.indexOf('async function startListening'));
 assert.match(uiScript,/awaitingCapture/,'first-PTT capture guard must be present');
@@ -76,4 +77,6 @@ assert.match(pressBlock,/setAudioSessionType\('play-and-record'\)/,'first PTT mu
 assert.ok(pressBlock.indexOf('await mediaDevices.getUserMedia')<pressBlock.indexOf('await setupAudio({capture:true})'), 'microphone permission must complete before capture setup');
 assert.match(pressBlock,/stream\.getTracks\(\).forEach\(t=>t\.stop\(\)\)/,'an early release must stop a late microphone stream');
 assert.match(setupBlock,/if\(capture\)pauseIOSMediaPlaybackForCapture\(\);[\s\S]*?else prepareIOSMediaPlayback\(\)\.catch/,'capture setup must not start playback media');
-console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards and UI syntax');
+assert.match(uiScript,/function scheduleRecordingToBottom\(\)[\s\S]*?requestAnimationFrame\(\(\)=>requestAnimationFrame\(scrollRecordingToBottom\)\)/,'recording tab must schedule a post-layout scroll');
+assert.match(tabScript,/if \(name === 'recording'\) scheduleRecordingToBottom\(\)/,'entering the recording tab must scroll to the latest recording');
+console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards, recording-tab latest scroll and UI syntax');
