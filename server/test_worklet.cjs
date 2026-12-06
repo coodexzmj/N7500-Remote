@@ -81,12 +81,21 @@ const naturalOutput=naturalSandbox.NaturalVoice.shift(naturalInput,{sampleRate:4
 assert.equal(naturalOutput.length,naturalInput.length,'natural voice output must preserve stream length');
 assert(naturalOutput.every(value=>Number.isFinite(value)),'natural voice output must not produce NaN');
 const pressBlock=uiScript.slice(uiScript.indexOf('async function press'),uiScript.indexOf("$('ptt').onpointerdown"));
+const prepareBlock=uiScript.slice(uiScript.indexOf('async function preparePTTAudio'),uiScript.indexOf('function restorePlaybackAudio'));
+const releaseBlock=uiScript.slice(uiScript.indexOf('function release'),uiScript.indexOf('async function press'));
 const setupBlock=uiScript.slice(uiScript.indexOf('async function setupAudio'),uiScript.indexOf('async function startListening'));
-assert.match(uiScript,/awaitingCapture/,'first-PTT capture guard must be present');
-assert.match(pressBlock,/setAudioSessionType\('play-and-record'\)/,'first PTT must select play-and-record');
-assert.ok(pressBlock.indexOf('await mediaDevices.getUserMedia')<pressBlock.indexOf('await setupAudio({capture:true})'), 'microphone permission must complete before capture setup');
-assert.match(pressBlock,/stream\.getTracks\(\).forEach\(t=>t\.stop\(\)\)/,'an early release must stop a late microphone stream');
-assert.match(setupBlock,/if\(capture\)pauseIOSMediaPlaybackForCapture\(\);[\s\S]*?else prepareIOSMediaPlayback\(\)\.catch/,'capture setup must not start playback media');
+assert.match(uiScript,/awaitingCapture/,'capture guard must be present');
+assert.match(prepareBlock,/setAudioSessionType\('play-and-record'\)/,'prewarm and PTT must select play-and-record');
+assert.ok(prepareBlock.indexOf('await mediaDevices.getUserMedia')<prepareBlock.indexOf('await setupAudio({capture:true})'), 'microphone permission must complete before capture setup');
+assert.match(prepareBlock,/stream\.getTracks\(\)\.forEach\(track=>track\.stop\(\)\)/,'an early release must stop a late microphone stream');
+assert.ok(pressBlock.indexOf('setupVoiceGraph(mic,lockedVoiceEffect)')<pressBlock.indexOf("send({type:'ptt_start'})"), 'a prepared PTT press must build its graph before requesting the radio');
+assert.ok(pressBlock.indexOf('await ensureAudioRunning(true)')<pressBlock.indexOf("send({type:'ptt_start'})"), 'a prepared PTT press must wake audio before requesting the radio');
+assert.match(releaseBlock,/cleanupVoiceEffect\(\);[\s\S]*?if\(discardPreparation\)discardPTTPreparation\(\);/,'normal release must tear down the TX graph but preserve the prepared microphone');
+assert.doesNotMatch(releaseBlock,/stopPreparedMic\(\)/,'normal release must not stop the prepared microphone');
+assert.match(uiScript,/\['pointerup','pointercancel','lostpointercapture'\]\.forEach\(event=>\$\('ptt'\)\.addEventListener\(event,\(\)=>release\(\)\)\);/,'pointer events must not pass Event objects into release options');
+assert.match(uiScript,/if\(document\.hidden\)\{release\(\{discardPreparation:true\}\);return;\}/,'hiding the page must release PTT and stop the prepared microphone');
+assert.match(uiScript,/if\(s\.ready&&s\.tx_enabled&&!pttAutoTried\)\{[\s\S]*?preparePTTAudio\(\)\.catch/,'the page must start PTT prewarm as soon as transmit is ready');
+assert.match(setupBlock,/const captureMode=capture\|\|held\|\|preparingPTT\|\|pttPrepared;[\s\S]*?if\(captureMode\)pauseIOSMediaPlaybackForCapture\(\);[\s\S]*?else prepareIOSMediaPlayback\(\)\.catch/,'capture setup must not start playback media while PTT is prepared or preparing');
 assert.match(uiScript,/function scheduleRecordingToBottom\(\)[\s\S]*?requestAnimationFrame\(\(\)=>requestAnimationFrame\(scrollRecordingToBottom\)\)/,'recording tab must schedule a post-layout scroll');
 assert.match(tabScript,/if \(name === 'recording'\) scheduleRecordingToBottom\(\)/,'entering the recording tab must scroll to the latest recording');
 assert.doesNotMatch(html, /recordingFilter|data-recording-filter|recordingrow|recording-toolbar|recording-refresh/, 'recording filters, filter counters and manual refresh UI must stay removed');
@@ -95,7 +104,17 @@ assert.match(html, /id="tune"[^>]*>修改信道并切换<\/button>/, 'combined c
 assert.doesNotMatch(html, /从网页删除|网页列表|已移除|恢复显示|主工作信道：|下方组合写入会修改|安全边界：/, 'legacy channel visibility and safety-boundary copy must stay removed');
 assert.doesNotMatch(html, /class="header-status"|\.header-status/, 'the former topbar status row and its styles must stay removed');
 assert.match(html, /<article class="card status-hero">[\s\S]*?id="headerServer"[\s\S]*?id="headerTx"[\s\S]*?id="headerListen"/, 'Live radio must contain online, transmit and listening statuses in order');
-assert.match(html, /id="headerListen"><span class="dot"><\/span><span>收听关闭<\/span>/, 'listening status must start with an explicit off label');
+assert.match(html, /id="headerListen"><span class="dot"><\/span><span>接收准备中<\/span>/, 'listening status must start with a reconnect-ready label');
+assert.match(html, /id="dualWatch"[^>]*>开启双守候<\/button>/, 'Live radio must expose dual watch inside its own frame');
+assert.match(html, /id="rxMute"[^>]*>静音接收<\/button>/, 'Live radio must expose receive mute');
+for(const id of ['liveTxRadio0','liveTxRadio1','liveTxChannelSelect','liveRxChannelSelect','liveTxRssi','liveRxRssi','liveRecording'])assert(html.includes(`id="${id}"`),`Live radio must expose ${id}`);
+assert.match(html, /aria-label="发射守候信道"[\s\S]*?aria-label="接收守候信道"/, 'Live radio must show transmit and receive watch cards in order');
+assert.ok(html.indexOf('id="tab-channels"')<html.indexOf('id="panel-channels"'), 'channels must be a separate tab');
+assert.match(uiScript, /ws\.onopen=\(\)=>\{[\s\S]*?startListening\(\)\.catch\(\(\)=>\{\}\)/, 'the page must start listening automatically after the control connection opens');
+assert.match(uiScript, /function updateRxMute\(\)\{[\s\S]*?playbackGain\.gain\.value=rxMuted\?0:\(isAppleMobile\(\)\?0:1\)/, 'mute must silence playback gain without closing the audio stream');
+assert.match(uiScript, /function scheduleDirectRx\(payload\)\{[\s\S]*?if\(rxMuted\|\|!isAppleMobile\(\)\|\|!context\|\|context\.state!=='running'\)return false/, 'iPhone direct playback must skip audio while muted but keep diagnostics live');
+assert.ok(uiScript.includes("const action=side==='tx'?(dualWatch?'select_tx_channel':'select'):(dualWatch?'select_rx_channel':'select')"), 'live channel switching must preserve A while changing B in dual watch');
+assert.doesNotMatch(html, /安卓网关源码|发布说明|控制密钥说明|GitHub Releases/, 'the login page must stay free of gateway source, release and key-explanation clutter');
 assert.match(uiScript, /function setHeaderListen[\s\S]*?setPill\('headerListen'/, 'listening status must use the existing pill renderer');
 assert.ok(uiScript.indexOf('function setHeaderListen') < uiScript.indexOf('setHeaderListen(true)'), 'the listening status helper must be defined before its first source call');
 assert.doesNotMatch(uiScript, /\/api\/channels\/visibility|hidden_channels|channel-restore/, 'legacy channel visibility API and state must stay removed');
@@ -111,7 +130,7 @@ assert.deepEqual(recordingRefreshCallLines,[
   "else if(data.type==='audio_end'){node.port.postMessage({type:'end'});scheduleRecordingRefresh();}",
   'if(recordingWasReceiving&&!receiving)scheduleRecordingRefresh();',
   'if(recordingWasTransmitting&&!transmitting)scheduleRecordingRefresh();',
-  'if(!active){held=false;cleanupMic();if(wasActive)scheduleRecordingRefresh();}'
+  'if(!active){held=false;cleanupVoiceEffect();if(wasActive)scheduleRecordingRefresh();}'
 ], 'recording refresh may only be triggered after RX or TX completes');
 const recordingBubbleBlock=uiScript.slice(uiScript.indexOf('function createRecordingMessage'),uiScript.indexOf('function ensureRecordingDay'));
 const recordingPlayBlock=uiScript.slice(uiScript.indexOf('function startRecordingPlayback'),uiScript.indexOf('function createRecordingMessage'));
@@ -130,15 +149,15 @@ assert.ok(!webVoiceSelect.includes('<option value="deep">')&&!webVoiceSelect.inc
 assert.match(uiScript,/const NATURAL_HISTORY=8192,NATURAL_BLOCK=2048,NATURAL_CROSSFADE=256;/,'web streaming shifter must use bounded history and crossfade sizes');
 assert.match(uiScript,/window\.NaturalVoice\.shift\(history,\{sampleRate:context\.sampleRate,pitch:preset\.pitch,formant:preset\.formant,fadeEdges:false\}\)/,'web streaming shifter must run TD-PSOLA without one-shot edge fades');
 assert.match(uiScript,/const start=NATURAL_HISTORY-2\*NATURAL_BLOCK;/,'web streaming shifter must keep one block of processing context');
-assert.ok(pressBlock.indexOf("lockedVoiceEffect=$('voiceEffect').value")<pressBlock.indexOf('await mediaDevices.getUserMedia'), 'web PTT must lock the voice choice before microphone capture');
-assert.ok(pressBlock.indexOf('await setupAudio({capture:true})')<pressBlock.indexOf('setupVoiceGraph(stream,lockedVoiceEffect)'), 'voice graph must start only after capture setup');
-const voiceGraphBlock=uiScript.slice(uiScript.indexOf('function setupVoiceGraph'),uiScript.indexOf('function cleanupMic'));
+assert.ok(pressBlock.indexOf("lockedVoiceEffect=$('voiceEffect').value")<pressBlock.indexOf('await preparePTTAudio({fromPress:true})'), 'web PTT must lock the voice choice before microphone capture');
+assert.ok(prepareBlock.indexOf('await setupAudio({capture:true})')<prepareBlock.indexOf('pttPrepared=true;'), 'capture setup must finish before PTT is marked prepared');
+const voiceGraphBlock=uiScript.slice(uiScript.indexOf('function setupVoiceGraph'),uiScript.indexOf('function restorePlaybackAudio'));
 assert.match(voiceGraphBlock, /tail\.connect\(lowpass\);lowpass\.connect\(node\)/, 'TX graph must end at the PCM worklet, never the receive output');
 assert.doesNotMatch(voiceGraphBlock, /context\.destination|playbackGain|connectAudio/, 'web voice effects must not enter the receive playback path');
 assert.match(voiceGraphBlock, /carrier\.gain\.value=\.62[\s\S]*?mod\.gain\.value=\.38/, 'web robot modulation must match the local APK effect');
 assert.match(uiScript, /function cleanupVoiceEffect[\(][\s\S]*?if\(value\.onaudioprocess\)value\.onaudioprocess=null;[\s\S]*?robotOsc\.stop\(\)[\s\S]*?source=null;filter=null;/, 'releasing PTT must stop stream processors, the robot oscillator and clear the TX graph');
 assert.match(uiScript, /function updateVoiceControl[\(][\s\S]*?!s\.ready[\s\S]*?!s\.tx_enabled[\s\S]*?s\.remote_ptt[\s\S]*?r\.is_in_tx[\s\S]*?held[\s\S]*?starting[\s\S]*?awaitingCapture[\s\S]*?active/, 'voice choice must lock for connection, permission, PTT ownership, transmit and capture states');
-assert.match(uiScript, /function cleanupMic\(\)\{cleanupVoiceEffect\(\);if\(mic\)mic\.getTracks\(\)\.forEach\(t=>t\.stop\(\)\);mic=null;\}/, 'microphone cleanup must tear down the voice graph before stopping tracks');
+assert.match(uiScript, /function stopPreparedMic\(\)\{[\s\S]*?mic\.getTracks\(\)\.forEach\(track=>track\.stop\(\)\);[\s\S]*?mic=null;pttPrepared=false;[\s\S]*?\}/, 'explicit preparation teardown must stop microphone tracks and clear prepared state');
 assert.match(localHtml, /<title>N1 本机操作页面<\/title>/, 'local APK page must remain standalone');
 assert.match(localHtml, /id="dualWatch"[^>]*>开启双守候<\/button>/, 'local APK page must expose dual watch');
 assert.match(localHtml, /id="channelName"[^>]*maxlength="10"/, 'local APK page must expose the bounded channel-name editor');
@@ -171,4 +190,4 @@ assert.match(html, /id="tsServeBtn"[^>]*>启用 Tailscale 网页访问<\/button>
 assert.match(uiScript, /apiJSON\('\/api\/tailscale\/login'/,'web login button must reuse the existing Tailscale login API');
 assert.match(uiScript, /apiJSON\('\/api\/tailscale\/serve'/,'web Serve button must reuse the existing Tailscale Serve API');
 assert.match(uiScript, /tailscaleLoginUrl='';[\s\S]*?if\(ts\.online\)tailscaleLoginUrl='';[\s\S]*?else if\(ts\.login_url\)tailscaleLoginUrl=ts\.login_url;/,'pending Tailscale login URL must remain in page memory only');
-console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards, natural ES5 TD-PSOLA presets, TX-only web voice effects, dual-watch and channel-name UI, recording-tab latest scroll, single-page recording refresh policy, lazy recording playback, web Tailscale controls and UI syntax');
+console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, iPhone PTT prewarm and persistent-mic lifecycle, natural ES5 TD-PSOLA presets, TX-only web voice effects, dual-watch and channel-name UI, recording-tab latest scroll, single-page recording refresh policy, lazy recording playback, web Tailscale controls and UI syntax');

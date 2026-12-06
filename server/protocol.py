@@ -278,6 +278,19 @@ def patch_active_channel(original, channel_id):
     return bytes(result)
 
 
+def patch_watch_channel(original, channel_id):
+    """Set the B-side dual-watch channel while preserving A and scan state."""
+    if len(original) < 10:
+        raise ValueError('Unsupported settings block length')
+    if not 0 <= channel_id <= 255:
+        raise ValueError('信道编号无效')
+    result = bytearray(original)
+    result[0] = (result[0] & 0xf0) | (channel_id & 15)
+    result[9] = (result[9] & 0xf0) | ((channel_id >> 4) & 15)
+    result[1] = (result[1] & 0x7f) | 0x10
+    return bytes(result)
+
+
 def status_dict(data):
     if len(data) not in (2, 4):
         raise ValueError(f'Unknown status length: {len(data)}')

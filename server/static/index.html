@@ -506,8 +506,35 @@ body::before{display:none}
   font-weight:680;font-variant-numeric:tabular-nums;font-feature-settings:"tnum";
 }
 .freq small{font-size:13px;line-height:1.2;letter-spacing:0;font-weight:620;color:var(--secondary)}
-.transmit-frequency{margin-top:10px;font-size:13px;letter-spacing:.01em}
+.live-toolbar{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.live-toolbar .secondary{min-height:38px;padding:8px 13px;font-size:12px}
+.live-channel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.live-channel{min-width:0;padding:14px;border:1px solid var(--separator);border-radius:18px;background:var(--surface-2)}
+.live-channel-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.live-tx-radio{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;font-weight:650;color:var(--label)}
+.live-tx-radio input{width:17px;height:17px;accent-color:var(--tint)}
+.live-role{font-size:10px;font-weight:700;letter-spacing:.07em;color:var(--tint)}
+.live-channel-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:13px;min-height:24px}
+.live-channel-head strong{min-width:0;font-size:16px;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.live-channel-head span{font-size:11px;color:var(--secondary);flex:none}
+.live-frequency-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:11px}
+.live-frequency-grid>div{padding:10px;border-radius:13px;background:var(--surface-3)}
+.live-frequency-grid span{display:block;font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--secondary)}
+.live-frequency-grid strong{display:block;margin-top:5px;font-size:15px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.live-meter-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:11px;color:var(--secondary)}
+.live-meter-row strong{color:var(--label);font-variant-numeric:tabular-nums}
+.live-channel .meter{height:6px;margin-top:7px;background:var(--surface-3)}
+.live-channel-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:12px}
+.live-channel-actions select{min-height:40px;font-size:12px}
+.live-channel-actions .secondary{min-height:40px;padding:8px 11px;font-size:12px;white-space:nowrap}
+.live-channel.disabled{opacity:.62}
 .meter-row{margin-top:25px}
+@media (max-width:760px){
+  .live-channel-grid{grid-template-columns:1fr}
+  .live-frequency-grid{grid-template-columns:1fr 1fr}
+  .live-channel-actions{grid-template-columns:1fr}
+  .live-channel-actions .secondary{width:100%}
+}
 .meter{height:7px;background:var(--surface-2)}
 .hero-details{margin-top:23px;padding-top:15px;border-top:1px solid var(--separator);line-height:1.5}
 .ptt-card{
@@ -661,8 +688,7 @@ dialog{border-radius:26px}
     </form>
     <p id="loginerror" class="error" role="alert"></p>
     <div class="divider"></div>
-    <a class="inline-link" href="https://github.com/coodexzmj/N7500-Remote/releases/latest">安卓网关源码与发布说明 · GitHub Releases</a>
-    <p class="fine">控制密钥支持 6～32 位，请在安卓 APK 中修改；网页不会回显或保存密钥明文。</p>
+    <div class="divider"></div>
   </div>
 </section>
 
@@ -671,6 +697,10 @@ dialog{border-radius:26px}
     <button class="app-tab" id="tab-control" type="button" role="tab" data-tab="control" aria-selected="true" aria-controls="panel-control">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="17" r="2"/></svg>
       <span>控制</span>
+    </button>
+    <button class="app-tab" id="tab-channels" type="button" role="tab" data-tab="channels" aria-selected="false" aria-controls="panel-channels" tabindex="-1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5v11l5-2.5v-6L4 6.5Z"/><path d="M9 8l11 4-11 4"/><path d="M6.5 6.5 9 8"/></svg>
+      <span>信道与频率</span>
     </button>
     <button class="app-tab" id="tab-recording" type="button" role="tab" data-tab="recording" aria-selected="false" aria-controls="panel-recording" tabindex="-1">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 5.5h8a3.5 3.5 0 0 1 0 7H10l-3.5 3v-3H6.5a3.5 3.5 0 0 1 0-7Z"/><path d="M13.5 11.5h4a3 3 0 0 1 3 3v1.5a3 3 0 0 1-3 3h-1v2l-3-2h-1"/></svg>
@@ -694,22 +724,74 @@ dialog{border-radius:26px}
           <div class="live-status-pills" role="status" aria-label="实时链路状态">
             <span class="status-pill plain" id="headerServer"><span class="dot"></span><span>服务检测中</span></span>
             <span class="status-pill plain" id="headerTx"><span class="dot"></span><span>发射状态</span></span>
-            <span class="status-pill plain" id="headerListen"><span class="dot"></span><span>收听关闭</span></span>
+            <span class="status-pill plain" id="headerListen"><span class="dot"></span><span>接收准备中</span></span>
+            <span class="status-pill plain" id="liveRecording"><span class="dot"></span><span>录音状态</span></span>
           </div>
         </div>
-        <div class="freq" id="frequency">— <small>MHz · RX</small></div>
-        <div class="transmit-frequency" id="transmitfrequency">TX — MHz</div>
-        <div class="meter-row">
-          <div class="meter-meta"><span id="rssilabel">RSSI 不可用</span><span id="firmware"></span></div>
-          <div class="meter" aria-hidden="true"><div id="rssi"></div></div>
+        <div class="live-toolbar">
+          <button class="secondary" id="dualWatch" type="button">开启双守候</button>
+          <button class="secondary" id="rxMute" type="button">静音接收</button>
+        </div>
+        <p class="channel-lock-note" id="dualWatchNote" role="status">双守候关闭：发射跟随当前主信道。</p>
+        <div class="live-channel-grid" id="liveChannelGrid">
+          <article class="live-channel" id="liveTxCard" aria-label="发射守候信道">
+            <div class="live-channel-top">
+              <label class="live-tx-radio" for="liveTxRadio0">
+                <input type="radio" id="liveTxRadio0" name="liveTxChannel" value="tx" checked>
+                <span>PTT 发射</span>
+              </label>
+              <span class="live-role">发射守候</span>
+            </div>
+            <div class="live-channel-head">
+              <strong id="liveTxName">等待电台</strong>
+              <span id="liveTxState">发射信道</span>
+            </div>
+            <div class="live-frequency-grid">
+              <div><span>RX</span><strong id="liveTxRx">— MHz</strong></div>
+              <div><span>TX</span><strong id="liveTxTx">— MHz</strong></div>
+            </div>
+            <div class="live-meter-row" aria-label="当前场强">
+              <span>场强</span><strong id="liveTxRssi">RSSI 不可用</strong>
+            </div>
+            <div class="meter"><div id="liveTxRssiMeter"></div></div>
+            <div class="live-channel-actions">
+              <select id="liveTxChannelSelect" aria-label="选择发射信道"></select>
+              <button class="secondary" id="liveTxChannelApply" type="button">切换发射信道</button>
+            </div>
+          </article>
+          <article class="live-channel" id="liveRxCard" aria-label="接收守候信道">
+            <div class="live-channel-top">
+              <label class="live-tx-radio" for="liveTxRadio1">
+                <input type="radio" id="liveTxRadio1" name="liveTxChannel" value="rx">
+                <span>PTT 发射</span>
+              </label>
+              <span class="live-role">接收守候</span>
+            </div>
+            <div class="live-channel-head">
+              <strong id="liveRxName">等待电台</strong>
+              <span id="liveRxState">接收信道</span>
+            </div>
+            <div class="live-frequency-grid">
+              <div><span>RX</span><strong id="liveRxRx">— MHz</strong></div>
+              <div><span>TX</span><strong id="liveRxTx">— MHz</strong></div>
+            </div>
+            <div class="live-meter-row" aria-label="当前场强">
+              <span>场强</span><strong id="liveRxRssi">RSSI 不可用</strong>
+            </div>
+            <div class="meter"><div id="liveRxRssiMeter"></div></div>
+            <div class="live-channel-actions">
+              <select id="liveRxChannelSelect" aria-label="选择接收信道"></select>
+              <button class="secondary" id="liveRxChannelApply" type="button">切换接收信道</button>
+            </div>
+          </article>
         </div>
       </div>
       <div>
         <p id="radioerror" class="error radio-error" role="alert"></p>
         <div class="hero-details">
           <span>N1 内网服务器</span>
-          <span>网页服务 0.2.17-n1</span>
-          <span>32 信道 · 自动录音</span>
+          <span>网页服务 0.2.20-n1</span>
+          <span>接收常开 · 静音不影响录音</span>
         </div>
       </div>
     </article>
@@ -721,7 +803,10 @@ dialog{border-radius:26px}
             <div class="card-kicker">Transmit</div>
             <h2 class="card-title">远程讲话</h2>
           </div>
-          <span class="status-pill plain" id="pttPermission"><span class="dot"></span><span>只读</span></span>
+          <div class="live-status-pills">
+            <span class="status-pill plain" id="pttPrepare"><span class="dot"></span><span>等待准备</span></span>
+            <span class="status-pill plain" id="pttPermission"><span class="dot"></span><span>只读</span></span>
+          </div>
         </div>
         <div class="ptt-warning"><span class="icon" aria-hidden="true">⚠︎</span><span>按下 PTT 会让电台真实发射。请先确认频率、天线、功率与执照要求，并由你本人手动测试。</span></div>
         <div class="ptt-voice">
@@ -743,13 +828,19 @@ dialog{border-radius:26px}
             <option value="robot">机器人</option>
           </select>
         </div>
+        <div class="action-row" style="margin-top:0;margin-bottom:12px">
+          <button class="secondary" id="preparePtt" type="button" disabled>准备发射</button>
+          <span class="ptt-hint" id="pttPrepareHint" style="margin:0">等待电台状态后自动准备</span>
+        </div>
         <button class="ptt-button" id="ptt" type="button" disabled>按住讲话 · PTT</button>
         <p class="ptt-hint" id="txhint">等待服务器与电台就绪</p>
       </div>
       <p class="message ptt-message" id="message" role="status"></p>
     </article>
   </div>
+  </section>
 
+  <section class="tab-panel channels-panel" id="panel-channels" role="tabpanel" aria-labelledby="tab-channels" hidden>
   <div class="control-grid control-grid-single">
     <div class="stack">
       <article class="card" id="channelsSection">
@@ -757,15 +848,9 @@ dialog{border-radius:26px}
           <div><div class="card-kicker">Channels</div><h2 class="card-title">信道与频率</h2></div>
           <span class="status-pill plain" id="channelBadge"><span class="dot"></span>等待载入</span>
         </div>
-        <div class="current-channel" id="currentchannel">等待电台</div>
-        <div class="action-row" style="margin-top:10px">
-          <button class="secondary" id="dualWatch" type="button">开启双守候</button>
-        </div>
-        <p class="channel-lock-note" id="dualWatchNote" role="status">双守候关闭：发射跟随当前主信道。</p>
-        <label class="field-label" for="channel">选择目标信道（从 1 开始）</label>
+        <label class="field-label" for="channel">选择编辑 / 删除的信道（从 1 开始）</label>
         <select id="channel"></select>
         <div class="action-row">
-          <button class="primary" id="select" type="button">切换到所选信道</button>
           <button class="secondary" id="fill" type="button">重新载入频率</button>
           <button class="destructive-soft" id="channelDelete" type="button" disabled>删除设备信道</button>
         </div>
@@ -863,7 +948,7 @@ dialog{border-radius:26px}
         </div>
       </div>
       <div class="listen-row">
-        <button class="primary" id="listen" type="button">开始收听</button>
+        <button class="primary" id="listen" type="button">恢复接收</button>
         <button class="secondary" id="speakerTest" type="button">测试手机扬声器</button>
         <span class="audio-info" id="audioinfo">音频未开启</span>
       </div>
@@ -1020,7 +1105,7 @@ dialog{border-radius:26px}
 <script src="/natural-voice.js?v=20261206-voice1"></script>
 <script>
 const $=id=>document.getElementById(id);
-let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,starting=false,awaitingCapture=false,retry;
+let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,rxMuted=false,starting=false,awaitingCapture=false,retry,pttPrepared=false,preparingPTT=false,pttPrepareError='',pttPreparePromise=null,pttAutoTried=false,audioSetupPromise=null;
 let voiceNodes=[],robotOsc=null,lockedVoiceEffect='original';
 const VOICE_PRESETS={
   sweetA:{pitch:1.122,formant:1,filters:[{type:'highpass',frequency:140,q:.7},{type:'peaking',frequency:2300,q:1,gain:4},{type:'peaking',frequency:3600,q:1.2,gain:2}],gain:.84},
@@ -1070,9 +1155,15 @@ function commandBusy(value){
   const disabled=ws?.readyState!==1||!s.ready||s.remote_ptt||!!r.is_in_tx||value;
   const selectedValue=$('channel').value,selected=selectedValue===''?null:Number(selectedValue);
   const target=(s.channels||[]).find(c=>c.id===selected);
-  const selectButton=$('select');if(selectButton)selectButton.disabled=disabled||!target;
   const tuneButton=$('tune');if(tuneButton)tuneButton.disabled=disabled||!target||!!target.frequency_locked;
   const dualWatchButton=$('dualWatch');if(dualWatchButton)dualWatchButton.disabled=disabled;
+  for(const id of ['liveTxChannelSelect','liveTxChannelApply','liveTxRadio0','liveTxRadio1']){
+    const el=$(id);if(el)el.disabled=disabled||!((s.channels||[]).length);
+  }
+  const rxControlsDisabled=disabled||!s.dual_watch||!((s.channels||[]).length);
+  for(const id of ['liveRxChannelSelect','liveRxChannelApply'])$(id).disabled=rxControlsDisabled;
+  $('liveRxCard').classList.toggle('disabled',!s.dual_watch);
+  $('liveRxState').textContent=s.dual_watch?'接收守候':'双守候关闭';
   const deleteButton=$('channelDelete');
   if(deleteButton)deleteButton.disabled=disabled||!target||selected===s.active_channel||!Number.isFinite(target.rx)||target.rx<=0;
   syncChannelFormLocks(target,disabled);
@@ -1115,7 +1206,13 @@ function setHeaderTx(enabled,pttActive=false){
   else setPill('headerTx','发射关闭','plain');
 }
 function setHeaderListen(enabled=listening){
-  setPill('headerListen',enabled?'收听已开启':'收听关闭',enabled?'good':'plain');
+  if(!enabled)setPill('headerListen','接收准备中','plain');
+  else setPill('headerListen',rxMuted?'接收中 · 静音':'接收中 · 有声',rxMuted?'good':'good');
+}
+function updateRxMute(){
+  if(playbackGain)playbackGain.gain.value=rxMuted?0:(isAppleMobile()?0:1);
+  const button=$('rxMute');if(button)button.textContent=rxMuted?'取消静音':'静音接收';
+  setHeaderListen(listening);drawAudioInfo();
 }
 function visibleChannels(){return radioState?.channels||[];}
 const POWER_NAMES={low:'低功率',medium:'中功率',high:'高功率'};
@@ -1162,11 +1259,14 @@ function fillChannel(){
 function audioEngineLabel(){
   const state=context?.state;
   if(!state)return '未启动';
+  if(isAppleMobile()&&preparingPTT)return '正在准备发射';
   if(isAppleMobile()&&awaitingCapture)return '正在申请麦克风';
+  if(isAppleMobile()&&pttPrepared&&!held)return state==='running'?'发射已准备':'发射已备好';
   if(isAppleMobile()&&held&&state==='running')return '正在发射';
   if(isAppleMobile()&&listening&&!held&&(!iosWarmup||iosWarmup.paused))return '等待触摸恢复';
   if(state==='running'){
     if(!listening)return '正在播放';
+    if(rxMuted)return '接收中 · 静音';
     if(audioPackets&&playbackProgressMs()>0)return '正在播放';
     if(playStatsAt&&performance.now()-playStatsAt<1500)return '正在播放';
     return '正在启动';
@@ -1257,7 +1357,7 @@ function stopDirectPlayback(){
   directPlaybackNodes.clear();rxPlayAt=0;
 }
 function scheduleDirectRx(payload){
-  if(!isAppleMobile()||!context||context.state!=='running')return false;
+  if(rxMuted||!isAppleMobile()||!context||context.state!=='running')return false;
   try{
     const decoded=decodeRxAudio(payload);
     if(!decoded.samples.length)return false;
@@ -1282,15 +1382,19 @@ function playbackProgressMs(){
 }
 function drawAudioInfo(){
   const now=performance.now(),age=lastAudioAt?now-lastAudioAt:null,recent=age!==null&&age<3000;
-  const stats=playStats||{},iosReady=!isAppleMobile()||held||(iosWarmup&&!iosWarmup.paused),
+  const stats=playStats||{},iosReady=!isAppleMobile()||held||pttPrepared||(iosWarmup&&!iosWarmup.paused),
     contextRunning=context?.state==='running'&&iosReady,socketOpen=audioWS?.readyState===1,
     playedMs=playbackProgressMs(),underruns=Number(stats.underruns)||0;
   const level=recent?Number(stats.levelPercent)||0:0;
-  let badge='未开启',kind='plain',detail='音频未开启';
+  let badge='接收准备中',kind='plain',detail='接收音频将在连接后自动开启';
   if(listening){
-    if(audioStarting){badge='准备中';kind='warn';detail='正在启动手机播放器…';}
-    else if(!audioWS||audioWS.readyState===0){badge='连接中';kind='warn';detail='正在连接 N1 音频信道…';}
-    else if(!socketOpen){badge='连接断开';kind='bad';detail='音频连接已断开，正在自动重连…';}
+    if(audioStarting){badge='接收启动中';kind='warn';detail='正在启动接收链路…';}
+    else if(!audioWS||audioWS.readyState===0){badge='接收连接中';kind='warn';detail='正在连接 N1 音频信道…';}
+    else if(!socketOpen){badge='接收重连中';kind='bad';detail='音频连接已断开，正在自动重连…';}
+    else if(rxMuted){
+      badge=audioPackets?'接收中 · 静音':'等待声音 · 静音';kind=audioPackets?'good':'warn';
+      detail=(audioPackets?'静音中仍已收到电台音频 · ':'静音中等待电台音频 · ')+(audioPackets+(audioPackets?' 段':''));
+    }
     else if(!contextRunning){badge='播放器暂停';kind='bad';detail='音频已连接，但手机浏览器暂停了声音输出';}
     else if(audioPackets){
       const waiting=!playedMs&&recent;
@@ -1314,11 +1418,11 @@ function drawAudioInfo(){
   setText('audioConnectionLog',connectionLog);
   setText('audioLevelText',recent?(String(stats.levelDb??-60)+' dB · '+level+'%'):'无信号');
   $('audioLevelBar').style.width=level+'%';
-  let hint='首次按 PTT 会自动开启接收。iPhone 的侧边静音拨片和媒体音量都会影响网页声音。';
-  if(listening&&context&&!contextRunning)hint='手机播放器被系统暂停：轻触本页恢复，同时确认 iPhone 侧边静音拨片已关闭。';
-  else if(audioDeliveryError)hint='播放线路提示：'+audioDeliveryError+'。请轻触页面后重新点“开始收听”。';
-  else if(listening&&socketOpen&&audioPackets&&!playedMs)hint='声音包已到手机，但播放进度仍为 0。请点“测试手机扬声器”，然后重新点“开始收听”。';
-  else if(listening&&socketOpen&&audioPackets)hint='接收音频已进入扬声器播放线路。若仍听不到，请检查静音拨片、媒体音量或是否连接了蓝牙耳机。';
+  let hint='接收链路会自动开启。静音只关闭本机扬声器，不影响场强、录音和多人接收。';
+  if(listening&&context&&!contextRunning&&!rxMuted)hint='手机播放器被系统暂停：轻触本页恢复，同时确认 iPhone 侧边静音拨片已关闭。';
+  else if(audioDeliveryError)hint='播放线路提示：'+audioDeliveryError+'。请轻触页面后点“恢复接收”。';
+  else if(listening&&socketOpen&&audioPackets&&!playedMs&&!rxMuted)hint='声音包已到手机，但播放进度仍为 0。请点“测试手机扬声器”或“恢复接收”。';
+  else if(listening&&socketOpen&&audioPackets&&!rxMuted)hint='接收音频已进入扬声器播放线路。若仍听不到，请检查静音拨片、媒体音量或是否连接了蓝牙耳机。';
   else if(listening&&socketOpen&&!audioPackets)hint='网络已经连上。电台静噪未打开或暂时无人讲话时，“等待声音”是正常的。';
   if(audioCloseInfo)hint+=' 上次音频连接：'+audioCloseInfo+'。';
   setText('audioHint',hint);
@@ -1326,7 +1430,7 @@ function drawAudioInfo(){
 async function ensureAudioRunning(skipIOSMediaPlayback=false){
   if(!context)return false;
   if(awaitingCapture){drawAudioInfo();return false;}
-  const capture=held||skipIOSMediaPlayback;
+  const capture=held||skipIOSMediaPlayback||pttPrepared||preparingPTT;
   setAudioSessionType(capture?'play-and-record':'playback');
   if(context.state!=='running'&&!audioResumePending){
     audioResumePending=true;
@@ -1392,46 +1496,51 @@ function connectAudio(resetStats=true){
   drawAudioInfo();
 }
 async function setupAudio({capture=false}={}){
-  setAudioSessionType(capture||held?'play-and-record':'playback');
-  if(capture)pauseIOSMediaPlaybackForCapture();
+  const captureMode=capture||held||preparingPTT||pttPrepared;
+  setAudioSessionType(captureMode?'play-and-record':'playback');
+  if(captureMode)pauseIOSMediaPlaybackForCapture();
   else prepareIOSMediaPlayback().catch(()=>{});
   if(!context){
     ensureAudioContext();
-    if(!capture)primeAudioContext();
+    if(!captureMode)primeAudioContext();
   }
-  if(!node){
-    await context.audioWorklet.addModule('/pcm-worklet.js?v=20261205-audio6');
-    node=new AudioWorkletNode(context,'radio-pcm',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
-    playbackGain=context.createGain();
-    playbackGain.gain.value=isAppleMobile()?0:1;
-    node.connect(playbackGain);playbackGain.connect(context.destination);
-    // A disconnected one-input worklet may be treated as inactive by iOS Safari.
-    // Keep a silent source connected so microphone capture and receive diagnostics keep running.
-    try{keepAlive=context.createConstantSource();keepAlive.offset.value=0;keepAlive.connect(node);keepAlive.start();}catch(error){keepAlive=null;}
-    node.onprocessorerror=()=>{audioDeliveryError='手机播放线程崩溃，请重新打开网页';drawAudioInfo();};
-    node.port.onmessage=({data})=>{
-      if(data.type==='pcm'&&active&&held&&ws?.readyState===1){
-        if(ws.bufferedAmount>16000){release();message('网络拥塞，已结束发射',true);return;}
-        ws.send(data.pcm);
-      }
-      if(data.type==='buffer'){playStats=data;playStatsAt=performance.now();drawAudioInfo();}
-    };
-  }
+  if(!node&&!audioSetupPromise){
+    audioSetupPromise=(async()=>{
+      await context.audioWorklet.addModule('/pcm-worklet.js?v=20261206-audio7');
+      node=new AudioWorkletNode(context,'radio-pcm',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
+      playbackGain=context.createGain();
+      playbackGain.gain.value=rxMuted?0:(isAppleMobile()?0:1);
+      node.connect(playbackGain);playbackGain.connect(context.destination);
+      // A disconnected one-input worklet may be treated as inactive by iOS Safari.
+      // Keep a silent source connected so microphone capture and receive diagnostics keep running.
+      try{keepAlive=context.createConstantSource();keepAlive.offset.value=0;keepAlive.connect(node);keepAlive.start();}catch(error){keepAlive=null;}
+      node.onprocessorerror=()=>{audioDeliveryError='手机播放线程崩溃，请重新打开网页';drawAudioInfo();};
+      node.port.onmessage=({data})=>{
+        if(data.type==='pcm'&&active&&held&&ws?.readyState===1){
+          if(ws.bufferedAmount>16000){release();message('网络拥塞，已结束发射',true);return;}
+          ws.send(data.pcm);
+        }
+        if(data.type==='buffer'){playStats=data;playStatsAt=performance.now();drawAudioInfo();}
+      };
+    })();
+    try{await audioSetupPromise;}
+    finally{audioSetupPromise=null;}
+  }else if(audioSetupPromise)await audioSetupPromise;
   await ensureAudioRunning(capture);
 }
 async function startListening(){
-  if(audioStarting)return;
+  if(audioStarting||listening)return;
   audioStarting=true;drawAudioInfo();
   try{
-    setAudioSessionType('playback');primeAudioContext();
+    if(!(preparingPTT||pttPrepared)){setAudioSessionType('playback');primeAudioContext();}
     await setupAudio();
-    listening=true;$('listen').textContent='停止收听';setHeaderListen(true);
+    listening=true;$('listen').textContent='恢复接收';setHeaderListen(true);
     connectAudio();drawAudioInfo();
   }finally{audioStarting=false;drawAudioInfo();}
 }
 async function testSpeaker(){
   try{
-    setAudioSessionType('playback');primeAudioContext();
+    if(!(preparingPTT||pttPrepared)){setAudioSessionType('playback');primeAudioContext();}
     await setupAudio();
     if(!(await ensureAudioRunning()))throw Error('手机浏览器暂停了播放器，请轻触页面后再试');
     const seconds=.72,count=Math.max(1,Math.round(context.sampleRate*seconds));
@@ -1511,40 +1620,112 @@ function setupVoiceGraph(stream,effect){
   const lowpass=trackVoiceNode(context.createBiquadFilter());lowpass.type='lowpass';lowpass.frequency.value=6500;filter=lowpass;
   tail.connect(lowpass);lowpass.connect(node);
 }
-function cleanupMic(){cleanupVoiceEffect();if(mic)mic.getTracks().forEach(t=>t.stop());mic=null;}
+function micActive(){
+  return !!mic&&mic.getAudioTracks().some(track=>track.readyState==='live');
+}
+function stopPreparedMic(){
+  if(!mic)return;
+  mic.getTracks().forEach(track=>track.stop());
+  mic=null;pttPrepared=false;updatePttPrepareUI();drawAudioInfo();
+}
+function discardPTTPreparation(){
+  cleanupVoiceEffect();stopPreparedMic();
+}
+function updatePttPrepareUI(){
+  const button=$('preparePtt'),hint=$('pttPrepareHint');
+  if(!button||!hint)return;
+  let label='等待准备',kind='plain',buttonText='准备发射',help='等待电台状态后自动准备';
+  if(preparingPTT){label='正在准备';kind='warn';buttonText='正在准备';help='正在提前获取麦克风并加载音频线程…';}
+  else if(pttPrepared&&micActive()){label='已准备';kind='good';buttonText='重新准备';help='按下后立即请求电台。iPhone 可能显示麦克风正在使用。';}
+  else if(pttPrepareError){label='未准备';kind='bad';buttonText='重新准备';help='准备未完成：'+pttPrepareError;}
+  else{label='未准备';kind='warn';buttonText='准备发射';help='若 iPhone 没有自动弹出授权，请先点击“准备发射”。';}
+  setPill('pttPrepare',label,kind);
+  button.textContent=buttonText;
+  button.disabled=preparingPTT||held||starting||awaitingCapture||ws?.readyState!==1||!radioState?.ready||!radioState.tx_enabled;
+  hint.textContent=help;
+}
+async function preparePTTAudio({fromPress=false}={}){
+  if(pttPrepared&&micActive()&&context&&node)return true;
+  if(pttPreparePromise)return pttPreparePromise;
+  pttPreparePromise=(async()=>{
+    const mediaDevices=navigator.mediaDevices;
+    if(!mediaDevices||typeof mediaDevices.getUserMedia!=='function'){
+      pttPrepareError='当前地址不允许使用麦克风，请通过 HTTPS / Tailscale Serve 访问 N1，或在本机 localhost 调试';
+      updatePttPrepareUI();drawAudioInfo();return false;
+    }
+    preparingPTT=true;pttPrepareError='';updatePttPrepareUI();drawAudioInfo();
+    let stream=null;
+    try{
+      // iOS Safari must select play-and-record before capture, and must not let the
+      // silent playback warmup race this permission request.
+      ensureAudioContext();
+      setAudioSessionType('play-and-record');
+      pauseIOSMediaPlaybackForCapture();
+      awaitingCapture=true;drawAudioInfo();
+      stream=await mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+      awaitingCapture=false;
+      if(mic&&mic!==stream)mic.getTracks().forEach(track=>track.stop());
+      mic=stream;
+      await setupAudio({capture:true});
+      if(!context||!node)throw Error('音频线程未就绪');
+      pttPrepared=true;
+      return true;
+    }catch(error){
+      if(stream)stream.getTracks().forEach(track=>track.stop());
+      if(mic===stream)mic=null;
+      pttPrepared=false;
+      const detail=error.message||String(error);
+      pttPrepareError=/permission|denied|NotAllowed/i.test(detail)?'麦克风授权被拒绝，请在 iPhone 设置中允许后重试':detail;
+      if(!fromPress&&/permission|denied|NotAllowed/i.test(detail))message('iPhone 麦克风授权未完成，发射准备暂停',true);
+      return false;
+    }finally{
+      awaitingCapture=false;preparingPTT=false;pttPreparePromise=null;
+      if(document.hidden&&!held)discardPTTPreparation();
+      updatePttPrepareUI();drawAudioInfo();
+    }
+  })();
+  return pttPreparePromise;
+}
 function restorePlaybackAudio(){
+  if(pttPrepared){
+    // Keep iOS in play-and-record while the prepared microphone is live.
+    setAudioSessionType('play-and-record');primeAudioContext();
+    if(listening)prepareIOSMediaPlayback().catch(()=>{});
+    return;
+  }
   setAudioSessionType('playback');primeAudioContext();
   if(listening)prepareIOSMediaPlayback().catch(()=>{});
 }
-function release(){
+function release({discardPreparation=false}={}){
   held=false;active=false;
   if(awaitingCapture)setAudioSessionType('play-and-record');else restorePlaybackAudio();
   if(node)node.port.postMessage({type:'tx',active:false});
   if(ws?.readyState===1)ws.send(JSON.stringify({type:'ptt_stop'}));
-  cleanupMic();$('ptt').classList.remove('on');$('ptt').textContent='按住讲话 · PTT';setHeaderTx(radioState?.tx_enabled,false);
-  updateVoiceControl();
+  cleanupVoiceEffect();
+  if(discardPreparation)discardPTTPreparation();
+  $('ptt').classList.remove('on');$('ptt').textContent='按住讲话 · PTT';setHeaderTx(radioState?.tx_enabled,false);
+  updateVoiceControl();updatePttPrepareUI();
 }
 async function press(e){
   e.preventDefault();if(held||starting||!radioState?.ready||!radioState.tx_enabled)return;
   lockedVoiceEffect=$('voiceEffect').value||'original';
-  held=true;starting=true;awaitingCapture=true;setAudioSessionType('play-and-record');
+  held=true;starting=true;awaitingCapture=!pttPrepared;setAudioSessionType('play-and-record');
   try{
     if(e.pointerId!==undefined)$('ptt').setPointerCapture(e.pointerId);
-    const mediaDevices=navigator.mediaDevices;
-    if(!mediaDevices||typeof mediaDevices.getUserMedia!=='function')throw new Error('当前地址不允许使用麦克风，请通过 HTTPS / Tailscale Serve 访问 N1，或在本机 localhost 调试');
-    // Keep AudioContext creation in the pointer gesture, but do not resume or play media.
-    // iOS Safari can lock the audio session to playback if media starts before capture.
-    ensureAudioContext();
-    pauseIOSMediaPlaybackForCapture();
-    setAudioSessionType('play-and-record');
-    const stream=await mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    awaitingCapture=false;
-    if(!held){stream.getTracks().forEach(t=>t.stop());return;}
-    mic=stream;
-    await setupAudio({capture:true});
-    if(!held||!context||!node){cleanupMic();return;}
-    setupVoiceGraph(stream,lockedVoiceEffect);
-    if(!listening){listening=true;$('listen').textContent='停止收听';setHeaderListen(true);connectAudio();}
+    if(!pttPrepared){
+      $('ptt').textContent='正在准备麦克风…';updatePttPrepareUI();
+      const prepared=await preparePTTAudio({fromPress:true});
+      if(!prepared)throw Error(pttPrepareError||'发射准备失败');
+    }
+    if(!held)return;
+    if(!micActive())throw Error('准备好的麦克风已失效，请重新准备');
+    setAudioSessionType('play-and-record');pauseIOSMediaPlaybackForCapture();
+    setupVoiceGraph(mic,lockedVoiceEffect);
+    if(!listening){listening=true;$('listen').textContent='恢复接收';setHeaderListen(true);connectAudio();}
+    $('ptt').textContent='正在唤醒音频…';
+    if(!(await ensureAudioRunning(true)))throw Error('iPhone 音频未启动，请轻触页面后重试');
+    if(!held)return;
+    $('ptt').textContent='正在请求 PTT…';
     send({type:'ptt_start'});message('正在请求 PTT…');
   }catch(error){
     awaitingCapture=false;release();
@@ -1554,53 +1735,89 @@ async function press(e){
   }finally{
     awaitingCapture=false;starting=false;
     if(!held&&listening)restorePlaybackAudio();
+    updatePttPrepareUI();
   }
 }
 $('voiceEffect').onchange=()=>{const label=$('voiceEffect').selectedOptions[0]?.text||'原声';message(label==='原声'?'原声将在下一次按住 PTT 时生效':'变声「'+label+'」将在下一次按住 PTT 时生效');};
+$('preparePtt').onclick=()=>preparePTTAudio();
 $('ptt').onpointerdown=press;
-['pointerup','pointercancel','lostpointercapture'].forEach(event=>$('ptt').addEventListener(event,release));
+['pointerup','pointercancel','lostpointercapture'].forEach(event=>$('ptt').addEventListener(event,()=>release()));
 window.addEventListener('pointerup',()=>{if(held)release();});
-window.addEventListener('blur',release);window.addEventListener('pagehide',release);
+window.addEventListener('blur',()=>{if(held)release();});
+window.addEventListener('pagehide',()=>release({discardPreparation:true}));
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){release();return;}
+  if(document.hidden){release({discardPreparation:true});return;}
+  if(pttAutoTried&&!pttPrepared&&!pttPrepareError)preparePTTAudio().catch(()=>{});
   if(listening){ensureAudioRunning();if(!audioWS||audioWS.readyState>1)connectAudio();}
 });
-document.addEventListener('pointerdown',()=>{if(listening&&!held&&!starting&&!awaitingCapture){prepareIOSMediaPlayback().catch(()=>{});ensureAudioRunning();}},{passive:true});
+document.addEventListener('pointerdown',()=>{
+  if(!listening&&!pttPrepared&&!preparingPTT&&!pttPrepareError)preparePTTAudio().catch(()=>{});
+  if(pttPrepared)ensureAudioRunning(true).catch(()=>{});
+  if(listening&&!held&&!starting&&!awaitingCapture){prepareIOSMediaPlayback().catch(()=>{});ensureAudioRunning();}
+},{passive:true});
+function liveChannelLabel(channel){
+  if(!channel)return '等待电台';
+  return channel.empty?'第 '+(channel.id+1)+'信道 · 空信道':'第 '+(channel.id+1)+'信道 · '+(channel.name||'未命名');
+}
+function liveChannelFrequency(channel,field){
+  if(!channel||channel.empty)return '— MHz';
+  return (field==='tx'?channel.tx:channel.rx).toFixed(6)+' MHz';
+}
+function syncLiveChannelSelect(id,channels,preferred){
+  const select=$(id);if(!select)return;
+  const signature=[...channels].sort((a,b)=>a.id-b.id).map(c=>c.id+':'+c.name+':'+c.empty+':'+c.rx+':'+c.tx).join('|');
+  if(select.dataset.signature!==signature){
+    select.replaceChildren();
+    for(const c of [...channels].sort((a,b)=>a.id-b.id)){
+      const option=document.createElement('option');option.value=c.id;
+      option.textContent=c.empty?(c.id+1)+' · 空信道':(c.id+1)+' · '+(c.name||'未命名')+' · '+c.rx.toFixed(6);
+      select.append(option);
+    }
+    select.dataset.signature=signature;
+  }
+  const fallback=channels.find(c=>c.id===preferred)||channels[0];
+  select.value=fallback?String(fallback.id):'';
+}
+function setLiveChannelCard(prefix,channel,role){
+  $(prefix+'Name').textContent=liveChannelLabel(channel);
+  $(prefix+'State').textContent=role;
+  $(prefix+'Rx').textContent=liveChannelFrequency(channel,'rx');
+  $(prefix+'Tx').textContent=liveChannelFrequency(channel,'tx');
+}
 function render(s){
   radioState=s;
-  const r=s.radio||{},info=s.info||{},allChannels=s.channels||[];
-  const channels=allChannels;
+  const r=s.radio||{},info=s.info||{},settings=s.settings||{},channels=s.channels||[];
   setPill('headerServer',s.ready?'电台在线':s.connected?'正在初始化':'网关离线',s.ready?'good':s.connected?'warn':'bad');
   $('radioerror').textContent=s.error||'';
   const mainChannel=s.active_channel??r.channel;
   const dualWatch=!!s.dual_watch;
   const txChannelId=dualWatch?(s.tx_channel??mainChannel):mainChannel;
-  const current=allChannels.find(c=>c.id===txChannelId);
-  const received=allChannels.find(c=>c.id==(s.rx_channel??r.channel));
+  const rxReported=s.rx_channel??r.channel;
+  const rxChannelId=dualWatch&&Number.isInteger(settings.channel_b)?settings.channel_b:rxReported;
+  const current=channels.find(c=>c.id===txChannelId);
+  const received=channels.find(c=>c.id===rxChannelId);
   ensurePowerOptions(!!info.support_medium_power,current?.power);
-  const currentText=current?(current.empty?'第 '+(current.id+1)+' 信道 · 空信道（可写入）'
-    :'第 '+(current.id+1)+' 信道 · '+(current.name||'未命名')+' · '+current.rx.toFixed(6)+' MHz'):'等待电台';
-  const receivedText=received?(received.empty?'第 '+(received.id+1)+' 信道 · 空信道'
-    :'第 '+(received.id+1)+' 信道 · '+(received.name||'未命名')):'接收侧待确认';
-  $('currentchannel').textContent=dualWatch?'发射 '+currentText+' · '+receivedText:currentText;
   const dualWatchButton=$('dualWatch');
   if(dualWatchButton)dualWatchButton.textContent=dualWatch?'关闭双守候':'开启双守候';
   const dualWatchNote=$('dualWatchNote');
   if(dualWatchNote)dualWatchNote.textContent=dualWatch
-    ?'双守候开启：发射信道手动固定，接收侧可能自动漂移。'
-    :'双守候关闭：发射跟随当前主信道。';
-  const selectButton=$('select');
-  if(selectButton)selectButton.textContent=dualWatch?'手动切换发射信道':'切换到所选信道';
+    ?'双守候开启：发射信道手动固定，接收侧继续守候 B 信道。'
+    :'双守候关闭：接收与发射跟随当前主信道。';
   setPill('channelBadge',channels.length?'已读取 '+channels.length+' 个信道':'等待载入',channels.length?'good':'plain');
-  $('frequency').replaceChildren(document.createTextNode(current?current.rx.toFixed(6)+' ':'— '));
-  const small=document.createElement('small');small.textContent='MHz · RX';$('frequency').append(small);
-  $('transmitfrequency').textContent='TX '+(current?current.tx.toFixed(6):'—')+' MHz'+(current?' · '+current.name:'');
-  const modeText=r.is_in_tx?'电台正在发射':r.is_in_rx?'正在接收 · '+(received?.name||'第 '+(r.channel+1)+' 信道'):s.ready?'待机':'等待电台';
+  setLiveChannelCard('liveTx',current,dualWatch?'PTT 发射 · A':'PTT 发射 · 主信道');
+  setLiveChannelCard('liveRx',received,dualWatch?'接收守候 · B':'双守候关闭');
+  syncLiveChannelSelect('liveTxChannelSelect',channels,txChannelId);
+  syncLiveChannelSelect('liveRxChannelSelect',channels,rxChannelId);
+  const rssiText=r.rssi_raw==null?'RSSI 不可用':'RSSI '+r.rssi_raw+' / 15';
+  const rssiWidth=(r.rssi_raw??0)/15*100+'%';
+  for(const prefix of ['liveTx','liveRx']){
+    $(prefix+'Rssi').textContent=rssiText;
+    $(prefix+'RssiMeter').style.width=rssiWidth;
+  }
+  const modeText=r.is_in_tx?'电台正在发射':r.is_in_rx?'正在接收 · '+(received?.name||'第 '+((rxChannelId??0)+1)+' 信道'):s.ready?'待机':'等待电台';
   const modeDot=document.createElement('span');modeDot.className='status-dot '+(r.is_in_tx?'bad':s.ready?'good':'plain');
   $('mode').replaceChildren(modeDot,document.createTextNode(modeText));
-  $('rssi').style.width=(r.rssi_raw??0)/15*100+'%';
-  $('rssilabel').textContent=r.rssi_raw==null?'RSSI 不可用（固件未提供）':'RSSI '+r.rssi_raw+' / 15'+(received?' · 接收信道 '+(received.id+1)+' '+received.name:'');
-  $('firmware').textContent=info.firmware?'固件 '+info.firmware:'';
+  setPill('liveRecording',s.recording?'录音开启':'录音关闭',s.recording?'good':'plain');
   $('ptt').disabled=!s.ready||!s.tx_enabled;
   setPill('pttPermission',s.tx_enabled?'可手动发射':'只读',s.tx_enabled?'warn':'plain');
   $('txhint').textContent=!s.tx_enabled?'真实发射开关未启用':s.ready?'使用当前网页设备的麦克风':'等待电台就绪';
@@ -1613,7 +1830,7 @@ function render(s){
   }
   recordingActivityInitialized=true;recordingWasReceiving=receiving;recordingWasTransmitting=transmitting;
   const selected=$('channel').value;
-  const signature=[...allChannels].sort((a,b)=>a.id-b.id).map(c=>c.id+':'+c.name+':'+c.empty+':'+c.rx+':'+c.tx+':'+c.power+':'+c.rx_sub_audio+':'+c.tx_sub_audio+':'+c.frequency_locked+':'+c.power_locked).join('|');
+  const signature=[...channels].sort((a,b)=>a.id-b.id).map(c=>c.id+':'+c.name+':'+c.empty+':'+c.rx+':'+c.tx+':'+c.power+':'+c.rx_sub_audio+':'+c.tx_sub_audio+':'+c.frequency_locked+':'+c.power_locked).join('|');
   let selectionChanged=false;
   if($('channel').dataset.signature!==signature){
     $('channel').replaceChildren();
@@ -1639,6 +1856,11 @@ function render(s){
   }
   commandBusy(commandPending);
   if((!s.ready||!s.tx_enabled)&&held)release();
+  if(s.ready&&s.tx_enabled&&!pttAutoTried){
+    pttAutoTried=true;
+    preparePTTAudio().catch(()=>{});
+  }
+  updatePttPrepareUI();
 }
 function connect(){
   clearTimeout(retry);if(ws)ws.close();
@@ -1646,7 +1868,7 @@ function connect(){
   ws.onopen=()=>{
     $('login').hidden=true;$('panel').hidden=false;loadFiles();loadSystem();
     ws.send(JSON.stringify({type:'ping',sent:performance.now()}));
-    if(listening&&!audioWS)connectAudio();
+    startListening().catch(()=>{});
   };
   ws.onmessage=event=>{
     if(event.data instanceof ArrayBuffer)return;
@@ -1658,16 +1880,16 @@ function connect(){
       const wasActive=active;active=data.active;node?.port.postMessage({type:'tx',active});
       $('ptt').classList.toggle('on',active);$('ptt').textContent=active?'正在讲话 · 松开结束':'按住讲话 · PTT';
       message(active?'PTT 已授予':'PTT 已结束');setHeaderTx(radioState?.tx_enabled,active);
-      if(!active){held=false;cleanupMic();if(wasActive)scheduleRecordingRefresh();}
+      if(!active){held=false;cleanupVoiceEffect();if(wasActive)scheduleRecordingRefresh();}
       updateVoiceControl();
     }
     else if(data.type==='error'){commandBusy(false);release();commandMessage(data.message,true);}
     else if(data.type==='ok'){commandBusy(false);commandMessage(data.message);}
   };
   ws.onclose=()=>{
-    release();commandBusy(false);lastOperation='';setPill('headerServer','控制连接断开','bad');$('ptt').disabled=true;
+    release({discardPreparation:true});commandBusy(false);lastOperation='';setPill('headerServer','控制连接断开','bad');$('ptt').disabled=true;
     message('连接已断开，正在尝试恢复；PTT 不会自动恢复。',true);
-    retry=setTimeout(async()=>{const r=await fetch('/recordings').catch(()=>null);if(r?.ok)connect();else{listening=false;setHeaderListen(false);stopAudio();$('listen').textContent='开始收听';$('login').hidden=false;$('panel').hidden=true;}},3000);
+    retry=setTimeout(async()=>{const r=await fetch('/recordings').catch(()=>null);if(r?.ok)connect();else{listening=false;setHeaderListen(false);stopAudio();$('listen').textContent='恢复接收';$('login').hidden=false;$('panel').hidden=true;}},3000);
   };
 }
 $('loginform').onsubmit=async e=>{
@@ -1679,35 +1901,45 @@ $('loginform').onsubmit=async e=>{
   }catch(error){$('loginerror').textContent=error.message;}
 };
 $('listen').onclick=async()=>{
-  try{
-    if(listening){listening=false;setHeaderListen(false);stopAudio();$('listen').textContent='开始收听';drawAudioInfo();}
-    else await startListening();
-  }catch(error){message(error.message,true);}
+  try{await startListening();}
+  catch(error){message('恢复接收失败：'+error.message,true);drawAudioInfo();}
 };
-$('speakerTest').onclick=testSpeaker;
-$('audioquality').onchange=()=>{if(listening)connectAudio();};
-$('audiomode').onchange=()=>{node?.port.postMessage({type:'mode',mode:$('audiomode').value});};
-$('fill').onclick=fillChannel;$('channel').onchange=fillChannel;
-for(const id of ['channelname','rx','tx','txsubaudio','rxsubaudio','powerlevel'])$(id).addEventListener('input',()=>{channelFormDirty=true;});
-$('dualWatch').onclick=()=>{
+$('rxMute').onclick=()=>{
+  rxMuted=!rxMuted;updateRxMute();
+  message(rxMuted?'接收已静音：场强与录音仍会继续更新。':'接收已取消静音。');
+};
+function switchLiveChannel(side){
   try{
     if(commandPending)return;
-    if(!radioState?.ready)throw Error('请等待电台就绪后再切换双守候');
-    if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能切换双守候，请松开 PTT 后再试');
-    const enabled=!(radioState.settings||{}).dual_watch;
-    commandBusy(true);commandMessage(enabled?'正在开启双守候并固定当前发射信道…':'正在关闭双守候…');
-    send({type:'dual_watch',enabled});
-  }catch(e){commandBusy(false);commandMessage(e.message,true);}
-};
-$('select').onclick=()=>{
-  try{
-    const channelId=Number($('channel').value),dualWatch=!!(radioState?.settings||{}).dual_watch;
-    commandBusy(true);commandMessage(dualWatch
-      ?'正在手动切换发射信道到第 '+(channelId+1)+' 信道，接收守候不受影响…'
-      :'正在切换到第 '+(channelId+1)+' 信道，请等待电台确认…');
-    send({type:dualWatch?'select_tx_channel':'select',channel:channelId});
-  }catch(e){commandBusy(false);commandMessage(e.message,true);}
-};
+    if(!radioState?.ready)throw Error('请等待电台就绪后再切换信道');
+    if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能切换信道，请松开 PTT 后再试');
+    const selectId=side==='tx'?'liveTxChannelSelect':'liveRxChannelSelect';
+    const channelId=Number($(selectId).value);
+    if(!Number.isInteger(channelId))throw Error('请先选择信道');
+    const dualWatch=!!(radioState.settings||{}).dual_watch;
+    const action=side==='tx'?(dualWatch?'select_tx_channel':'select'):(dualWatch?'select_rx_channel':'select');
+    commandBusy(true);commandMessage(side==='tx'
+      ?(dualWatch?'正在切换 PTT 发射信道到第 '+(channelId+1)+' 信道，接收守候不受影响…':'正在切换主信道到第 '+(channelId+1)+' 信道…')
+      :(dualWatch?'正在切换接收守候 B 信道到第 '+(channelId+1)+' 信道，发射信道不受影响…':'正在切换主信道到第 '+(channelId+1)+' 信道…'));
+    send({type:action,channel:channelId});
+  }catch(error){commandBusy(false);commandMessage(error.message,true);}
+}
+$('liveTxChannelApply').onclick=()=>switchLiveChannel('tx');
+$('liveRxChannelApply').onclick=()=>switchLiveChannel('rx');
+for(const radio of [$('liveTxRadio0'),$('liveTxRadio1')]){
+  radio.addEventListener('change',()=>{
+    if(!radio.checked||commandPending)return;
+    const selectId=radio.id==='liveTxRadio1'?'liveRxChannelSelect':'liveTxChannelSelect';
+    const channelId=Number($(selectId).value);
+    if(!Number.isInteger(channelId))return;
+    try{
+      if(!radioState?.ready)throw Error('请等待电台就绪后再选择 PTT 发射信道');
+      if(!(radioState.settings||{}).dual_watch)throw Error('请先开启双守候，再选择另一条 PTT 发射信道');
+      commandBusy(true);commandMessage('正在把 PTT 发射信道切换到第 '+(channelId+1)+' 信道…');
+      send({type:'select_tx_channel',channel:channelId});
+    }catch(error){commandBusy(false);commandMessage(error.message,true);}
+  });
+}
 $('tune').onclick=()=>{
   try{
     if(!$('rx').value.trim()||!$('tx').value.trim())throw Error('请填写接收和发射频率');

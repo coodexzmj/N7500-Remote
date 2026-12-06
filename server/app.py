@@ -13,14 +13,14 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web, WSMsgType
-from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, empty_channel, patch_channel_power, patch_channel_settings, patch_dual_watch, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, END, p
+from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, empty_channel, patch_channel_power, patch_channel_settings, patch_dual_watch, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, patch_watch_channel, UNSET, END, p
 from audio import SbcDecoder, SbcEncoder, Recorder, RATE
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
 from tailscale_manager import TailscaleManager
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.19-n1'
+SERVER_VERSION = '0.2.20-n1'
 
 
 
@@ -369,6 +369,36 @@ class Radio:
                 raise RuntimeError('请先开启双守候，再手动切换发射信道')
             await self._activate_channel(channel_id)
             self.tx_channel = channel_id
+            await self.broadcast(self.snapshot())
+
+    async def select_rx_channel(self, channel_id):
+        async with self.operation_lock:
+            if not self.ready or self.owner is not None or self.status.get('is_in_tx'):
+                raise RuntimeError('请等待电台就绪并结束发射')
+            if type(channel_id) is not int or not 0 <= channel_id < self.info['channel_count']:
+                raise ValueError('信道编号无效')
+            original = await self.read_settings()
+            if not self.settings.get('dual_watch'):
+                raise RuntimeError('请先开启双守候，再切换接收守候信道')
+            tx_channel = self.active_channel()
+            backup = dict(settings_hex=original.hex(), channel_id=channel_id,
+                          tx_channel=tx_channel, time=time.time(), action='select_rx_channel')
+            (self.backups / f'{time.time_ns()}-settings-watch-channel.json').write_text(
+                json.dumps(backup), encoding='utf-8')
+            await self.rpc(11, patch_watch_channel(original, channel_id))
+            deadline = time.monotonic() + 4
+            while True:
+                await self.read_settings()
+                self.status = status_dict(await self.rpc(20))
+                if (self.settings.get('channel_b') == channel_id and
+                        self.settings.get('dual_watch') and
+                        self.settings.get('channel_a') == tx_channel and
+                        not self.settings.get('scan')):
+                    break
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f'电台未确认接收守候信道：期望第 {channel_id+1} 信道')
+                await asyncio.sleep(.15)
+            await self.read_channel(channel_id)
             await self.broadcast(self.snapshot())
 
     async def set_power(self, channel_id, level):
@@ -816,7 +846,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             await radio.stop_ptt(ws)
                         elif action == 'ping':
                             await ws.send_json(dict(type='pong',sent=data.get('sent')))
-                        elif action in ('tune','select','select_tx_channel','power',
+                        elif action in ('tune','select','select_tx_channel','select_rx_channel','power',
                                         'clear_channel','dual_watch'):
                             channel_id=(data['channel'] if action!='dual_watch'
                                         else radio.active_channel())
@@ -852,6 +882,9 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             elif action=='select_tx_channel':
                                 await radio.select_tx_channel(channel_id)
                                 result=f'发射信道已手动切换到第 {channel_id+1} 信道，接收守候不受影响'
+                            elif action=='select_rx_channel':
+                                await radio.select_rx_channel(channel_id)
+                                result=f'接收守候信道已切换到第 {channel_id+1} 信道，发射信道不受影响'
                             else:
                                 await radio.select_channel(channel_id)
                                 result=f'已切换到第 {channel_id+1} 信道（电台状态已确认）'

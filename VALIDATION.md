@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-06
-发布版本：`0.2.19-n1`（服务端/网页 `0.2.19-n1`，安卓 APK `0.2.4-n1`）
+发布版本：`0.2.20-n1`（服务端/网页 `0.2.20-n1`，安卓 APK `0.2.4-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -17,7 +17,7 @@
 
 ```text
 python -m unittest -v test_radio.py
-Ran 47 tests in 7.615s
+Ran 49 tests in 7.965s
 OK
 ```
 
@@ -26,12 +26,14 @@ OK
 - Gaia/Audio 协议分片、重组、转义和重同步。
 - SBC 编解码、32 kHz PCM 和 mu-law 播放线路。
 - 32/48 kHz 工作线程、自适应抖动缓冲、积压追赶和短突发。
+- iPhone PTT 预热与麦克风保留生命周期、发射前音频图/音频唤醒顺序、页面隐藏和断线释放路径。
 - PTT 变声的 14 档选项、自然 TD-PSOLA 参数、TX-only 音频图、效果参数、发射锁定和清理路径。
 - 快速监听者完整接收音频突发，慢监听者不阻塞其他监听者或录音。
 - 鉴权、Origin、控制台私密录音和会话处理。
 - 控制台密钥 6～32 位边界、自定义、持久化和当前会话保持。
 - 设备信道删除、空信道编码、当前主信道/PTT/发射保护、删除前备份、写入后读回和空槽位状态。
-- 双守候设置位写入与读回、手动发射信道、接收侧漂移后发射信道不漂移、PTT 前重新应用手动信道。
+- 双守候设置位写入与读回、手动发射信道、接收守候 B 信道独立切换、接收侧漂移后发射信道不漂移、PTT 前重新应用手动信道。
+- 控制连接后自动收听、Live Radio 静音时播放增益关闭而接收链路与录音刷新保留。
 - GB18030 信道名写入、清空、超长拒绝、组合写入读回，以及远程页/N1 本机页控件、输入字节估算与 ES5 兼容。
 - 组合频率/功率/收发亚音写入、单次备份与逐项读回、功率/频率锁定和无 APRS 误切换。
 - PTT 单一持有者、断线、静音超时和释放。
@@ -52,6 +54,26 @@ Python 语法编译：
 python -m py_compile app.py audio.py protocol.py streaming.py tailscale_manager.py test_radio.py
 OK
 ```
+
+## 0.2.20 iPhone PTT 预热与双守候 Live Radio
+
+本版把 iPhone PTT 预热、接收常开/静音、双守候 Live Radio、接收守候信道独立切换、独立信道页签和登录页精简合并为一次部署；未改变蓝牙 SPP、WSS 鉴权、PTT 所有权、录音生成或 Tailscale 联通逻辑。
+
+```text
+PASS: 49 Python regression tests in 7.965s
+PASS: Node worklet, PTT prewarm lifecycle, Live Radio dual-channel/mute UI and page syntax checks
+PASS: Python syntax compilation
+PASS: Local Chrome login page and four-tab control page check, no page JavaScript errors
+PASS: N1 /api/system reports 0.2.20-n1
+PASS: N1 / and /local-webview return HTTP 200
+PASS: N1 gateway connected and ready
+```
+
+- 本地浏览器检查使用 390 × 844 视口：登录后控制页、信道与频率页签、录音页签和状态页签可切换；Live Radio 双信道、双守候、静音、PTT 单选和设备信道删除控件存在；录音页没有预先请求任何 WAV。
+- 登录前 `/api/system` 返回 401 属于预期鉴权行为；登录后系统版本返回 `0.2.20-n1`。
+- N1 部署只覆盖本轮修改的服务端协议、服务和远程页面文件；不重启 tailscaled，不 force-stop APK，不重建或重装 APK。
+- 部署前备份位于 `/data/n7500-server/backups/pre-0.2.20-n1-20261206-113858`；部署后网关自动恢复 connected / ready。
+- 本轮自动与冒烟验证没有触发真实 RF 发射；iPhone 实机 PTT 延迟、双守候实际接收效果和自然变声音色仍需使用者手动确认。
 
 ## 0.2.19 双守候、手动发射信道与信道名
 
