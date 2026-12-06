@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-06
-发布版本：`0.2.17-n1`（服务端/网页 `0.2.17-n1`，安卓 APK `0.2.4-n1`）
+发布版本：`0.2.18-n1`（服务端/网页 `0.2.18-n1`，安卓 APK `0.2.4-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -17,7 +17,7 @@
 
 ```text
 python -m unittest -v test_radio.py
-Ran 42 tests in 6.842s
+Ran 42 tests in 6.934s
 OK
 ```
 
@@ -26,7 +26,7 @@ OK
 - Gaia/Audio 协议分片、重组、转义和重同步。
 - SBC 编解码、32 kHz PCM 和 mu-law 播放线路。
 - 32/48 kHz 工作线程、自适应抖动缓冲、积压追赶和短突发。
-- PTT 变声的四档选项、TX-only 音频图、效果参数、发射锁定和清理路径。
+- PTT 变声的 14 档选项、自然 TD-PSOLA 参数、TX-only 音频图、效果参数、发射锁定和清理路径。
 - 快速监听者完整接收音频突发，慢监听者不阻塞其他监听者或录音。
 - 鉴权、Origin、控制台私密录音和会话处理。
 - 控制台密钥 6～32 位边界、自定义、持久化和当前会话保持。
@@ -41,7 +41,7 @@ Node 工作线程与网页检查：
 ```text
 PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer,
 backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards,
-TX-only web voice effects, lazy recording playback and UI syntax
+natural ES5 TD-PSOLA presets, TX-only web voice effects, lazy recording playback and UI syntax
 ```
 
 Python 语法编译：
@@ -50,6 +50,30 @@ Python 语法编译：
 python -m py_compile app.py audio.py protocol.py streaming.py tailscale_manager.py test_radio.py
 OK
 ```
+
+## 0.2.18 自然变声音色与合并部署
+
+本版只改变 PTT 上行变声音色，并把 0.2.17 的录音气泡按需加载与 0.2.18 合并为一次 N1 部署；未改变蓝牙 SPP、WSS、鉴权、PTT 所有权、RX 播放、录音生成、信道写入或 Tailscale 联通逻辑。
+
+```text
+PASS: 42 Python regression tests in 6.934s
+PASS: Node natural voice, worklet, TX-only effect and UI syntax checks
+PASS: Python syntax compilation
+PASS: Chrome local static page load for /, /local-webview and /natural-voice.js
+PASS: N1 /api/system reports 0.2.18-n1
+PASS: N1 /, /local-webview and /natural-voice.js return HTTP 200
+PASS: N1 remote and local pages expose 14 voice options
+PASS: N1 gateway connected and ready; Tailscale online with Serve enabled
+PASS: N1 recording tab 521 bubbles, 0 audio elements, 0 WAV downloads, 250 ms switch
+```
+
+- 远程页和 N1 本机页均显示 14 档变声选项：原声、12 档自然音色和机器人。
+- 自动检查覆盖自然 TD-PSOLA 引擎版本、流式缓冲与交叉淡入淡出参数、旧 WebView ES5 兼容写法、PTT 授权等待和释放后停止处理。
+- 静态断言确认自然变声链路终止于既有 PCM 工作线程或重采样链路，不进入接收播放输出。
+- 本机 Chrome 加载远程页与本机页时无页面脚本错误；静态测试中的 `/api/system` 404 来自未启动后端，不影响页面检查结论。
+- 尚未自动触发真实无线电发射，也未完成 N7500 实机对新增自然音色的人耳验收；此项留待用户手动 PTT 试听。
+- N1 部署备份位于 `/data/n7500-server/backups/pre-0.2.18-n1-20261206-093813`；只重启了 N1 网页服务，未重建、重装或重启安卓 APK 网关。
+- 0.2.17 录音懒加载已随本版一起部署。实机检查中，521 条录音气泡默认创建 0 个音频元素、未下载任何 WAV，切换到录音页签约 250 ms。
 
 ## 0.2.17 录音气泡按需加载
 

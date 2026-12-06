@@ -728,9 +728,19 @@ dialog{border-radius:26px}
           <label for="voiceEffect">变声效果 · 下次发射生效</label>
           <select id="voiceEffect" disabled>
             <option value="original">原声</option>
-            <option value="deep">低沉</option>
+            <option value="sweetA">甜蜜女生 A · 自然清亮</option>
+            <option value="sweetB">甜蜜女生 B · 柔甜明亮</option>
+            <option value="sweetC">甜蜜女生 C · 年轻甜妹</option>
+            <option value="sweetD">甜蜜女生 D · 声腔微收</option>
+            <option value="loliA">萝莉音 A · 软甜萝莉</option>
+            <option value="loliB">萝莉音 B · 清脆萝莉</option>
+            <option value="matureA">御姐音 A · 温柔御姐</option>
+            <option value="matureB">御姐音 B · 气质御姐</option>
+            <option value="deepA">低沉男声 A · 自然沉稳</option>
+            <option value="deepB">低沉男声 B · 厚重成熟</option>
+            <option value="deepC">低沉男声 C · 电台低音</option>
+            <option value="deepD">低沉男声 D · 声腔微放</option>
             <option value="robot">机器人</option>
-            <option value="high">高亢</option>
           </select>
         </div>
         <button class="ptt-button" id="ptt" type="button" disabled>按住讲话 · PTT</button>
@@ -999,10 +1009,26 @@ dialog{border-radius:26px}
     </div>
   </div>
 </dialog>
+<script src="/natural-voice.js?v=20261206-voice1"></script>
 <script>
 const $=id=>document.getElementById(id);
 let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,starting=false,awaitingCapture=false,retry;
 let voiceNodes=[],robotOsc=null,lockedVoiceEffect='original';
+const VOICE_PRESETS={
+  sweetA:{pitch:1.122,formant:1,filters:[{type:'highpass',frequency:140,q:.7},{type:'peaking',frequency:2300,q:1,gain:4},{type:'peaking',frequency:3600,q:1.2,gain:2}],gain:.84},
+  sweetB:{pitch:1.189,formant:1,filters:[{type:'highpass',frequency:160,q:.7},{type:'lowshelf',frequency:280,gain:-1},{type:'peaking',frequency:2200,q:1,gain:3.5},{type:'peaking',frequency:3400,q:1.2,gain:2.5}],gain:.82},
+  sweetC:{pitch:1.26,formant:1,filters:[{type:'highpass',frequency:180,q:.7},{type:'lowshelf',frequency:280,gain:-2},{type:'peaking',frequency:2000,q:1,gain:4.5},{type:'peaking',frequency:3200,q:1.2,gain:3}],gain:.8},
+  sweetD:{pitch:1.247,formant:1.122,filters:[{type:'highpass',frequency:160,q:.7},{type:'lowshelf',frequency:280,gain:-1},{type:'peaking',frequency:2200,q:1,gain:3.5},{type:'peaking',frequency:3400,q:1.2,gain:2.5}],gain:.81},
+  loliA:{pitch:1.335,formant:1.189,filters:[{type:'highpass',frequency:180,q:.7},{type:'lowshelf',frequency:300,gain:-2},{type:'peaking',frequency:2500,q:1,gain:5},{type:'peaking',frequency:3800,q:1.2,gain:3}],gain:.79},
+  loliB:{pitch:1.414,formant:1.26,filters:[{type:'highpass',frequency:200,q:.7},{type:'lowshelf',frequency:320,gain:-3},{type:'peaking',frequency:2700,q:1,gain:5},{type:'peaking',frequency:4100,q:1.2,gain:3}],gain:.78},
+  matureA:{pitch:1.26,formant:1.059,filters:[{type:'highpass',frequency:120,q:.7},{type:'lowshelf',frequency:220,gain:-1},{type:'peaking',frequency:1900,q:1,gain:3.5},{type:'peaking',frequency:3100,q:1.2,gain:2}],gain:.83},
+  matureB:{pitch:1.335,formant:1.122,filters:[{type:'highpass',frequency:140,q:.7},{type:'lowshelf',frequency:250,gain:-1.5},{type:'peaking',frequency:2100,q:1,gain:4},{type:'peaking',frequency:3300,q:1.2,gain:2.5}],gain:.82},
+  deepA:{pitch:.891,formant:1,filters:[{type:'highpass',frequency:90,q:.7},{type:'lowshelf',frequency:170,gain:5},{type:'peaking',frequency:250,q:1,gain:1.5},{type:'lowpass',frequency:4800,q:.7}],gain:.86},
+  deepB:{pitch:.841,formant:1,filters:[{type:'highpass',frequency:85,q:.7},{type:'lowshelf',frequency:140,gain:6},{type:'peaking',frequency:220,q:1,gain:2},{type:'lowpass',frequency:4000,q:.7}],gain:.85},
+  deepC:{pitch:.794,formant:1,filters:[{type:'highpass',frequency:80,q:.7},{type:'lowshelf',frequency:110,gain:7},{type:'peaking',frequency:190,q:1,gain:2.5},{type:'lowpass',frequency:3600,q:.7}],gain:.84},
+  deepD:{pitch:.841,formant:.915,filters:[{type:'highpass',frequency:85,q:.7},{type:'lowshelf',frequency:140,gain:6},{type:'peaking',frequency:220,q:1,gain:2},{type:'lowpass',frequency:4000,q:.7}],gain:.85}
+};
+const NATURAL_HISTORY=8192,NATURAL_BLOCK=2048,NATURAL_CROSSFADE=256;
 let commandPending=false,lastOperation='',powerOptionsKey='',channelFormDirty=false,channelFormKey='',audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0;
 let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,playStatsAt=0,audioDeliveryError='';
 let systemState=null,systemTimer=null,lastSystemError='',systemLoadBusy=false,tsBusy=false,tailscaleLoginUrl='';
@@ -1402,25 +1428,65 @@ async function testSpeaker(){
 }
 function trackVoiceNode(value){voiceNodes.push(value);return value;}
 function cleanupVoiceEffect(){
-  for(const value of voiceNodes){try{value.disconnect();}catch(error){}}
+  for(const value of voiceNodes){
+    if(value.onaudioprocess)value.onaudioprocess=null;
+    try{value.disconnect();}catch(error){}
+  }
   voiceNodes=[];
   if(robotOsc){try{robotOsc.stop();}catch(error){}try{robotOsc.disconnect();}catch(error){}robotOsc=null;}
   source=null;filter=null;
 }
+function applyVoicePreset(tail,preset){
+  for(const spec of preset.filters){
+    const filter=trackVoiceNode(context.createBiquadFilter());
+    filter.type=spec.type;filter.frequency.value=spec.frequency;
+    if(spec.q!==undefined)filter.Q.value=spec.q;
+    if(spec.gain!==undefined)filter.gain.value=spec.gain;
+    tail.connect(filter);tail=filter;
+  }
+  if(preset.gain!==1){
+    const gain=trackVoiceNode(context.createGain());gain.gain.value=preset.gain;
+    tail.connect(gain);tail=gain;
+  }
+  return tail;
+}
+function createNaturalVoiceNode(input,preset){
+  if(!window.NaturalVoice||typeof window.NaturalVoice.shift!=='function')throw new Error('自然变声组件未加载，请刷新页面后重试');
+  if(typeof context.createScriptProcessor!=='function')throw new Error('当前浏览器不支持自然变声，请换用新版浏览器');
+  const processor=trackVoiceNode(context.createScriptProcessor(NATURAL_BLOCK,1,1));
+  const history=[];let previousTail=null;
+  processor.onaudioprocess=({inputBuffer,outputBuffer})=>{
+    const inputChannel=inputBuffer.getChannelData(0),output=outputBuffer.getChannelData(0);
+    output.fill(0);
+    for(const value of inputChannel)history.push(value);
+    if(history.length>NATURAL_HISTORY)history.splice(0,history.length-NATURAL_HISTORY);
+    if(history.length<NATURAL_HISTORY)return;
+    const shifted=window.NaturalVoice.shift(history,{sampleRate:context.sampleRate,pitch:preset.pitch,formant:preset.formant,fadeEdges:false});
+    const start=NATURAL_HISTORY-2*NATURAL_BLOCK;
+    for(let i=0;i<NATURAL_BLOCK;i++){
+      let value=shifted[start+i]||0;
+      if(i<NATURAL_CROSSFADE&&previousTail){
+        const amount=i/NATURAL_CROSSFADE;
+        value=previousTail[i]*(1-amount)+value*amount;
+      }
+      output[i]=Math.max(-1,Math.min(1,value));
+    }
+    previousTail=output.slice(output.length-NATURAL_CROSSFADE);
+  };
+  input.connect(processor);
+  return processor;
+}
 function setupVoiceGraph(stream,effect){
   const input=trackVoiceNode(context.createMediaStreamSource(stream));source=input;
   let tail=input;
-  if(effect==='deep'){
-    const low=trackVoiceNode(context.createBiquadFilter());low.type='lowshelf';low.frequency.value=220;low.gain.value=8;
-    const gain=trackVoiceNode(context.createGain());gain.gain.value=.82;tail.connect(low);low.connect(gain);tail=gain;
+  const preset=VOICE_PRESETS[effect];
+  if(preset){
+    tail=createNaturalVoiceNode(input,preset);
+    tail=applyVoicePreset(tail,preset);
   }else if(effect==='robot'){
     const carrier=trackVoiceNode(context.createGain());carrier.gain.value=.62;
     robotOsc=trackVoiceNode(context.createOscillator());robotOsc.type='sine';robotOsc.frequency.value=34;
     const mod=trackVoiceNode(context.createGain());mod.gain.value=.38;robotOsc.connect(mod);mod.connect(carrier.gain);robotOsc.start();tail.connect(carrier);tail=carrier;
-  }else if(effect==='high'){
-    const high=trackVoiceNode(context.createBiquadFilter());high.type='highpass';high.frequency.value=650;high.Q.value=.7;
-    const peak=trackVoiceNode(context.createBiquadFilter());peak.type='peaking';peak.frequency.value=2600;peak.Q.value=1.15;peak.gain.value=6;
-    const gain=trackVoiceNode(context.createGain());gain.gain.value=.82;tail.connect(high);high.connect(peak);peak.connect(gain);tail=gain;
   }
   const lowpass=trackVoiceNode(context.createBiquadFilter());lowpass.type='lowpass';lowpass.frequency.value=6500;filter=lowpass;
   tail.connect(lowpass);lowpass.connect(node);

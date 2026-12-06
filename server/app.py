@@ -20,7 +20,7 @@ from tailscale_manager import TailscaleManager
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.17-n1'
+SERVER_VERSION = '0.2.18-n1'
 
 
 
@@ -846,6 +846,9 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     async def worklet(request):
         return web.FileResponse(ROOT / 'static' / 'pcm-worklet.js',headers={'Cache-Control':'no-cache'})
 
+    async def natural_voice(request):
+        return web.FileResponse(ROOT / 'static' / 'natural-voice.js', headers={'Cache-Control':'no-cache'})
+
     async def lifetime(app):
         task = asyncio.create_task(radio.watchdog())
         yield
@@ -869,6 +872,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app.router.add_get('/', index)
     app.router.add_get('/local-webview', local_webview)
     app.router.add_get('/pcm-worklet.js', worklet)
+    app.router.add_get('/natural-voice.js', natural_voice)
     app.router.add_post('/login', login)
     app.router.add_get('/api/system', system_status)
     app.router.add_post('/api/settings/tx', update_tx)
