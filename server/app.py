@@ -19,10 +19,16 @@ from transcribe import Transcriber
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
 from signal_monitor import SignalMonitor
 from tailscale_manager import TailscaleManager
+from morse import encode_text, morse_for_recording
+
+try:
+    import edge_tts
+except Exception:  # optional at runtime; the UI also has a browser voice fallback
+    edge_tts = None
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.27-n1'
+SERVER_VERSION = '0.2.28-n1'
 
 
 
@@ -235,8 +241,6 @@ class Radio:
             if normalized not in ('A', 'B'):
                 raise ValueError('VFO 必须是 A 或 B')
             original = await self.read_settings()
-            if not self.settings.get('dual_watch'):
-                raise RuntimeError('请先开启双守候，再选择 PTT VFO')
             original_a = self.settings.get('channel_a')
             original_b = self.settings.get('channel_b')
             expected = 1 if normalized == 'A' else 2
@@ -261,8 +265,6 @@ class Radio:
             if type(channel_id) is not int or not 0 <= channel_id < self.info['channel_count']:
                 raise ValueError('信道编号无效')
             original = await self.read_settings()
-            if not self.settings.get('dual_watch'):
-                raise RuntimeError('请先开启双守候，再修改 A/B 守候信道')
             original_a = self.settings.get('channel_a')
             original_b = self.settings.get('channel_b')
             selected = self.settings.get('selected_vfo')
@@ -445,27 +447,67 @@ class Radio:
             self.status = status_dict(await self.rpc(20))
             if self.owner is not None or self.status.get('is_in_tx'):
                 raise RuntimeError('发射中不能删除设备信道，请松开 PTT 后再试')
-            occupied = {self.settings.get('channel_a')}
-            if self.settings.get('dual_watch'):
-                occupied.add(self.settings.get('channel_b'))
-            if channel_id in occupied:
-                raise RuntimeError('A/B 守候信道正在使用，不能删除；请先把该槽位改到其他信道')
-            _, original = await self.read_channel(channel_id)
-            # Recheck immediately before the destructive write; remote PTT is
-            # held off by operation_lock, while local PTT can change at any time.
+
+            original = await self.read_settings()
+            current = settings_dict(original)
+            original_a = current.get('channel_a')
+            original_b = current.get('channel_b')
+            selected = current.get('selected_vfo')
+            dual = bool(current.get('dual_watch'))
+            references = [side for side, value in (('A', original_a), ('B', original_b))
+                          if value == channel_id]
+
+            # Read the target block before moving any slot. This preserves an
+            # exact recovery point even when the later empty write fails.
+            _, target_block = await self.read_channel(channel_id)
+            alternatives = []
+            for candidate in range(int(self.info.get('channel_count', 0))):
+                if candidate == channel_id or candidate in (original_a, original_b):
+                    continue
+                channel, _ = await self.read_channel(candidate)
+                if channel.rx_freq > 0 or channel.tx_freq > 0 or channel.name_str:
+                    alternatives.append(candidate)
+            needed = 2 if dual and original_a == channel_id and original_b == channel_id else (1 if references else 0)
+            if len(alternatives) < needed:
+                raise RuntimeError('没有足够的安全替代信道，不能删除当前 A/B 正在使用的信道；原配置未改变')
+
+            expected_a, expected_b = original_a, original_b
+            payload = original
+            if references:
+                if 'A' in references:
+                    expected_a = alternatives[0]
+                    payload = patch_channel_slot(payload, 'A', expected_a)
+                if 'B' in references:
+                    expected_b = alternatives[1] if needed == 2 else alternatives[0]
+                    payload = patch_channel_slot(payload, 'B', expected_b)
+                await self._write_settings(
+                    payload, original, 'clear-channel-migrate',
+                    lambda settings: (
+                        settings.get('channel_a') == expected_a
+                        and settings.get('channel_b') == expected_b
+                        and settings.get('selected_vfo') == selected
+                        and bool(settings.get('dual_watch')) == dual
+                        and not settings.get('scan')))
+
+            # Check local PTT again after the slot migration and immediately
+            # before the only destructive radio write.
             self.status = status_dict(await self.rpc(20))
             if self.owner is not None or self.status.get('is_in_tx'):
-                raise RuntimeError('发射中不能删除设备信道，请松开 PTT 后再试')
+                raise RuntimeError('发射中不能删除设备信道；守候设置已安全迁移，目标信道尚未删除')
+
             backup_path = self.backups / f'{time.time_ns()}-clear-ch{channel_id}.json'
-            backup = dict(channel_id=channel_id, payload_hex=original.hex(),
-                          time=time.time(), action='clear_channel')
+            backup = dict(channel_id=channel_id, payload_hex=target_block.hex(),
+                          time=time.time(), action='clear_channel',
+                          migrated_from=dict(channel_a=original_a, channel_b=original_b),
+                          migrated_to=dict(channel_a=expected_a, channel_b=expected_b))
             backup_path.write_text(json.dumps(backup), encoding='utf-8')
-            await self.rpc(14, empty_channel(channel_id, len(original)))
+            await self.rpc(14, empty_channel(channel_id, len(target_block)))
             actual, _ = await self.read_channel(channel_id)
             if actual.rx_freq != 0 or actual.tx_freq != 0 or actual.name_str != '':
-                raise RuntimeError('删除后读回仍非空，请检查电台；原始信道块已备份')
+                raise RuntimeError('删除后读回仍非空，请检查电台；守候设置已迁移，原始信道块已备份')
             await self.broadcast(self.snapshot())
-            return dict(channel=channel_id, backup=backup_path.name)
+            return dict(channel=channel_id, backup=backup_path.name,
+                        migrated_to=dict(channel_a=expected_a, channel_b=expected_b))
 
     async def _select_a_channel(self, channel_id):
         """Set channel A and select A, preserving the B slot."""
@@ -719,7 +761,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     if not valid_token(gateway_token) or not valid_token(control_token) or any(t.startswith('REPLACE_') for t in (gateway_token, control_token)):
         raise ValueError('网关密钥和控制台密钥都必须为 6～32 个可打印字符，且不能包含空白或换行')
     if tx_enabled is None:
-        tx_enabled = os.environ.get('TX_ENABLED', 'false').lower() == 'true'
+        tx_enabled = os.environ.get('TX_ENABLED', 'true').lower() == 'true'
     if secure_cookie is None:
         secure_cookie = os.environ.get('SECURE_COOKIE', 'true').lower() == 'true'
     env_path = Path(env_file or os.environ.get('ENV_FILE', '/opt/n7500/.env'))
@@ -1040,6 +1082,17 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             if not radio.recording:
                                 radio.recorder.close()
                             await radio.broadcast(radio.snapshot())
+                        elif action == 'monitor_set':
+                            enabled = data.get('enabled')
+                            if type(enabled) is not bool:
+                                raise ValueError('APRS / 信令识别开关必须是布尔值')
+                            frequency = data.get('frequency', radio.signal_monitor.snapshot().get('frequency'))
+                            radio.signal_monitor.set_enabled(enabled, frequency)
+                            await radio.broadcast(radio.snapshot())
+                            with contextlib.suppress(ConnectionError):
+                                await ws.send_json(dict(type='ok', message=(
+                                    'APRS / 信令识别已开启，监听频率 %.3f MHz' % radio.signal_monitor.snapshot()['frequency']
+                                    if enabled else 'APRS / 信令识别已关闭，分析缓存已清空')))
                         elif action == 'monitor_clear':
                             radio.signal_monitor.clear()
                             await radio.broadcast(radio.snapshot())
@@ -1099,8 +1152,76 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
 
     async def files(request):
         authenticated(request)
-        radio.transcriber.start_warmup()
         return web.json_response(radio.recorder.files(), headers={'Cache-Control': 'no-store'})
+
+    async def tts_preview(request):
+        origin(request)
+        authenticated(request)
+        if edge_tts is None:
+            raise web.HTTPServiceUnavailable(text='服务器语音组件未安装，请使用浏览器本机语音试听')
+        try:
+            data = await request.json()
+        except Exception:
+            raise web.HTTPBadRequest(text='试听内容不是有效 JSON')
+        text = str(data.get('text') or '').strip()
+        if not text or len(text) > 240:
+            raise web.HTTPBadRequest(text='文字转语音内容需为 1 至 240 个字符')
+        voices = {
+            'xiaoxiao': 'zh-CN-XiaoxiaoNeural',
+            'xiaoyi': 'zh-CN-XiaoyiNeural',
+            'yunxi': 'zh-CN-YunxiNeural',
+            'yunjian': 'zh-CN-YunjianNeural',
+        }
+        voice = voices.get(str(data.get('voice') or 'xiaoxiao'), voices['xiaoxiao'])
+        rate = str(data.get('rate') or '+0%')
+        pitch = str(data.get('pitch') or '+0Hz')
+        if not re.fullmatch(r'[+-][0-9]{1,2}%', rate):
+            raise web.HTTPBadRequest(text='语速参数无效')
+        if not re.fullmatch(r'[+-][0-9]{1,2}Hz', pitch):
+            raise web.HTTPBadRequest(text='音调参数无效')
+        try:
+            audio = bytearray()
+            communicator = edge_tts.Communicate(text, voice=voice, rate=rate, pitch=pitch)
+            async for chunk in communicator.stream():
+                if chunk.get('type') == 'audio':
+                    audio.extend(chunk.get('data', b''))
+            if not audio:
+                raise RuntimeError('语音服务未返回音频')
+        except Exception as exc:
+            LOG.warning('TTS preview failed: %s', exc)
+            raise web.HTTPGatewayTimeout(text='语音试听失败，请检查 N1 网络后重试或使用浏览器本机语音')
+        return web.Response(body=bytes(audio), content_type='audio/mpeg',
+                            headers={'Cache-Control': 'no-store'})
+
+    async def morse_encode(request):
+        origin(request)
+        authenticated(request)
+        try:
+            data = await request.json()
+        except Exception:
+            raise web.HTTPBadRequest(text='摩尔斯内容不是有效 JSON')
+        text = str(data.get('text') or '').strip()
+        if not text or len(text) > 80:
+            raise web.HTTPBadRequest(text='摩尔斯内容需为 1 至 80 个字符')
+        encoded = encode_text(text)
+        if not encoded:
+            raise web.HTTPBadRequest(text='没有可转换的字母、数字或常用符号')
+        return web.json_response({'text': encoded}, headers={'Cache-Control': 'no-store'})
+
+    async def morse_decode(request):
+        origin(request)
+        authenticated(request)
+        name = request.match_info['name']
+        if not re.fullmatch(r'\d{8}T\d{6}-(rx|tx)-[a-f0-9]{8}\.wav', name):
+            raise web.HTTPNotFound()
+        file = radio.recorder.directory / name
+        if not file.is_file() or file in {v[2] for v in radio.recorder.active.values()}:
+            raise web.HTTPNotFound()
+        try:
+            text = await asyncio.to_thread(morse_for_recording, file)
+        except RuntimeError as exc:
+            raise web.HTTPUnprocessableEntity(text=str(exc))
+        return web.json_response({'name': name, 'text': text}, headers={'Cache-Control': 'no-store'})
 
     async def download(request):
         authenticated(request)
@@ -1180,6 +1301,9 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app.router.add_get('/recordings', files)
     app.router.add_get('/recordings/{name}', download)
     app.router.add_post('/recordings/{name}/transcribe', transcribe)
+    app.router.add_post('/recordings/{name}/morse', morse_decode)
+    app.router.add_post('/api/morse', morse_encode)
+    app.router.add_post('/api/tts', tts_preview)
     return app
 
 

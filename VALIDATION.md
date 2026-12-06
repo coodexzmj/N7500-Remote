@@ -1,9 +1,39 @@
 # 验证记录
 
-验证日期：2026-12-06
-发布版本：`0.2.27-n1`（服务端/网页 `0.2.27-n1`，安卓 APK `0.2.4-n1`）
+验证日期：2026-12-07
+发布版本：`0.2.28-n1`（服务端/网页 `0.2.28-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.2.28 发射工具、APK 操控台与录音菜单
+
+本版把文字转语音、摩尔斯工具、APK 操控台与苹果风格菜单、发射许可管理、录音三点菜单、APRS 独立频率/开关、iPhone PTT 预热、双守候显示修复和 13 档自然变声合并为一次测试与一次 N1 部署。未触发真实 RF 发射。
+
+```text
+PASS: 56 Python regression tests in 10.680s
+PASS: Node worklet, page syntax, TTS/Morse controls, recording menu, APK entry and 13-preset checks
+PASS: Python syntax compilation
+PASS: N1 login returns HTTP 200
+PASS: N1 LAN and Tailscale Serve root return HTTP 200
+PASS: N1 /api/system reports 0.2.28-n1
+PASS: N1 gateway connected and ready; Tailscale online and Serve enabled
+PASS: N1 radio tx_enabled=true and ptt_active=false
+PASS: N1 /api/morse authenticated conversion returns expected code
+PASS: N1 /api/tts returns audio/mpeg for the preview template
+PASS: N1 edge-tts reports 7.2.3
+```
+
+- N1 部署前备份位于 `/data/n7500-server/backups/pre-0.2.28-n1-final-20261207-015150`；包含旧版服务文件、远程页、本机页和 `.env`，用于回滚。
+- 本轮覆盖 `app.py`、`audio.py`、`morse.py`、`signal_monitor.py`、`requirements.txt`、`static/index.html` 和 `static/local-webview.html`；只重启 N1 网页服务，未重启 tailscaled，未 force-stop APK。
+- 部署后远程页 SHA-256 为 `068ED2BEFEE685AF76B0667AC82C6B0546AB48BE57949B01612F28F4ECDCCE6E`，本机 WebView 页为 `D55CFB6283518301AEA5B5C93B8F53A2BF149F6029E8CA5DC63E89294F4BC7CC`，与本地源文件一致。
+- 390×844 手机检查确认五个页签一行、无横向溢出；信道与频率页固定一屏、无上下滚动，信道下拉可用；录音页首屏显示最近 30 条，初始 `audio=0`，三点菜单实际可打开。
+- 桌面检查确认 Live Radio 与远程讲话模块尺寸对齐，信道与频率页布局正常。
+- APK `0.2.5-n1` / versionCode 7 已覆盖安装；主页面“打开操控台”可进入本机控制台，苹果风格分组菜单显示连接、发射许可、控制密钥和 Tailscale；拒绝麦克风后仍可进入只读控制台。
+- 13 档自然变声为原声、4 档甜蜜女生、2 档萝莉音、2 档御姐音和 4 档低沉男声；机器人电子音已移除。自动测试只验证音频图、预设接线和 TX-only 边界，真实 RF 音色仍需人工试听。
+- 录音三点菜单提供语音转文字、摩尔斯解码、下载 WAV；进入录音页不再静默批量转写，也不自动下载 WAV。摩尔斯生成与录音解码均不触发 PTT。
+- 文字转语音 4 模板和摩尔斯试听只在浏览器本机播放，不写入电台，也尚未接入调制发射链路。
+- APRS 独立频率和开关已完成代码与页面检查；真实空中弱信号、误报率和多路径表现仍需现场确认，当前不支持 9600 baud APRS、DCS 和数字集群信令。
+- 设备信道删除通过自动测试和非破坏性冒烟检查，没有删除真实有频信道；真实设备删除仍需使用者明确确认后单独操作。
 
 ## 0.2.27 APRS / 信令识别
 
@@ -569,11 +599,16 @@ test_slow_audio_listener_does_not_block_fast_listener_or_recording ... ok
 - **安卓 APK `0.2.4-n1` 当前源码构建、签名与覆盖安装：通过。**
 - **N1 本机回环连接、管理模块显示、页面可达性与 Tailscale Serve：通过。**
 - **N1 `0.2.19-n1` 双守候、手动发射信道、信道名与空信道显示：通过。**
+- **`0.2.28-n1` TTS/Morse 接口、录音三点菜单、APRS 独立频率/开关、13 档自然变声和手机/桌面页面：自动与 N1 冒烟通过。**
+- **安卓 APK `0.2.5-n1` / versionCode 7 构建、签名、覆盖安装、操控台入口和无麦克风只读流程：通过。**
 - **`0.2.27-n1` APRS/DTMF/CTCSS 合成信号、只读边界、来源标注、历史与五页签移动布局：通过。**
+- **N1 `0.2.28-n1` 登录、版本、网关、Tailscale、摩尔斯与文字转语音接口冒烟：通过。**
 - **N1 `0.2.27-n1` 识别器专项、页面可达性与 `monitor_clear` 冒烟：通过。**
 - **真实 APRS/DTMF/CTCSS 空中信号、弱信号误报率与多路径表现：待现场人工确认；不宣称支持 9600 baud APRS、DCS 或数字集群信令。**
 - **PTT/发射现场人工测试：使用者的既有反馈为通过；本次升级未重复触发真实发射。**
+- **文字转语音和摩尔斯：本机试听通过；尚未接入 TX 调制链路。**
 - **PTT 变声：自动边界与生命周期检查通过；真实 N7500 RF 音色人工试听待复验。**
 - **N1 Python 3.10 大突发专项：待实机重跑。**
 - **iPhone 远程接收人耳闭环：待最终复验。**
+- **真实信道删除：未删除真实有频信道，待明确确认后单独操作。**
 - **仓库不附 APK 二进制。**

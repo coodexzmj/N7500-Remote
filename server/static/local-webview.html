@@ -13,7 +13,7 @@
 .tabs{display:flex;background:rgba(118,118,128,.12);border-radius:14px;padding:4px;margin-bottom:14px}.tab{flex:1;border:0;border-radius:11px;background:transparent;color:var(--secondary);padding:11px 8px;font-size:14px;font-weight:650}.tab.active{background:var(--surface);color:var(--label);box-shadow:0 2px 8px rgba(0,0,0,.08)}
 .card{background:var(--surface);border:1px solid var(--sep);border-radius:20px;padding:18px;margin-bottom:13px;box-shadow:var(--shadow)}.kicker{font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--tertiary);font-weight:700}.title-row{display:flex;align-items:flex-start;justify-content:space-between}.title{font-size:17px;font-weight:700;margin:4px 0 0}.pill{display:inline-flex;align-items:center;border-radius:999px;padding:6px 9px;background:rgba(118,118,128,.12);font-size:11px;color:var(--secondary);white-space:nowrap}.pill.good{background:rgba(48,209,88,.16);color:var(--green)}.pill.warn{background:rgba(255,159,10,.17);color:var(--orange)}.pill.bad{background:rgba(255,69,58,.16);color:var(--red)}.dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block;margin-right:6px}
 .frequency{font-size:35px;font-weight:750;letter-spacing:-1.8px;margin:21px 0 3px}.frequency small{font-size:12px;color:var(--secondary);font-weight:600;letter-spacing:0}.txfreq{font-size:12px;color:var(--secondary);margin-bottom:16px}.bars{height:7px;border-radius:8px;background:var(--surface-2);overflow:hidden}.bar{height:100%;width:0;background:linear-gradient(90deg,#30d158,#ffcc00,#ff9f0a);border-radius:8px}.bar-label{font-size:11px;color:var(--secondary);display:flex;justify-content:space-between;margin-top:6px}
-.section-label{font-size:11px;font-weight:650;color:var(--secondary);margin:0 0 6px}.field{width:100%;height:46px;border:1px solid var(--sep);border-radius:12px;background:var(--surface-2);color:var(--label);padding:0 12px;outline:none}.voice-wrap{margin:15px 0 10px}.ptt{width:100%;min-height:94px;border:1px solid rgba(215,0,21,.2);border-radius:20px;background:rgba(215,0,21,.09);color:var(--red);font-size:19px;font-weight:750;touch-action:none;user-select:none;-webkit-user-select:none}.ptt:disabled{opacity:.48}.ptt.on{background:var(--red);color:#fff;transform:scale(.985)}.hint{font-size:12px;color:var(--secondary);line-height:1.55;margin:11px 0 0}.message{font-size:12px;line-height:1.45;margin:10px 0 0;color:var(--secondary)}.message.error{color:var(--red)}
+.section-label{font-size:11px;font-weight:650;color:var(--secondary);margin:0 0 6px}.field{width:100%;height:46px;border:1px solid var(--sep);border-radius:12px;background:var(--surface-2);color:var(--label);padding:0 12px;outline:none}.voice-wrap{margin:15px 0 10px}.ptt{width:100%;min-height:94px;border:1px solid rgba(215,0,21,.2);border-radius:20px;background:rgba(215,0,21,.09);color:var(--red);font-size:19px;font-weight:750;touch-action:none;user-select:none;-webkit-user-select:none}.ptt:disabled{opacity:.48}.ptt.on{background:var(--green);border-color:rgba(48,209,88,.35);color:#fff;transform:scale(.985);box-shadow:0 8px 24px rgba(48,209,88,.22)}.hint{font-size:12px;color:var(--secondary);line-height:1.55;margin:11px 0 0}.message{font-size:12px;line-height:1.45;margin:10px 0 0;color:var(--secondary)}.message.error{color:var(--red)}
 .actions{display:flex;margin:0 -4px}.actions button{flex:1;margin:0 4px;min-height:44px;border:0;border-radius:12px;background:var(--surface-2);color:var(--label);font-weight:650}.primary{background:var(--blue)!important;color:#fff!important}.secondary{border:1px solid var(--sep)!important;background:transparent!important}.listen{margin-top:13px;width:100%;min-height:48px;border:1px solid var(--sep);border-radius:13px;background:var(--surface-2);color:var(--label);font-weight:650}.listen.on{color:var(--green);background:rgba(48,209,88,.1)}
 .grid2{display:flex;flex-wrap:wrap;margin:0 -5px}.metric{width:50%;padding:5px}.metric .box{height:100%;padding:12px;border-radius:13px;background:var(--surface-2)}.metric .key{font-size:10px;color:var(--secondary);font-weight:650}.metric .value{font-size:13px;font-weight:650;margin-top:4px;word-break:break-all}.status-list .row{display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--sep)}.status-list .row:last-child{border:0}.status-list .row span:first-child{font-size:13px;color:var(--secondary)}.status-list .row span:last-child{font-size:13px;font-weight:650;text-align:right;max-width:58%}
 .login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:22px}.login-card{width:100%;max-width:420px;background:var(--surface);border-radius:24px;padding:26px;border:1px solid var(--sep)}.login-card h2{font-size:23px;margin:0 0 7px}.login-card p{font-size:12px;color:var(--secondary);line-height:1.6}.login-card input{margin:13px 0}.login-card button{width:100%;height:48px;border:0;border-radius:13px;background:var(--blue);color:#fff;font-weight:700}.error{color:var(--red);font-size:12px;margin-top:10px}.footer-link{display:block;text-align:center;color:var(--blue);font-size:12px;text-decoration:none;padding:13px}
@@ -26,7 +26,7 @@
   <nav class="tabs"><button class="tab active" id="tabControl" type="button">控制</button><button class="tab" id="tabStatus" type="button">状态</button></nav>
   <section id="controlPanel">
     <article class="card"><div class="title-row"><div><div class="kicker">Live radio</div><div class="title" id="modeText">等待电台</div></div><div><span class="pill" id="radioPill"><span class="dot"></span>检测中</span></div></div><div class="frequency" id="frequencyText">— <small>MHz · RX</small></div><div class="txfreq" id="txFrequencyText">TX — MHz</div><div class="bars"><div class="bar" id="rssiBar"></div></div><div class="bar-label"><span id="rssiText">RSSI 不可用</span><span id="firmwareText"></span></div></article>
-    <article class="card"><div class="title-row"><div><div class="kicker">Transmit</div><div class="title">远程讲话</div></div><span class="pill" id="txPill">只读</span></div><div class="voice-wrap"><div class="section-label">变声效果 · 下次发射生效</div><select class="field" id="voiceEffect"><option value="original">原声</option><option value="sweetA">甜蜜女生 A · 自然清亮</option><option value="sweetB">甜蜜女生 B · 柔甜明亮</option><option value="sweetC">甜蜜女生 C · 年轻甜妹</option><option value="sweetD">甜蜜女生 D · 声腔微收</option><option value="loliA">萝莉音 A · 软甜萝莉</option><option value="loliB">萝莉音 B · 清脆萝莉</option><option value="matureA">御姐音 A · 温柔御姐</option><option value="matureB">御姐音 B · 气质御姐</option><option value="deepA">低沉男声 A · 自然沉稳</option><option value="deepB">低沉男声 B · 厚重成熟</option><option value="deepC">低沉男声 C · 电台低音</option><option value="deepD">低沉男声 D · 声腔微放</option><option value="robot">机器人</option></select></div><button class="ptt" id="pttButton" type="button" disabled>按住讲话 · PTT</button><p class="hint" id="pttHint">等待服务器与电台就绪</p><p class="message" id="pttMessage"></p></article>
+    <article class="card"><div class="title-row"><div><div class="kicker">Transmit</div><div class="title">远程讲话</div></div><span class="pill" id="txPill">只读</span></div><div class="voice-wrap"><select class="field" id="voiceEffect"><option value="original">原声</option><option value="sweetA">甜蜜女生 A · 自然清亮</option><option value="sweetB">甜蜜女生 B · 柔甜明亮</option><option value="sweetC">甜蜜女生 C · 年轻甜妹</option><option value="sweetD">甜蜜女生 D · 声腔微收</option><option value="loliA">萝莉音 A · 软甜萝莉</option><option value="loliB">萝莉音 B · 清脆萝莉</option><option value="matureA">御姐音 A · 温柔御姐</option><option value="matureB">御姐音 B · 气质御姐</option><option value="deepA">低沉男声 A · 自然沉稳</option><option value="deepB">低沉男声 B · 厚重成熟</option><option value="deepC">低沉男声 C · 电台低音</option><option value="deepD">低沉男声 D · 声腔微放</option></select></div><button class="ptt" id="pttButton" type="button" disabled>按住讲话 · PTT</button><p class="hint" id="pttHint">等待服务器与电台就绪</p><p class="message" id="pttMessage"></p></article>
     <article class="card"><div class="title-row"><div><div class="kicker">Band</div><div class="title">接收与信道</div></div><span class="pill" id="channelPill">等待载入</span></div><div class="section-label" style="margin-top:17px">A/B 状态</div><div id="currentChannel" class="hint" style="margin-top:0">等待电台</div><div class="section-label" style="margin-top:15px">双守候</div><div class="actions" style="margin-top:8px"><button class="secondary" id="dualWatch" type="button">开启双守候</button></div><p class="hint" id="dualWatchNote" style="margin:8px 0 0">双守候关闭：A 路为当前信道。</p><div class="section-label" style="margin-top:15px">PTT 主发射 VFO</div><div class="actions" style="margin-top:8px"><label style="flex:1;display:inline-flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--sep);border-radius:12px"><input type="radio" name="pttVfo" id="pttVfoA" value="A" checked style="margin-right:6px">A 路</label><label style="flex:1;display:inline-flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--sep);border-radius:12px"><input type="radio" name="pttVfo" id="pttVfoB" value="B" style="margin-right:6px">B 路</label></div><div class="section-label" style="margin-top:15px">A 路守候信道</div><select class="field" id="slotASelect"></select><div class="actions" style="margin-top:8px"><button class="secondary" id="slotAApply" type="button">写入 A 路</button></div><div class="section-label" style="margin-top:15px">B 路守候信道</div><select class="field" id="slotBSelect"></select><div class="actions" style="margin-top:8px"><button class="secondary" id="slotBApply" type="button">写入 B 路</button></div><div class="section-label" style="margin-top:15px">信道名称 · 最多 10 字节</div><select class="field" id="channelSelect"></select><input class="field" id="channelName" maxlength="10" placeholder="例如 中继A，留空可清除" autocomplete="off" style="margin-top:8px"><div class="actions" style="margin-top:10px"><button class="secondary" id="channelNameSave" type="button">修改信道名</button></div><button class="listen" id="listenButton" type="button">开始收听</button><p class="message" id="channelMessage"></p></article>
     <article class="card"><div class="kicker">Connection</div><div class="title">链路状态</div><div class="status-list" style="margin-top:9px"><div class="row"><span>N1 网页服务</span><span id="serverStatus">检测中</span></div><div class="row"><span>蓝牙网关</span><span id="gatewayStatus">检测中</span></div><div class="row"><span>电台</span><span id="radioStatus">检测中</span></div><div class="row"><span>发射许可</span><span id="permissionStatus">检测中</span></div><div class="row"><span>自动录音</span><span id="recordingStatus">检测中</span></div><div class="row"><span>当前变声</span><span id="voiceStatus">原声</span></div></div></article>
     <article class="card"><div class="kicker">Tailscale</div><div class="title">私有远程入口</div><div class="grid2" style="margin-top:12px"><div class="metric"><div class="box"><div class="key">运行状态</div><div class="value" id="tsRunning">—</div></div></div><div class="metric"><div class="box"><div class="key">设备名称</div><div class="value" id="tsHostname">—</div></div></div><div class="metric"><div class="box"><div class="key">Tailnet 地址</div><div class="value" id="tsIps">—</div></div></div><div class="metric"><div class="box"><div class="key">Serve</div><div class="value" id="tsServe">—</div></div></div></div><p class="hint">Tailscale 登录和 Serve 启用在远程操作界面的 Tailscale 模块完成；本机兼容页只显示状态，不改变现有联通逻辑。</p></article>
@@ -326,8 +326,8 @@ if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.expor
 <script>
 (function(){
   "use strict";
-  var state=null,controlWs=null,retryTimer=null,loginBusy=false,held=false,starting=false,active=false,granted=false,startSent=false;
-  var pttContext=null,micStream=null,micSource=null,micFilter=null,micProcessor=null,micMute=null,voiceNodes=[],robotOsc=null;
+  var state=null,controlWs=null,retryTimer=null,loginBusy=false,held=false,starting=false,active=false,granted=false,startSent=false,playStats=null,playStatsAt=0;
+  var pttContext=null,micStream=null,micSource=null,micFilter=null,micProcessor=null,micMute=null,voiceNodes=[];
   var VOICE_PRESETS={
     sweetA:{pitch:1.122,formant:1,filters:[{type:'highpass',frequency:140,q:.7},{type:'peaking',frequency:2300,q:1,gain:4},{type:'peaking',frequency:3600,q:1.2,gain:2}],gain:.84},
     sweetB:{pitch:1.189,formant:1,filters:[{type:'highpass',frequency:160,q:.7},{type:'lowshelf',frequency:280,gain:-1},{type:'peaking',frequency:2200,q:1,gain:3.5},{type:'peaking',frequency:3400,q:1.2,gain:2.5}],gain:.82},
@@ -368,7 +368,7 @@ if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.expor
     });
   }
   function showLogin(value){if(retryTimer){clearTimeout(retryTimer);retryTimer=null;}$('appPanel').hidden=true;$('loginPanel').hidden=false;if(value)$('loginError').textContent=value;}
-  function showApp(){$('loginPanel').hidden=true;$('appPanel').hidden=false;}
+  function showApp(){$('loginPanel').hidden=true;$('appPanel').hidden=false;setTimeout(function(){if(!rxSocket)startListening();},0);}
   function login(){
     if(loginBusy)return;var token=$('loginToken').value.replace(/^\s+|\s+$/g,'');if(token.length<6||token.length>32){$('loginError').textContent='请输入 6～32 位控制台访问密钥';return;}
     loginBusy=true;$('loginButton').disabled=true;$('loginError').textContent='正在登录 N1…';
@@ -435,7 +435,11 @@ if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.expor
     if(current){$('frequencyText').innerHTML=current.rx.toFixed(6)+' <small>MHz · RX</small>';text('txFrequencyText','TX '+current.tx.toFixed(6)+' MHz · '+(current.name||'未命名'));}
     else{$('frequencyText').innerHTML='— <small>MHz · RX</small>';text('txFrequencyText','TX — MHz');}
     text('currentChannel',dualWatch?('PTT '+(selectedVfo===2?'B':'A')+' · '+channelLabel(current)+(sameWatchChannel?' · A/B 同信道':receivedA?' · 正在接收 A':receivedB?' · 正在接收 B':' · 等待信号')):channelLabel(current));
-    var rssi=typeof radio.rssi_raw==='number'?radio.rssi_raw:0;$('rssiBar').style.width=String(rssi/15*100)+'%';text('rssiText',typeof radio.rssi_raw==='number'?'RSSI '+radio.rssi_raw+' / 15':'RSSI 不可用');text('firmwareText',info.firmware?'固件 '+info.firmware:'');
+    var levelPercent=Math.max(0,Math.min(100,playStatsAt&&Date.now()-playStatsAt<1800?Number(playStats&&playStats.levelPercent)||0:0));
+    var levelDb=Number(playStats&&playStats.levelDb);
+    $('rssiBar').style.width=levelPercent+'%';
+    text('rssiText',levelPercent?(Math.round(levelPercent)+'%'+(Number.isFinite(levelDb)?' · '+Math.round(levelDb)+' dB':'')):'等待信号');
+    text('firmwareText',info.firmware?'固件 '+info.firmware:'');
     var pttEnabled=!!data.ready&&!!data.tx_enabled&&!data.remote_ptt;
     $('pttButton').disabled=!pttEnabled;pill('txPill',data.tx_enabled?'可手动发射':'只读',data.tx_enabled?'warn':'plain');
     text('pttHint',data.remote_ptt?'PTT 已被其他会话占用':!data.tx_enabled?'真实发射开关未启用':data.ready?'使用 N1 本机 WebView 的麦克风':'等待电台');
@@ -463,11 +467,11 @@ if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.expor
     if(!slotAManual)$('slotASelect').value=String(channelA);
     if(channelB!==null&&!slotBManual)$('slotBSelect').value=String(channelB);
     var channelDisabled=!channels.length||!data.ready||data.remote_ptt;
-    var slotDisabled=channelDisabled||!dualWatch;
+    var slotDisabled=channelDisabled;
     $('channelSelect').disabled=channelDisabled;$('slotASelect').disabled=slotDisabled;$('slotBSelect').disabled=slotDisabled;
     $('slotAApply').disabled=slotDisabled;$('slotBApply').disabled=slotDisabled;
-    $('pttVfoA').disabled=!dualWatch;$('pttVfoB').disabled=!dualWatch;
-    $('pttVfoA').checked=!dualWatch||selectedVfo!==2;$('pttVfoB').checked=dualWatch&&selectedVfo===2;
+    $('pttVfoA').disabled=channelDisabled;$('pttVfoB').disabled=channelDisabled;
+    $('pttVfoA').checked=selectedVfo!==2;$('pttVfoB').checked=selectedVfo===2;
     if(!channelNameDirty)fillChannelName();
     var selectedChannel=findChannel(channels,Number($('channelSelect').value));
     var nameDisabled=channelDisabled||!selectedChannel||selectedChannel.empty;
@@ -485,7 +489,7 @@ if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.expor
   function ensurePttContext(){if(!pttContext){var C=audioContextClass();if(!C)throw new Error('当前 WebView 不支持 Web Audio');pttContext=new C();}if(pttContext.state!=='running'&&pttContext.resume)pttContext.resume();return pttContext;}
   function clearVoiceNodes(){
     for(var i=0;i<voiceNodes.length;i++){if(voiceNodes[i].onaudioprocess)voiceNodes[i].onaudioprocess=null;try{voiceNodes[i].disconnect();}catch(ignore){}}
-    voiceNodes=[];if(robotOsc){try{robotOsc.stop();}catch(ignore){}try{robotOsc.disconnect();}catch(ignore){}robotOsc=null;}
+    voiceNodes=[];
     if(micSource){try{micSource.disconnect();}catch(ignore){}micSource=null;}if(micFilter){try{micFilter.disconnect();}catch(ignore){}micFilter=null;}if(micProcessor){try{micProcessor.disconnect();micProcessor.onaudioprocess=null;}catch(ignore){}micProcessor=null;}if(micMute){try{micMute.disconnect();}catch(ignore){}micMute=null;}
     if(micStream){var tracks=micStream.getTracks?micStream.getTracks():micStream.getAudioTracks();for(var t=0;t<tracks.length;t++){try{tracks[t].stop();}catch(ignore){}}micStream=null;}
   }
@@ -535,7 +539,6 @@ if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.expor
   function voiceGraph(source,kind,destination){
     var tail=source,preset=VOICE_PRESETS[kind];
     if(preset)tail=applyVoicePreset(tail,preset);
-    else if(kind==='robot'){var carrier=addNode(pttContext.createGain());carrier.gain.value=.62;robotOsc=pttContext.createOscillator();robotOsc.type='sine';robotOsc.frequency.value=34;var mod=addNode(pttContext.createGain());mod.gain.value=.38;robotOsc.connect(mod);mod.connect(carrier.gain);robotOsc.start();tail.connect(carrier);tail=carrier;}
     tail.connect(destination);
   }
   function requestMicrophone(){
@@ -573,10 +576,10 @@ if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.expor
     if(data.active&&!held){sendControl({type:'ptt_stop'});return;}active=!!data.active;granted=active;
     if(active){$('pttButton').classList.add('on');$('pttButton').textContent='正在讲话 · 松开结束';message('PTT 已授予，正在发射');}
     else{held=false;clearVoiceNodes();$('pttButton').classList.remove('on');$('pttButton').textContent='按住讲话 · PTT';message('PTT 已结束');}
-    updateVoiceControl();pill('txPill',active?'正在发射':state&&state.tx_enabled?'可手动发射':'只读',active?'bad':state&&state.tx_enabled?'warn':'plain');
+    updateVoiceControl();pill('txPill',active?'正在发射':state&&state.tx_enabled?'可手动发射':'只读',active?'good':state&&state.tx_enabled?'warn':'plain');
   }
   function stopListening(){
-    if(rxSocket){rxSocket.onclose=null;try{rxSocket.close();}catch(ignore){}rxSocket=null;}if(rxContext&&rxContext.suspend)rxContext.suspend();rxNext=0;
+    if(rxSocket){rxSocket.onclose=null;try{rxSocket.close();}catch(ignore){}rxSocket=null;}if(rxContext&&rxContext.suspend)rxContext.suspend();rxNext=0;playStats=null;playStatsAt=0;
     for(var i=0;i<rxNodes.length;i++){try{rxNodes[i].stop();}catch(ignore){}try{rxNodes[i].disconnect();}catch(ignore){}}rxNodes=[];$('listenButton').classList.remove('on');$('listenButton').textContent='开始收听';pill('radioPill',state&&state.ready?'电台在线':'检测中',state&&state.ready?'good':'plain');
   }
   function ensureRxContext(){if(!rxContext){var C=audioContextClass();if(!C)throw new Error('当前 WebView 不支持 Web Audio');rxContext=new C();}if(rxContext.state!=='running'&&rxContext.resume)rxContext.resume();return rxContext;}
@@ -588,8 +591,8 @@ if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.expor
     if(rxSocket)return;try{ensureRxContext();}catch(error){message(error.message,true);return;}
     var protocol=location.protocol==='https:'?'wss://':'ws://';rxSocket=new WebSocket(protocol+location.host+'/audio?format=pcm');rxSocket.binaryType='arraybuffer';
     rxSocket.onopen=function(){$('listenButton').classList.add('on');$('listenButton').textContent='停止收听';pill('radioPill','收听中','good');};
-    rxSocket.onmessage=function(event){if(typeof event.data==='string'){try{var data=JSON.parse(event.data);if(data.type==='audio_format'){rxCodec=data.codec;rxRate=data.rate;}}catch(ignore){}return;}if(event.data instanceof ArrayBuffer&&rxCodec==='pcm')playPcm(event.data);};
-    rxSocket.onclose=function(){rxSocket=null;$('listenButton').classList.remove('on');$('listenButton').textContent='开始收听';if(state&&state.ready)pill('radioPill','电台在线','good');};
+    rxSocket.onmessage=function(event){if(typeof event.data==='string'){try{var data=JSON.parse(event.data);if(data.type==='audio_format'){rxCodec=data.codec;rxRate=data.rate;}else if(data.type==='buffer'){playStats=data;playStatsAt=Date.now();if(state)render(state);}}catch(ignore){}return;}if(event.data instanceof ArrayBuffer&&rxCodec==='pcm')playPcm(event.data);};
+    rxSocket.onclose=function(){rxSocket=null;$('listenButton').classList.remove('on');$('listenButton').textContent='开始收听';playStats=null;playStatsAt=0;if(state)render(state);if(state&&state.ready)pill('radioPill','电台在线','good');};
   }
   function switchTab(status){$('tabControl').className='tab'+(status?'':' active');$('tabStatus').className='tab'+(status?' active':'');$('controlPanel').hidden=status;$('statusPanel').hidden=!status;if(status)loadSystem();}
   $('loginButton').onclick=login;$('loginToken').onkeydown=function(event){if(event.keyCode===13)login();};
@@ -610,7 +613,6 @@ if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.expor
     try{
       if(!state.ready)throw new Error('请等待电台就绪后再修改守候信道');
       if(state.remote_ptt||(state.radio&&state.radio.is_in_tx))throw new Error('发射中不能切换信道，请先结束发射');
-      if(!((state.settings||{}).dual_watch||state.dual_watch))throw new Error('请先开启双守候，再修改 A/B 守候信道');
       var id=Number($(side==='A'?'slotASelect':'slotBSelect').value);if(id!==id)throw new Error('请先选择信道');
       channelMessage('正在把 '+side+' 路守候信道切换到第 '+(id+1)+' 信道，PTT VFO 不变…');
       sendControl({type:'set_watch_channel',side:side,channel:id});
@@ -622,7 +624,6 @@ if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.expor
     if(!state)return;
     try{
       if(!state.ready)throw new Error('请等待电台就绪后再选择 PTT VFO');
-      if(!((state.settings||{}).dual_watch||state.dual_watch))throw new Error('请先开启双守候，再选择 PTT VFO');
       channelMessage('正在把 PTT 主发射切换到 VFO '+vfo+'…');
       sendControl({type:'select_tx_vfo',vfo:vfo});
     }catch(error){channelMessage(error.message,true);}

@@ -448,8 +448,10 @@ def analyze_pcm(pcm, source=None, rate=RATE):
 class SignalMonitor:
     """Bounded, non-blocking background analyzer for received audio bursts."""
 
-    def __init__(self, rate=RATE):
+    def __init__(self, rate=RATE, enabled=True, frequency=144.640):
         self.rate = rate
+        self._enabled = bool(enabled)
+        self._frequency = float(frequency)
         self.max_bytes = int(rate * 2 * MAX_BURST_SECONDS)
         self._pending = bytearray()
         self._pending_source = None
@@ -468,7 +470,7 @@ class SignalMonitor:
         self._worker.start()
 
     def feed(self, pcm, source=None):
-        if np is None or not pcm:
+        if np is None or not pcm or not self._enabled:
             return
         with self._lock:
             if self._pending_source is None:
@@ -481,6 +483,8 @@ class SignalMonitor:
                 del self._pending[:len(self._pending) - self.max_bytes]
 
     def finish(self, source=None):
+        if not self._enabled:
+            return False
         with self._lock:
             if not self._pending:
                 return False
@@ -545,6 +549,19 @@ class SignalMonitor:
         with self._lock:
             return self._revision
 
+    def set_enabled(self, enabled, frequency=None):
+        enabled = bool(enabled)
+        frequency = None if frequency is None else float(frequency)
+        if frequency is not None and not 130.0 <= frequency <= 500.0:
+            raise ValueError('监听频率必须在 130.000 至 500.000 MHz 之间')
+        with self._lock:
+            self._enabled = enabled
+            if frequency is not None:
+                self._frequency = frequency
+            self._revision += 1
+        if not enabled:
+            self.clear()
+
     def clear(self):
         with self._lock:
             self._generation += 1
@@ -568,6 +585,8 @@ class SignalMonitor:
             latest_dtmf = next((event for event in events if event.get('kind') == 'dtmf'), None)
             latest_ctcss = next((event for event in events if event.get('kind') == 'ctcss'), None)
             return dict(available=np is not None,
+                        enabled=self._enabled,
+                        frequency=round(self._frequency, 3),
                         analyzing=self._busy,
                         pending_seconds=round(len(self._pending) / (self.rate * 2), 2),
                         last_source=self._last_source,
@@ -576,6 +595,6 @@ class SignalMonitor:
                         error=self._error,
                         revision=self._revision,
                         event_count=self._total_events,
-                        capabilities=['APRS 1200 baud', 'AX.25', 'DTMF', 'CTCSS'],
+                        capabilities=['APRS 1200 baud', 'Bell 202', 'AX.25', 'DTMF', 'CTCSS'],
                         events=events[:24],
                         latest=dict(aprs=latest_aprs, dtmf=latest_dtmf, ctcss=latest_ctcss))

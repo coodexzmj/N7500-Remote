@@ -383,7 +383,7 @@ html{scroll-behavior:smooth}
 .quick-nav a:hover{background:var(--surface-3);color:var(--tint);transform:translateY(-1px)}
 #channelsSection,#recordingsSection,#n1Settings,#controlTokenSection,#tailscaleSection{scroll-margin-top:100px}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation-duration:.01ms!important}}
-@media (max-width:900px){
+@media (max-width:760px){
   .hero-grid,.content-grid{grid-template-columns:1fr}
   .device-grid{grid-template-columns:1fr 1fr}
   .tailscale-layout{grid-template-columns:1fr}
@@ -485,7 +485,7 @@ body::before{display:none}
 @media (max-width:680px){.theme-toggle{width:39px;height:39px;bottom:calc(11px + env(safe-area-inset-bottom));top:auto;right:calc(10px + env(safe-area-inset-right))}}
 
 .status-hero .live-status-pills{
-  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;
+  display:grid;grid-template-columns:1fr;gap:6px;
   width:100%;margin-left:0;
 }
 .status-hero .live-status-pills .status-pill{
@@ -575,7 +575,7 @@ body::before{display:none}
 .live-meter-row strong{color:var(--label);font-size:10px;font-variant-numeric:tabular-nums}
 .live-channel .meter{height:5px;margin-top:3px;background:var(--surface-3)}
 .live-channel-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;margin-top:6px}
-.live-channel-actions select{min-height:32px;font-size:10.5px}
+.live-channel-actions select{min-width:0;width:100%;min-height:32px;font-size:10.5px;position:relative;z-index:2;touch-action:manipulation}
 .live-channel-actions .secondary{min-height:32px;padding:5px 8px;font-size:10.5px;white-space:nowrap}
 .live-channel.watch-active,.live-channel.primary-watch{
   border-color:rgba(0,122,255,.48);background:rgba(10,132,255,.10);
@@ -583,7 +583,7 @@ body::before{display:none}
 }
 .live-channel.watch-active .live-role,.live-channel.primary-watch .live-role{color:var(--tint)}
 .live-channel.disabled{
-  opacity:.92;border-style:dashed;border-color:rgba(120,120,128,.48);background:var(--surface-3);color:var(--secondary);
+  opacity:1;border-style:dashed;border-color:rgba(120,120,128,.62);background:rgba(120,120,128,.16);color:var(--secondary);
 }
 .live-channel.disabled .live-role{color:var(--tertiary)}
 .live-channel.disabled .live-channel-head strong,
@@ -651,7 +651,7 @@ select:focus,.input:focus{outline:0;border-color:rgba(0,122,255,.5);box-shadow:0
 footer{padding-top:24px;max-width:920px}
 dialog{border-radius:26px}
 
-@media (max-width:960px){
+@media (max-width:760px){
   .shell{width:min(100% - 28px,1180px)}
   .hero-grid,.control-grid{grid-template-columns:1fr}
   .status-hero,.ptt-card{min-height:auto}
@@ -749,7 +749,7 @@ dialog{border-radius:26px}
 .tab-panel{scroll-margin-top:78px}
 .control-panel .hero-grid{margin-bottom:0}
 .control-panel .stack{align-content:start}
-.recording-panel{width:min(820px,100%);margin:0 auto}
+.recording-panel{width:100%;margin:0 auto}
 .status-panel .device-grid,.status-panel .manage-grid{margin-bottom:0}
 .status-panel #n1Settings{margin-top:0}
 .device-card{padding:16px 17px;border-radius:22px}
@@ -766,6 +766,107 @@ dialog{border-radius:26px}
   .recording-panel{width:100%}
 }
 
+
+/* v0.2.28 layout and control refinements */
+.control-panel{grid-template-columns:minmax(0,1fr);gap:3px}
+.control-panel .hero-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-bottom:0;align-items:stretch}
+#radioerror:empty{display:none}
+.hero-grid{align-items:stretch}
+.status-hero,.ptt-card{height:auto}
+.live-status-pills{display:grid!important;grid-template-columns:1fr;gap:5px;width:100%;margin-left:0}
+.live-status-line{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;min-width:0}
+.live-status-line.status-line-sub{grid-template-columns:repeat(4,minmax(0,1fr))}
+.live-status-line .status-pill{width:100%;min-width:0;justify-content:flex-start;overflow:hidden}
+.live-status-line .status-pill>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.live-toolbar{margin-top:8px}
+.live-channel-grid{margin-top:8px}
+.ptt-action-grid{grid-template-columns:minmax(0,4fr) minmax(80px,1fr)}
+.ptt-voice-inline{display:flex}
+.ptt-voice-inline select{height:100%;min-height:104px;padding:8px;text-align:left;white-space:normal;font-size:12px;line-height:1.35}
+.voice-tools{margin-top:12px;padding:11px 12px;border:1px solid var(--separator);border-radius:14px;background:var(--surface-2)}
+.voice-tools-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.voice-tools-head strong{display:block;font-size:12px}
+.voice-tools-head .card-kicker{margin:0 0 1px}
+.tool-safety{font-size:9.5px;color:var(--secondary);white-space:nowrap}
+.voice-tool-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,.36fr) auto;gap:6px;margin-top:6px}
+.voice-tool-row:last-of-type{grid-template-columns:minmax(0,1fr) auto auto}
+.voice-tool-row .input,.voice-tool-row select,.voice-tool-row button{min-height:36px;padding:6px 9px;font-size:11px}
+.morse-output{min-height:24px;margin-top:7px;padding:7px 9px;border-radius:10px;background:var(--surface-solid);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;overflow-wrap:anywhere;color:var(--secondary)}
+.voice-tool-message{min-height:16px;margin:4px 0 0;font-size:10.5px}
+.monitor-controls{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(150px,.7fr) auto;gap:8px;align-items:end;margin:12px 0;padding:10px;border-radius:14px;background:var(--surface-2)}
+.monitor-switch{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
+.monitor-switch strong,.monitor-frequency span{display:block;font-size:11.5px}
+.monitor-switch small{display:block;color:var(--secondary);font-size:9.5px;line-height:1.35}
+.monitor-frequency .input{min-height:36px;margin-top:3px;padding:6px 9px}
+.monitor-controls button{min-height:36px;padding:7px 12px}
+.monitor-source-card.disabled{opacity:.58;filter:grayscale(.65);border-style:dashed}
+.channels-panel .fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+.channels-panel .field-group.full-field{grid-column:1/-1}
+.channels-panel .field-group label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.channels-panel .action-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,.55fr);gap:8px;margin-top:8px}
+.channels-panel .action-row button{width:100%}
+.channels-panel .action-row #fill{order:2}
+.channels-panel .action-row #channelDelete{order:1}
+.channels-panel .channels-summary-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:end}
+.voice-footer{justify-content:flex-start}
+.voice-meta{flex:1}
+.voice-actions{position:relative;flex:0 0 auto}
+.voice-more{min-height:30px;min-width:34px;padding:3px 9px;border-radius:9px;background:var(--surface-2);color:var(--secondary);font-size:17px;line-height:1}
+.voice-more:hover{background:var(--surface-3);color:var(--label)}
+.voice-menu{position:absolute;right:0;bottom:calc(100% + 6px);z-index:20;display:grid;min-width:142px;padding:5px;border:1px solid var(--separator);border-radius:12px;background:var(--surface-solid);box-shadow:0 12px 30px rgba(0,0,0,.18)}
+.voice-menu[hidden]{display:none}
+.voice-menu button,.voice-menu a{display:flex;align-items:center;min-height:34px;padding:6px 9px;border-radius:8px;background:transparent;color:var(--label);font-size:12px;text-align:left;text-decoration:none}
+.voice-menu button:hover,.voice-menu a:hover{background:var(--surface-2);text-decoration:none}
+.recording-summary{max-width:none;width:100%;font-size:11.5px;line-height:1.45}
+.recording-card{overflow:hidden}
+.recording-chat{max-height:min(62vh,560px);overscroll-behavior:contain}
+@media (max-width:680px){
+ .shell{padding-top:calc(6px + env(safe-area-inset-top))}
+ .app-tabbar{margin-bottom:8px}
+ .app-tab{min-height:43px;padding:3px 2px;flex-direction:row;font-size:9.5px;gap:2px}
+ .app-tab svg{width:14px;height:14px}
+ .control-panel .hero-grid{grid-template-columns:minmax(0,1fr)!important;gap:3px!important}
+ .control-panel .status-hero,.control-panel .ptt-card{padding:11px;border-radius:19px}
+ .control-panel .live-status-line{gap:3px}
+ .control-panel .live-status-line.status-line-sub{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+ .control-panel .live-status-line .status-pill{min-height:24px;padding:2px 4px;gap:4px;font-size:9px}
+ .control-panel .live-status-line .status-pill .dot,.control-panel .live-status-line .status-pill .status-dot{width:6px;height:6px}
+ .live-status-line{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .live-status-line.status-line-sub{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .live-channel-grid{margin-top:4px;gap:4px}
+ .live-channel{padding:7px}
+ .ptt-head-row{gap:2px}
+ .ptt-head-actions{gap:3px!important}
+ .ptt-action-grid{margin-top:0;grid-template-columns:minmax(0,4fr) minmax(70px,1fr)}
+ .ptt-voice-inline select{min-height:82px;font-size:9.5px}
+ .ptt-button{min-height:82px!important;font-size:15px}
+ .voice-tools{padding:8px;margin-top:8px}
+ .voice-tool-row,.voice-tool-row:last-of-type{grid-template-columns:minmax(0,1fr) auto}
+ .voice-tool-row select,.voice-tool-row #morsePlay{grid-column:2}
+ .voice-tool-row #ttsPreview{grid-column:1/-1}
+ .monitor-controls{grid-template-columns:1fr auto}
+ .monitor-switch{grid-column:1/-1}
+ .monitor-frequency{min-width:0}
+ .channels-panel{min-height:calc(100dvh - 84px - env(safe-area-inset-top));max-height:calc(100dvh - 84px - env(safe-area-inset-top));overflow:hidden}
+ #channelsSection{gap:3px!important;padding:8px!important}
+ .channels-panel .fields{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ .channels-panel .field-group.full-field{grid-column:1/-1!important}
+ .channels-panel .action-row{grid-template-columns:minmax(0,1fr) minmax(110px,.62fr)!important}
+ .recording-panel{max-width:100%}
+ .recording-card{padding:12px;min-height:0}
+ .recording-chat{max-height:calc(100dvh - 180px - env(safe-area-inset-top));min-height:220px}
+ .recording-summary{font-size:10px;margin:6px 0}
+ .voice-bubble{max-width:calc(100% - 30px)}
+}
+body:has(#panel-channels:not([hidden])){overflow:hidden}
+body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
+@media (orientation:landscape) and (max-height:520px){
+ .hero-grid{grid-template-columns:minmax(0,1.25fr) minmax(320px,.75fr)!important;align-items:stretch}
+ .live-channel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .live-status-line{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .live-status-line.status-line-sub{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .ptt-voice-inline select{min-height:76px}
+}
 </style>
 </head>
 <body>
@@ -816,13 +917,17 @@ dialog{border-radius:26px}
     <article class="card status-hero">
       <div>
         <div class="live-status-pills" id="liveStatusGrid" role="status" aria-label="Live Radio 与实时链路状态">
-          <span class="status-pill live-brand"><span>Live Radio</span></span>
-          <span class="status-pill plain" id="mode"><span class="status-dot plain"></span><span>等待电台</span></span>
-          <span class="status-pill plain" id="headerServer"><span class="dot"></span><span>服务检测中</span></span>
-          <span class="status-pill plain" id="headerTx"><span class="dot"></span><span>发射状态</span></span>
-          <span class="status-pill plain" id="headerListen"><span class="dot"></span><span>接收准备中</span></span>
-          <span class="status-pill plain" id="liveRecording"><span class="dot"></span><span>录音状态</span></span>
-          <span class="status-pill plain" id="liveRxSide"><span class="dot"></span><span>接收侧待机</span></span>
+          <div class="live-status-line status-line-main">
+            <span class="status-pill live-brand"><span>Live Radio</span></span>
+            <span class="status-pill plain" id="mode"><span class="status-dot plain"></span><span>等待电台</span></span>
+            <span class="status-pill plain" id="headerServer"><span class="dot"></span><span>服务检测中</span></span>
+          </div>
+          <div class="live-status-line status-line-sub">
+            <span class="status-pill plain" id="headerListen"><span class="dot"></span><span>接收准备中</span></span>
+            <span class="status-pill plain" id="headerTx"><span class="dot"></span><span>发射状态</span></span>
+            <span class="status-pill plain" id="liveRecording"><span class="dot"></span><span>录音状态</span></span>
+            <span class="status-pill plain" id="liveRxSide"><span class="dot"></span><span>接收侧待机</span></span>
+          </div>
         </div>
         <div class="live-toolbar">
           <button class="secondary" id="dualWatch" type="button">开启双守候</button>
@@ -875,7 +980,6 @@ dialog{border-radius:26px}
             </div>
           </article>
         </div>
-        </div>
       </div>
       <p id="radioerror" class="error radio-error" role="alert" style="margin:8px 0 0"></p>
     </article>
@@ -907,12 +1011,10 @@ dialog{border-radius:26px}
           <span class="status-pill plain" id="pttPrepare"><span class="dot"></span><span>等待准备</span></span>
           <span class="status-pill plain" id="pttPermission"><span class="dot"></span><span>只读</span></span>
         </div>
-        <p class="ptt-hint" id="pttPrepareHint" style="margin:0 0 12px">等待电台状态后自动准备</p>
-        <div class="ptt-action-grid">
+                <div class="ptt-action-grid">
           <button class="ptt-button" id="ptt" type="button" disabled>按住讲话 · PTT</button>
           <div class="ptt-voice-inline">
-            <label for="voiceEffect">变声</label>
-            <select id="voiceEffect" disabled>
+            <select id="voiceEffect" aria-label="选择变声效果" disabled>
               <option value="original">原声</option>
               <option value="sweetA">甜蜜女生 A · 自然清亮</option>
               <option value="sweetB">甜蜜女生 B · 柔甜明亮</option>
@@ -926,11 +1028,33 @@ dialog{border-radius:26px}
               <option value="deepB">低沉男声 B · 厚重成熟</option>
               <option value="deepC">低沉男声 C · 电台低音</option>
               <option value="deepD">低沉男声 D · 声腔微放</option>
-              <option value="robot">机器人</option>
             </select>
           </div>
         </div>
         <p class="ptt-hint" id="txhint">等待服务器与电台就绪</p>
+        <section class="voice-tools" aria-label="文字转语音与摩尔斯试听">
+          <div class="voice-tools-head">
+            <div><span class="card-kicker">Text tools</span><strong>文字播报与摩尔斯</strong></div>
+            <span class="tool-safety">仅生成试听，不触发 PTT</span>
+          </div>
+          <div class="voice-tool-row">
+            <input class="input" id="ttsText" maxlength="240" placeholder="输入要试听的文字（最多 240 字）" autocomplete="off">
+            <select id="ttsVoice" aria-label="选择文字转语音模板">
+              <option value="xiaoxiao">晓晓 · 自然女声</option>
+              <option value="xiaoyi">晓伊 · 年轻女声</option>
+              <option value="yunxi">云希 · 清朗男声</option>
+              <option value="yunjian">云健 · 低沉男声</option>
+            </select>
+            <button class="secondary" id="ttsPreview" type="button">试听语音</button>
+          </div>
+          <div class="voice-tool-row">
+            <input class="input" id="morseText" maxlength="80" placeholder="输入英文字母、数字或常用符号" autocomplete="off" spellcheck="false">
+            <button class="secondary" id="morseEncode" type="button">转摩尔斯</button>
+            <button class="secondary" id="morsePlay" type="button" disabled>试听电码</button>
+          </div>
+          <div class="morse-output" id="morseOutput" aria-live="polite">输入内容后生成摩尔斯电码。</div>
+          <p class="message voice-tool-message" id="voiceToolMessage" role="status"></p>
+        </section>
       </div>
       <p class="message ptt-message" id="message" role="status"></p>
     </article>
@@ -959,11 +1083,11 @@ dialog{border-radius:26px}
           </div>
           <div class="field-group">
             <label for="rx">接收频率 / MHz</label>
-            <input class="input" id="rx" inputmode="decimal" placeholder="例如 438.500000" autocomplete="off">
+            <input class="input" id="rx" inputmode="decimal" step="0.001" placeholder="例如 438.500" autocomplete="off">
           </div>
           <div class="field-group">
             <label for="tx">发射频率 / MHz</label>
-            <input class="input" id="tx" inputmode="decimal" placeholder="例如 438.500000" autocomplete="off">
+            <input class="input" id="tx" inputmode="decimal" step="0.001" placeholder="例如 438.500" autocomplete="off">
           </div>
           <div class="field-group">
             <label for="txsubaudio">发射亚音 / TX</label>
@@ -999,6 +1123,17 @@ dialog{border-radius:26px}
         <span class="status-pill good" id="monitorBadge"><span class="dot"></span><span>监听接收音频</span></span>
       </div>
       <p class="monitor-hero-copy">只分析已经收到的接收音频，不打开 PTT、不写电台设置，也不影响播放、录音、静音或语音识别。识别结果按 A/B 路和信道名称标注来源。</p>
+      <div class="monitor-controls">
+        <label class="monitor-switch" for="monitorEnabled">
+          <span><strong>启用 APRS / 信令识别</strong><small>关闭后立即停止分析并清空本次识别历史</small></span>
+          <span class="switch"><input type="checkbox" id="monitorEnabled" checked><span class="switch-track"></span></span>
+        </label>
+        <label class="monitor-frequency" for="monitorFrequency">
+          <span>APRS 监听频率 / MHz</span>
+          <input class="input" id="monitorFrequency" inputmode="decimal" step="0.001" value="144.640" aria-label="APRS 监听频率">
+        </label>
+        <button class="secondary" id="monitorApply" type="button">应用监听设置</button>
+      </div>
       <div class="monitor-capabilities" aria-label="支持的识别范围">
         <span class="monitor-capability">APRS 1200 baud</span>
         <span class="monitor-capability">AX.25 校验</span>
@@ -1297,7 +1432,7 @@ $('themeToggle').onclick=()=>{
   try{localStorage.setItem(THEME_STORAGE_KEY,next);}catch(error){}
 };
 let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,rxMuted=false,starting=false,awaitingCapture=false,retry,pttPrepared=false,preparingPTT=false,pttPrepareError='',pttPreparePromise=null,pttAutoTried=false,audioSetupPromise=null;
-let voiceNodes=[],robotOsc=null,lockedVoiceEffect='original';
+let voiceNodes=[],lockedVoiceEffect='original';
 const VOICE_PRESETS={
   sweetA:{pitch:1.122,formant:1,filters:[{type:'highpass',frequency:140,q:.7},{type:'peaking',frequency:2300,q:1,gain:4},{type:'peaking',frequency:3600,q:1.2,gain:2}],gain:.84},
   sweetB:{pitch:1.189,formant:1,filters:[{type:'highpass',frequency:160,q:.7},{type:'lowshelf',frequency:280,gain:-1},{type:'peaking',frequency:2200,q:1,gain:3.5},{type:'peaking',frequency:3400,q:1.2,gain:2.5}],gain:.82},
@@ -1354,11 +1489,10 @@ function commandBusy(value){
   for(const id of ['liveTxChannelSelect','liveTxChannelApply','liveTxRadio0','liveTxRadio1']){
     const el=$(id);if(el)el.disabled=disabled||!((s.channels||[]).length);
   }
-  const rxControlsDisabled=disabled||!s.dual_watch||!((s.channels||[]).length);
-  for(const id of ['liveRxChannelSelect','liveRxChannelApply'])$(id).disabled=rxControlsDisabled;
-  $('liveRxCard').classList.toggle('disabled',!s.dual_watch);
+  const channelControlsDisabled=disabled||!((s.channels||[]).length);
+  for(const id of ['liveRxChannelSelect','liveRxChannelApply'])$(id).disabled=channelControlsDisabled;
   const deleteButton=$('channelDelete');
-  if(deleteButton)deleteButton.disabled=disabled||!target||selected===s.active_channel||!Number.isFinite(target.rx)||target.rx<=0;
+  if(deleteButton)deleteButton.disabled=disabled||!target||!Number.isFinite(target.rx)||target.rx<=0;
   syncChannelFormLocks(target,disabled);
   $('ptt').disabled=ws?.readyState!==1||!s.ready||!s.tx_enabled||value;
   updateVoiceControl();
@@ -1758,7 +1892,6 @@ function cleanupVoiceEffect(){
     try{value.disconnect();}catch(error){}
   }
   voiceNodes=[];
-  if(robotOsc){try{robotOsc.stop();}catch(error){}try{robotOsc.disconnect();}catch(error){}robotOsc=null;}
   source=null;filter=null;
 }
 function applyVoicePreset(tail,preset){
@@ -1808,10 +1941,6 @@ function setupVoiceGraph(stream,effect){
   if(preset){
     tail=createNaturalVoiceNode(input,preset);
     tail=applyVoicePreset(tail,preset);
-  }else if(effect==='robot'){
-    const carrier=trackVoiceNode(context.createGain());carrier.gain.value=.62;
-    robotOsc=trackVoiceNode(context.createOscillator());robotOsc.type='sine';robotOsc.frequency.value=34;
-    const mod=trackVoiceNode(context.createGain());mod.gain.value=.38;robotOsc.connect(mod);mod.connect(carrier.gain);robotOsc.start();tail.connect(carrier);tail=carrier;
   }
   const lowpass=trackVoiceNode(context.createBiquadFilter());lowpass.type='lowpass';lowpass.frequency.value=6500;filter=lowpass;
   tail.connect(lowpass);lowpass.connect(node);
@@ -1828,17 +1957,16 @@ function discardPTTPreparation(){
   cleanupVoiceEffect();stopPreparedMic();
 }
 function updatePttPrepareUI(){
-  const button=$('preparePtt'),hint=$('pttPrepareHint');
-  if(!button||!hint)return;
-  let label='等待准备',kind='plain',buttonText='准备发射',help='等待电台状态后自动准备';
-  if(preparingPTT){label='正在准备';kind='warn';buttonText='正在准备';help='正在提前获取麦克风并加载音频线程…';}
-  else if(pttPrepared&&micActive()){label='已准备';kind='good';buttonText='重新准备';help='按下后立即请求电台。iPhone 可能显示麦克风正在使用。';}
-  else if(pttPrepareError){label='未准备';kind='bad';buttonText='重新准备';help='准备未完成：'+pttPrepareError;}
-  else{label='未准备';kind='warn';buttonText='准备发射';help='若 iPhone 没有自动弹出授权，请先点击“准备发射”。';}
+  const button=$('preparePtt');
+  if(!button)return;
+  let label='等待准备',kind='plain',buttonText='准备发射';
+  if(preparingPTT){label='正在准备';kind='warn';buttonText='正在准备';}
+  else if(pttPrepared&&micActive()){label='已准备';kind='good';buttonText='重新准备';}
+  else if(pttPrepareError){label='未准备';kind='bad';buttonText='重新准备';}
+  else{label='未准备';kind='warn';buttonText='准备发射';}
   setPill('pttPrepare',label,kind);
   button.textContent=buttonText;
   button.disabled=preparingPTT||held||starting||awaitingCapture||ws?.readyState!==1||!radioState?.ready||!radioState.tx_enabled;
-  hint.textContent=help;
 }
 async function preparePTTAudio({fromPress=false}={}){
   if(pttPrepared&&micActive()&&context&&node)return true;
@@ -1961,7 +2089,9 @@ function liveChannelFrequency(channel,field){
 }
 function syncLiveChannelSelect(id,channels,preferred,side){
   const select=$(id);if(!select)return;
+  const editing=select.dataset.editing==='1'||document.activeElement===select;
   const signature=[...channels].sort((a,b)=>a.id-b.id).map(c=>c.id+':'+c.name+':'+c.empty+':'+c.rx+':'+c.tx).join('|');
+  if(editing)return;
   if(select.dataset.signature!==signature){
     select.replaceChildren();
     for(const c of [...channels].sort((a,b)=>a.id-b.id)){
@@ -1974,7 +2104,7 @@ function syncLiveChannelSelect(id,channels,preferred,side){
   const preferredValue=Number.isInteger(preferred)?String(preferred):'';
   if(liveSlotServerValues[side]!==preferredValue){
     liveSlotServerValues[side]=preferredValue;
-    liveSlotSelections[side]='';
+    if(!editing)liveSlotSelections[side]='';
   }
   let value=preferredValue;
   const manual=liveSlotSelections[side];
@@ -2008,7 +2138,7 @@ function monitorSourceText(event){
   const channel=source.channel_name||(Number.isInteger(source.channel_id)?'第 '+(source.channel_id+1)+' 信道':'信道未记录');
   return side+' · '+channel;
 }
-function renderMonitorSource(side,s,channels){
+function renderMonitorSource(side,s,channels,enabled=true){
   const dual=!!s?.dual_watch;
   const single=s?.single_watch_side==='B'?'B':'A';
   const settings=s?.settings||{};
@@ -2018,11 +2148,11 @@ function renderMonitorSource(side,s,channels){
   const channel=channels.find(item=>item.id===channelId);
   const active=dual||single===side;
   const card=$('monitorSource'+side+'Card');
-  if(card){card.classList.toggle('active',active);card.classList.toggle('disabled',!dual&&!active);}
+  if(card){card.classList.toggle('active',enabled&&active);card.classList.toggle('disabled',!enabled||(!dual&&!active));}
   $('monitorSource'+side+'Name').textContent=channel&&!channel.empty?'第 '+(channel.id+1)+' 信道 · '+(channel.name||'未命名'):'空信道';
   $('monitorSource'+side+'Freq').textContent=channel&&!channel.empty?Number(channel.rx).toFixed(3)+' MHz':'— MHz';
   $('monitorSource'+side+'Sub').textContent=channel&&channel.rx_sub_audio?String(channel.rx_sub_audio):'未配置';
-  $('monitorSource'+side+'State').textContent=dual?'双守候':active?'当前单守':'备用，暂不接收';
+  $('monitorSource'+side+'State').textContent=!enabled?'监听已关闭':dual?'双守候':active?'当前单守':'备用，暂不接收';
 }
 function renderMonitorLatest(monitor){
   const latest=monitor?.latest||{};
@@ -2098,20 +2228,25 @@ function renderMonitorEvents(monitor){
 }
 function renderSignalMonitor(monitor,s){
   if(!monitor)return;
+  const enabled=monitor.enabled!==false;
+  const enabledInput=$('monitorEnabled');
+  if(enabledInput)enabledInput.checked=enabled;
+  const frequencyInput=$('monitorFrequency');
+  if(frequencyInput&&document.activeElement!==frequencyInput)frequencyInput.value=(Number(monitor.frequency)||144.640).toFixed(3);
   const badge=$('monitorBadge');
-  const kind=!monitor.available?'bad':monitor.error?'bad':monitor.analyzing?'warn':'good';
-  const label=!monitor.available?'分析组件不可用':monitor.error?'分析异常':monitor.analyzing?'正在分析接收音频':'监听中 · '+((monitor.event_count||0)?'已识别 '+monitor.event_count+' 条':'等待信号');
+  const kind=!monitor.available?'bad':monitor.error?'bad':!enabled?'plain':monitor.analyzing?'warn':'good';
+  const label=!monitor.available?'分析组件不可用':monitor.error?'分析异常':!enabled?'监听已关闭':monitor.analyzing?'正在分析接收音频':'监听中 · '+((monitor.event_count||0)?'已识别 '+monitor.event_count+' 条':'等待信号');
   if(badge)setPill('monitorBadge',label,kind);
   const last=monitor.last_analyzed?monitorTimeText(monitor.last_analyzed):'尚未分析';
-  $('monitorMeta').textContent=(monitor.error||'最近分析 '+last)+' · 待分析 '+(monitor.pending_seconds||0).toFixed?.(2)+' 秒 · 当前不解码 9600 baud APRS、DCS 或数字集群信令。';
+  $('monitorMeta').textContent=monitor.error||(!enabled?'监听已停止，历史已清空':('最近分析 '+last+' · 待分析 '+Number(monitor.pending_seconds||0).toFixed(2)+' 秒'))+' · 当前不解码 9600 baud APRS、DCS 或数字集群信令。';
   const clear=$('monitorClear');
   if(clear){
     clear.disabled=monitorClearPending||ws?.readyState!==1||!(monitor.event_count>0);
     clear.textContent=monitorClearPending?'正在清空…':'清空识别历史';
   }
-  renderMonitorSource('A',s,s?.channels||[]);
-  renderMonitorSource('B',s,s?.channels||[]);
-  const signature=[monitor.revision,monitor.available,monitor.event_count].join(':');
+  renderMonitorSource('A',s,s?.channels||[],enabled);
+  renderMonitorSource('B',s,s?.channels||[],enabled);
+  const signature=[monitor.revision,monitor.available,monitor.enabled,monitor.event_count].join(':');
   if(signature!==monitorRenderSignature){
     monitorRenderSignature=signature;
     renderMonitorLatest(monitor);
@@ -2168,16 +2303,19 @@ function render(s){
   }
   $('liveTxCard').classList.toggle('receiving',receivingA);
   $('liveRxCard').classList.toggle('receiving',receivingB);
+  const liveControlsDisabled=ws?.readyState!==1||!s.ready||!!s.remote_ptt||!!r.is_in_tx||commandPending||!channels.length;
   for(const element of [$('liveTxChannelSelect'),$('liveTxChannelApply'),$('liveTxRadio0'),$('liveTxRadio1'),$('liveRxChannelSelect'),$('liveRxChannelApply')]){
-    element.disabled=!dualWatch;
+    element.disabled=liveControlsDisabled;
   }
-  $('liveTxRadio0').checked=dualWatch?selectedVfo!==2:true;
-  $('liveTxRadio1').checked=dualWatch&&selectedVfo===2;
+  $('liveTxRadio0').checked=selectedVfo!==2;
+  $('liveTxRadio1').checked=selectedVfo===2;
   const rxSideText=!dualWatch?(inRx?'正在接收 '+singleWatchSide:'单守 '+singleWatchSide):sameWatchChannel?'A/B 同信道':!inRx?'等待接收'
     :rxSide==='A'?'正在接收 A':rxSide==='B'?'正在接收 B':'接收侧未知';
   setPill('liveRxSide',rxSideText,inRx&&(receivingA||receivingB)?'good':sameWatchChannel?'warn':'plain');
-  const rssiText=r.rssi_raw==null?'RSSI 不可用':'RSSI '+r.rssi_raw+' / 15';
-  const rssiWidth=(r.rssi_raw??0)/15*100+'%';
+  const levelPercent=Math.max(0,Math.min(100,Number(playStats?.levelPercent)||0));
+  const levelDb=Number(playStats?.levelDb);
+  const rssiText=Number.isFinite(levelDb)?Math.round(levelPercent)+'% · '+Math.round(levelDb)+' dB':Math.round(levelPercent)+'%';
+  const rssiWidth=levelPercent+'%';
   const activeRssiSide=inRx&&(receivingA||receivingB);
   for(const prefix of ['liveTx','liveRx']){
     const receiving=prefix==='liveTx'?receivingA:receivingB;
@@ -2235,6 +2373,16 @@ function render(s){
   renderSignalMonitor(s.monitor,s);
   updatePttPrepareUI();
 }
+$('monitorApply').onclick=()=>{
+  try{
+    const enabled=$('monitorEnabled').checked;
+    const frequency=Number($('monitorFrequency').value);
+    if(!Number.isFinite(frequency)||frequency<=0)throw Error('请输入有效监听频率');
+    monitorClearPending=false;
+    send({type:'monitor_set',enabled,frequency});
+    monitorPageMessage(enabled?'正在应用监听设置…':'正在关闭监听并清空历史…');
+  }catch(error){monitorPageMessage(error.message,true);}
+};
 $('monitorClear').onclick=()=>{
   if(ws?.readyState!==1){monitorPageMessage('控制连接尚未就绪，暂时不能清空识别历史。',true);return;}
   monitorClearPending=true;
@@ -2301,7 +2449,7 @@ $('listen').onclick=async()=>{
 };
 $('rxMute').onclick=()=>{
   rxMuted=!rxMuted;updateRxMute();
-  message(rxMuted?'接收已静音：场强与录音仍会继续更新。':'接收已取消静音。');
+  message('');
 };
 $('dualWatch').onclick=()=>{
   try{
@@ -2322,7 +2470,7 @@ function switchLiveChannel(side){
     if(commandPending)return;
     if(!radioState?.ready)throw Error('请等待电台就绪后再修改守候信道');
     if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能切换信道，请松开 PTT 后再试');
-    if(!(radioState.settings||{}).dual_watch)throw Error('请先开启双守候，再修改 A/B 守候信道');
+    if(!(radioState.channels||[]).length)throw Error('信道尚未载入，请稍后重试');
     const selectId=side==='A'?'liveTxChannelSelect':'liveRxChannelSelect';
     const channelId=Number($(selectId).value);
     if(!Number.isInteger(channelId))throw Error('请先选择信道');
@@ -2331,10 +2479,23 @@ function switchLiveChannel(side){
   }catch(error){commandBusy(false);commandMessage(error.message,true);}
 }
 for(const side of ['A','B']){
-  $(side==='A'?'liveTxChannelSelect':'liveRxChannelSelect').addEventListener('change',event=>{
-    liveSlotSelections[side]=String(event.target.value||'');
+  const select=$(side==='A'?'liveTxChannelSelect':'liveRxChannelSelect');
+  const lock=()=>{select.dataset.editing='1';};
+  const unlock=()=>{delete select.dataset.editing;};
+  select.addEventListener('pointerdown',event=>{event.stopPropagation();lock();});
+  select.addEventListener('mousedown',event=>event.stopPropagation());
+  select.addEventListener('touchstart',event=>event.stopPropagation(),{passive:true});
+  select.addEventListener('click',event=>event.stopPropagation());
+  select.addEventListener('focus',lock);
+  select.addEventListener('change',event=>{
+    lock();liveSlotSelections[side]=String(event.target.value||'');
+    setTimeout(()=>{if(!document.activeElement||document.activeElement!==select)unlock();},1200);
   });
+  select.addEventListener('blur',unlock);
 }
+$('channel').addEventListener('pointerdown',()=>{ $('channel').dataset.editing='1'; });
+$('channel').addEventListener('focus',()=>{ $('channel').dataset.editing='1'; });
+$('channel').addEventListener('blur',()=>{ delete $('channel').dataset.editing; });
 $('liveTxChannelApply').onclick=()=>switchLiveChannel('A');
 $('liveRxChannelApply').onclick=()=>switchLiveChannel('B');
 function switchSingleWatchLine(side){
@@ -2366,7 +2527,6 @@ for(const radio of [$('liveTxRadio0'),$('liveTxRadio1')]){
     const vfo=radio.value;
     try{
       if(!radioState?.ready)throw Error('请等待电台就绪后再选择 PTT VFO');
-      if(!(radioState.settings||{}).dual_watch)throw Error('请先开启双守候，再选择 PTT VFO');
       commandBusy(true);commandMessage('正在把 PTT 主发射切换到 VFO '+vfo+'…');
       send({type:'select_tx_vfo',vfo});
     }catch(error){commandBusy(false);commandMessage(error.message,true);}
@@ -2394,7 +2554,7 @@ $('channelDelete').onclick=()=>{
     if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能删除设备信道，请松开 PTT 后再试');
     const channelId=Number($('channel').value);
     if(!Number.isInteger(channelId))throw Error('请先选择一个信道');
-    if(channelId===radioState.active_channel)throw Error('当前主信道不能删除，请先切换到其他信道');
+    if(channelId==null||!Number.isInteger(channelId))throw Error('请先选择信道');
     const channel=(radioState.channels||[]).find(c=>c.id===channelId);
     if(!channel)throw Error('找不到所选信道，请刷新后重试');
     if(!Number.isFinite(channel.rx)||channel.rx<=0)throw Error('该信道已经是空信道');
@@ -2505,6 +2665,75 @@ async function copyText(text){
   const area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.opacity='0';document.body.append(area);area.select();
   const ok=document.execCommand('copy');area.remove();if(!ok)throw Error('复制失败');
 }
+let ttsPreviewAudio=null,ttsPreviewUrl='',morsePreviewContext=null,morsePreviewNodes=[];
+function setVoiceToolMessage(text,error=false){const el=$('voiceToolMessage');if(!el)return;el.textContent=text;el.className='message voice-tool-message'+(error?' error':'');}
+function stopTtsPreview(){
+  if(ttsPreviewAudio){ttsPreviewAudio.pause();ttsPreviewAudio=null;}
+  if(ttsPreviewUrl){URL.revokeObjectURL(ttsPreviewUrl);ttsPreviewUrl='';}
+}
+function stopMorsePreview(){
+  for(const node of morsePreviewNodes){try{node.stop();}catch{}}
+  morsePreviewNodes=[];
+}
+async function playMorseCode(code){
+  stopMorsePreview();
+  const Ctor=window.AudioContext||window.webkitAudioContext;
+  if(typeof Ctor!=='function')throw Error('当前浏览器不支持电码试听');
+  if(!morsePreviewContext)morsePreviewContext=new Ctor();
+  await morsePreviewContext.resume();
+  const unit=.075,now=morsePreviewContext.currentTime+.04;
+  let cursor=now;
+  const mark=length=>{
+    const oscillator=morsePreviewContext.createOscillator(),gain=morsePreviewContext.createGain();
+    const end=cursor+length*unit;
+    oscillator.type='sine';oscillator.frequency.value=700;
+    gain.gain.setValueAtTime(0,cursor);gain.gain.linearRampToValueAtTime(.22,cursor+.006);
+    gain.gain.setValueAtTime(.22,Math.max(cursor+.007,end-.006));gain.gain.linearRampToValueAtTime(0,end);
+    oscillator.connect(gain);gain.connect(morsePreviewContext.destination);
+    oscillator.start(cursor);oscillator.stop(end+.01);
+    morsePreviewNodes.push(oscillator);cursor=end;
+  };
+  const gap=length=>{cursor+=length*unit;};
+  for(const symbol of code){
+    if(symbol==='.'){mark(1);gap(1);}
+    else if(symbol==='-'){mark(3);gap(1);}
+    else if(symbol===' '){gap(2);}
+    else if(symbol==='/'){gap(4);}
+  }
+}
+$('ttsPreview').onclick=async()=>{
+  const button=$('ttsPreview'),text=$('ttsText').value.trim(),voice=$('ttsVoice').value;
+  if(!text){setVoiceToolMessage('请先输入要试听的文字。',true);$('ttsText').focus();return;}
+  if(button.disabled)return;
+  stopTtsPreview();button.disabled=true;button.textContent='生成中…';setVoiceToolMessage('正在生成语音试听，不会触发 PTT…');
+  try{
+    const response=await fetch('/api/tts',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text,voice:voice,rate:'+0%',pitch:'+0Hz'})});
+    if(!response.ok){const errorText=await response.text();throw Error(errorText||('语音试听失败 HTTP '+response.status));}
+    const blob=await response.blob();
+    ttsPreviewUrl=URL.createObjectURL(blob);ttsPreviewAudio=new Audio(ttsPreviewUrl);
+    ttsPreviewAudio.onended=stopTtsPreview;ttsPreviewAudio.onerror=()=>setVoiceToolMessage('语音播放失败，请重试。',true);
+    await ttsPreviewAudio.play();setVoiceToolMessage('正在播放试听；该功能不会触发 PTT。');
+  }catch(error){setVoiceToolMessage('语音试听失败：'+error.message,true);}
+  finally{button.disabled=false;button.textContent='试听语音';}
+};
+$('morseEncode').onclick=async()=>{
+  const button=$('morseEncode'),input=$('morseText'),output=$('morseOutput'),play=$('morsePlay');
+  const text=input.value.trim();
+  if(!text){setVoiceToolMessage('请先输入英文字母、数字或常用符号。',true);input.focus();return;}
+  if(button.disabled)return;
+  stopMorsePreview();button.disabled=true;button.textContent='转换中…';play.disabled=true;setVoiceToolMessage('正在生成摩尔斯电码…');
+  try{
+    const result=await apiJSON('/api/morse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text})});
+    output.textContent=result.text;output.dataset.code=result.text;play.disabled=false;setVoiceToolMessage('已生成摩尔斯电码，可点击“试听电码”。');
+  }catch(error){output.textContent='转换失败';output.dataset.code='';setVoiceToolMessage('摩尔斯转换失败：'+error.message,true);}
+  finally{button.disabled=false;button.textContent='转摩尔斯';}
+};
+$('morsePlay').onclick=async()=>{
+  const code=$('morseOutput').dataset.code||'';
+  if(!code)return;
+  try{await playMorseCode(code);setVoiceToolMessage('正在播放 700 Hz 电码试听，不会触发 PTT。');}
+  catch(error){setVoiceToolMessage('电码试听失败：'+error.message,true);}
+};
 function openTailscaleLogin(){
   if(!tailscaleLoginUrl){systemMessage('登录链接尚未生成，请先点击“生成 Tailscale 登录链接”。',true);return false;}
   const popup=window.open('about:blank','n7500TailscaleLogin');
@@ -2568,7 +2797,6 @@ $('tsCopy').onclick=async()=>{
 };
 
 const RECORDING_DIRECTIONS={rx:{title:'电台接收',badge:'RX'},tx:{title:'远程讲话',badge:'TX'}};
-const RECORDING_BYTES_PER_SECOND=64000,RECORDING_MIN_DISPLAY_BYTES=44+RECORDING_BYTES_PER_SECOND,RECORDING_AUTO_TRANSCRIPT_MAX_SECONDS=30;
 function recordingClockPart(value){return String(value).padStart(2,'0');}
 function recordingLocalDateKey(date){return date.getFullYear()+'-'+recordingClockPart(date.getMonth()+1)+'-'+recordingClockPart(date.getDate());}
 function recordingSourceLabel(source){
@@ -2584,14 +2812,15 @@ function recordingSourceLabel(source){
 function parseRecordingFile(file){
   const name=String(file?.name||''),match=/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})-(rx|tx)-/.exec(name),size=Math.max(0,Number(file?.size)||0);
   const timestamp=match?Date.UTC(Number(match[1]),Number(match[2])-1,Number(match[3]),Number(match[4]),Number(match[5]),Number(match[6])):null;
+  const durationSeconds=Number(file?.duration_seconds);
   const direction=match?match[7]:'',source=file?.source||null,sourceLabel=recordingSourceLabel(source);
   const order=(timestamp===null?'9999999999999':String(timestamp).padStart(13,'0'))+'|'+name;
-  return {name,size,timestamp,direction,source,sourceLabel,order};
+  return {name,size,timestamp,direction,source,sourceLabel,durationSeconds:Number.isFinite(durationSeconds)?durationSeconds:null,order};
 }
 function parseRecordingFiles(files){
   return (Array.isArray(files)?files:[])
     .map(parseRecordingFile)
-    .filter(file=>file.name&&file.size>=RECORDING_MIN_DISPLAY_BYTES)
+    .filter(file=>file.name&&file.durationSeconds!==null&&file.durationSeconds>=1)
     .sort((a,b)=>a.order.localeCompare(b.order));
 }
 function recordingUrl(name){return '/recordings/'+encodeURIComponent(name);}
@@ -2612,11 +2841,28 @@ function recordingTime(timestamp){
   return recordingClockPart(date.getHours())+':'+recordingClockPart(date.getMinutes())+':'+recordingClockPart(date.getSeconds());
 }
 function fileSize(bytes){const value=Number(bytes)||0;return value>=1048576?(value/1048576).toFixed(1)+' MB':Math.max(1,Math.round(value/1024))+' KB';}
-function recordingDuration(bytes){
-  const total=Math.max(0,Math.round((Number(bytes)-44)/RECORDING_BYTES_PER_SECOND)),hours=Math.floor(total/3600),minutes=Math.floor(total%3600/60),seconds=total%60;
+function recordingDuration(meta){
+  const total=Math.max(1,Math.round(Number(meta?.durationSeconds)||0)),hours=Math.floor(total/3600),minutes=Math.floor(total%3600/60),seconds=total%60;
   return hours?hours+':'+recordingClockPart(minutes)+':'+recordingClockPart(seconds):minutes+':'+recordingClockPart(seconds);
 }
-let activeRecordingAudio=null;
+let activeRecordingAudio=null,openRecordingMenu=null;
+function closeRecordingMenus(except=null){
+  if(openRecordingMenu&&openRecordingMenu!==except){
+    const menu=openRecordingMenu.querySelector('.voice-menu');
+    if(menu)menu.hidden=true;
+    openRecordingMenu.querySelector('.voice-more')?.setAttribute('aria-expanded','false');
+  }
+  if(!except)openRecordingMenu=null;
+}
+function toggleRecordingMenu(row,button){
+  const menu=row.querySelector('.voice-menu');if(!menu)return;
+  const willOpen=menu.hidden;
+  closeRecordingMenus(row);
+  menu.hidden=!willOpen;button.setAttribute('aria-expanded',String(willOpen));
+  openRecordingMenu=willOpen?row:null;
+}
+document.addEventListener('click',event=>{if(!event.target.closest('.voice-actions'))closeRecordingMenus();});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')closeRecordingMenus();});
 function startRecordingPlayback(meta,row){
   let audio=row.querySelector('audio');
   if(audio){if(audio.paused)audio.play().catch(()=>{});else audio.pause();return;}
@@ -2630,63 +2876,52 @@ function startRecordingPlayback(meta,row){
   if(player)player.replaceWith(audio);else row.querySelector('.voice-bubble')?.append(audio);
   audio.play().catch(()=>{});
 }
-async function transcribeRecording(meta,row,automatic=false){
-  const button=row.querySelector('.voice-transcribe');
-  if(!button||button.disabled)return;
-  if(button.dataset.state==='done'){
-    const text=row.querySelector('.voice-transcript')?.dataset.text||'';
-    try{await copyText(text);button.textContent='已复制';setTimeout(()=>{button.textContent='复制文字';},1600);}
-    catch(error){button.textContent='复制失败';setTimeout(()=>{button.textContent='复制文字';},1600);}
-    return;
-  }
+function recordingTextBox(row,kind){
   let box=row.querySelector('.voice-transcript');
   if(!box){box=document.createElement('div');box.className='voice-transcript empty';row.querySelector('.voice-bubble')?.append(box);}
-  button.disabled=true;button.dataset.state='busy';button.textContent=automatic?'准备文字…':'识别中…';
-  box.className='voice-transcript empty';box.dataset.text='';box.textContent=automatic?'最近录音正在后台准备文字…':'正在识别这段录音…';
+  box.dataset.kind=kind;return box;
+}
+async function transcribeRecording(meta,row){
+  const button=row.querySelector('.voice-transcribe');
+  if(!button||button.disabled)return;
+  closeRecordingMenus();
+  if(button.dataset.state==='done'){
+    try{await copyText(row.querySelector('.voice-transcript')?.dataset.text||'');button.textContent='已复制';setTimeout(()=>{button.textContent='复制文字';},1600);}
+    catch{button.textContent='复制失败';setTimeout(()=>{button.textContent='复制文字';},1600);}
+    return;
+  }
+  const box=recordingTextBox(row,'speech');box.className='voice-transcript empty';box.dataset.text='';box.textContent='正在识别这段录音…';
+  button.disabled=true;button.dataset.state='busy';button.textContent='识别中…';
   try{
     const result=await apiJSON(recordingUrl(meta.name)+'/transcribe',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-    const text=(result.text||'').trim();
+    const value=(result.text||'').trim();
     button.dataset.state='done';button.textContent='复制文字';button.disabled=false;
-    box.className='voice-transcript'+(text?'':' empty');box.dataset.text=text;box.textContent=text||'这段录音没有识别到清晰语音';
+    box.className='voice-transcript'+(value?'':' empty');box.dataset.text=value;box.textContent=value||'这段录音没有识别到清晰语音';
   }catch(error){
-    button.disabled=false;button.dataset.state='';button.textContent='转文字';
-    if(automatic){box.remove();return;}
+    button.disabled=false;button.dataset.state='';button.textContent='语音转文字';
     box.className='voice-transcript error';box.textContent='转文字失败：'+error.message;
   }
 }
-let transcriptPrepareBusy=false;
-const transcriptPrepareQueue=[],transcriptPreparePending=new Set();
-async function runTranscriptPrepareQueue(){
-  if(transcriptPrepareBusy)return;
-  transcriptPrepareBusy=true;
+async function decodeRecordingMorse(meta,row){
+  const button=row.querySelector('.voice-morse');
+  if(!button||button.disabled)return;
+  closeRecordingMenus();
+  if(button.dataset.state==='done'){
+    try{await copyText(row.querySelector('.voice-transcript')?.dataset.text||'');button.textContent='已复制';setTimeout(()=>{button.textContent='复制摩尔斯';},1600);}
+    catch{button.textContent='复制失败';setTimeout(()=>{button.textContent='复制摩尔斯';},1600);}
+    return;
+  }
+  const box=recordingTextBox(row,'morse');box.className='voice-transcript empty';box.dataset.text='';box.textContent='正在分析录音中的摩尔斯电码…';
+  button.disabled=true;button.dataset.state='busy';button.textContent='解码中…';
   try{
-    while(transcriptPrepareQueue.length&&!$('panel-recording')?.hidden){
-      const name=transcriptPrepareQueue.shift();transcriptPreparePending.delete(name);
-      const meta=recordingFilesByName.get(name),row=recordingMessageNodes.get(name);
-      if(!meta||!row||row.hidden)continue;
-      const button=row.querySelector('.voice-transcribe');
-      if(!button||button.dataset.state==='done'||button.disabled)continue;
-      await transcribeRecording(meta,row,true);
-    }
-  }finally{
-    transcriptPrepareBusy=false;
-    if(transcriptPrepareQueue.length&&!$('panel-recording')?.hidden)runTranscriptPrepareQueue();
+    const result=await apiJSON(recordingUrl(meta.name)+'/morse',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const value=(result.text||'').trim();
+    button.dataset.state='done';button.textContent='复制摩尔斯';button.disabled=false;
+    box.className='voice-transcript'+(value?'':' empty');box.dataset.text=value;box.textContent=value||'没有检测到清晰的摩尔斯电码';
+  }catch(error){
+    button.disabled=false;button.dataset.state='';button.textContent='摩尔斯解码';
+    box.className='voice-transcript error';box.textContent='摩尔斯解码失败：'+error.message;
   }
-}
-function prepareRecentTranscripts(){
-  if($('panel-recording')?.hidden||!recordingInitialized)return;
-  const maxBytes=44+RECORDING_BYTES_PER_SECOND*RECORDING_AUTO_TRANSCRIPT_MAX_SECONDS;
-  const names=recordingOrder.filter(name=>{
-    const meta=recordingFilesByName.get(name);
-    return meta&&meta.size<=maxBytes;
-  }).slice(-2).reverse();
-  for(const name of names){
-    if(transcriptPreparePending.has(name))continue;
-    const row=recordingMessageNodes.get(name),button=row?.querySelector('.voice-transcribe');
-    if(!button||button.dataset.state==='done'||button.disabled)continue;
-    transcriptPreparePending.add(name);transcriptPrepareQueue.push(name);
-  }
-  runTranscriptPrepareQueue();
 }
 function createRecordingMessage(meta){
   const direction=RECORDING_DIRECTIONS[meta.direction],row=document.createElement('article'),avatar=document.createElement('div'),bubble=document.createElement('div');
@@ -2706,15 +2941,22 @@ function createRecordingMessage(meta){
   playText.className='voice-play-text';playText.textContent='播放录音';
   play.setAttribute('aria-label','播放'+(direction?.title||'录音')+' '+(meta.sourceLabel||'来源未记录')+' '+recordingTime(meta.timestamp)+'，'+fileSize(meta.size));
   play.append(playIcon,playText);player.append(play);play.onclick=()=>startRecordingPlayback(meta,row);
-  const footer=document.createElement('div'),detail=document.createElement('span'),transcribe=document.createElement('button'),download=document.createElement('a');
-  footer.className='voice-footer';detail.className='voice-meta';detail.textContent='WAV · '+fileSize(meta.size)+' · '+recordingDuration(meta.size)+(meta.sourceLabel?' · '+meta.sourceLabel:'');
-  transcribe.type='button';transcribe.className='voice-transcribe';transcribe.textContent='转文字';
-  transcribe.setAttribute('aria-label','把'+recordingTime(meta.timestamp)+'的录音转成文字');transcribe.onclick=()=>transcribeRecording(meta,row);
-  download.className='voice-download';download.href=recordingUrl(meta.name);download.download=meta.name;download.textContent='下载 WAV';
-  download.setAttribute('aria-label','下载'+recordingTime(meta.timestamp)+'的WAV录音');footer.append(detail,transcribe,download);
-  bubble.append(head,player,footer);row.append(avatar,bubble);
+  const footer=document.createElement('div'),detail=document.createElement('span'),actions=document.createElement('div'),more=document.createElement('button'),menu=document.createElement('div');
+  footer.className='voice-footer';detail.className='voice-meta';detail.textContent='WAV · '+fileSize(meta.size)+' · '+recordingDuration(meta)+' · '+(meta.sourceLabel||'来源未记录');
+  actions.className='voice-actions';more.type='button';more.className='voice-more';more.textContent='⋯';more.setAttribute('aria-label','打开录音操作菜单');more.setAttribute('aria-haspopup','menu');more.setAttribute('aria-expanded','false');
+  menu.className='voice-menu';menu.hidden=true;menu.setAttribute('role','menu');
+  const transcribe=document.createElement('button'),morse=document.createElement('button'),download=document.createElement('a');
+  transcribe.type='button';transcribe.className='voice-transcribe';transcribe.textContent='语音转文字';transcribe.setAttribute('role','menuitem');
+  transcribe.onclick=event=>{event.stopPropagation();transcribeRecording(meta,row);};
+  morse.type='button';morse.className='voice-morse';morse.textContent='摩尔斯解码';morse.setAttribute('role','menuitem');
+  morse.onclick=event=>{event.stopPropagation();decodeRecordingMorse(meta,row);};
+  download.className='voice-download';download.href=recordingUrl(meta.name);download.download=meta.name;download.textContent='下载 WAV';download.setAttribute('role','menuitem');
+  download.setAttribute('aria-label','下载'+recordingTime(meta.timestamp)+'的WAV录音');
+  menu.append(transcribe,morse,download);more.onclick=event=>{event.stopPropagation();toggleRecordingMenu(row,more);};
+  actions.append(more,menu);footer.append(detail,actions);bubble.append(head,player,footer);row.append(avatar,bubble);
   return row;
 }
+
 function ensureRecordingDay(meta){
   const dayKey=recordingDayKey(meta.timestamp);let group=recordingDays.get(dayKey);
   if(group)return group;
@@ -2737,7 +2979,8 @@ function removeRecordingMessage(name){
 }
 function rebuildRecordingTimeline(files){
   $('recordingTimeline').replaceChildren();recordingMessageNodes.clear();recordingDays.clear();
-  for(const meta of files)insertRecordingMessage(meta);
+  const start=Math.max(0, files.length-Math.max(RECORDING_INITIAL_LIMIT,recordingVisibleLimit));
+  for(const meta of files.slice(start))insertRecordingMessage(meta);
 }
 function isRecordingNearBottom(){
   const chat=$('recordingChat');
@@ -2773,18 +3016,19 @@ function updateRecordingView(visible){
 }
 function applyRecordingView(){
   const pageStart=Math.max(0,recordingOrder.length-recordingVisibleLimit);
-  const shownNames=new Set(recordingOrder.slice(pageStart));
-  let visible=0;
-  for(const [name,row] of recordingMessageNodes){
-    const show=shownNames.has(name);
-    if(!show)for(const audio of row.querySelectorAll('audio'))if(!audio.paused)audio.pause();
-    row.hidden=!show;if(show)visible++;
+  const shownNames=recordingOrder.slice(pageStart);
+  const shownSet=new Set(shownNames);
+  for(const [name] of [...recordingMessageNodes])if(!shownSet.has(name))removeRecordingMessage(name);
+  for(const name of shownNames){
+    if(recordingMessageNodes.has(name))continue;
+    const meta=recordingFilesByName.get(name);
+    if(meta)insertRecordingMessage(meta);
   }
   for(const group of recordingDays.values()){
     const messages=[...group.querySelectorAll('.voice-message')];
-    group.hidden=!messages.some(message=>!message.hidden);
+    group.hidden=!messages.length;
   }
-  updateRecordingView(visible);
+  updateRecordingView(recordingMessageNodes.size);
 }
 function loadEarlierRecordings(){
   const current=Math.min(recordingOrder.length,recordingVisibleLimit);
@@ -2798,7 +3042,7 @@ function loadEarlierRecordings(){
   if(chat.scrollTop>56)recordingTopLoadArmed=true;
 }
 function renderRecordingFiles(files){
-  const next=parseRecordingFiles(files),signature=next.map(file=>file.name+':'+file.size+':'+file.sourceLabel).join('|');
+  const next=parseRecordingFiles(files),signature=next.map(file=>file.name+':'+file.size+':'+file.sourceLabel+':'+file.durationSeconds).join('|');
   if(recordingInitialized&&signature===recordingFileSignature)return;
   const previous=new Map(recordingFilesByName),previousOrder=[...recordingOrder],previousNames=new Set(previousOrder),nextNames=new Set(next.map(file=>file.name));
   const sameExistingSequence=previousOrder.filter(name=>nextNames.has(name)).join('|')===next.filter(file=>previousNames.has(file.name)).map(file=>file.name).join('|');
@@ -2809,7 +3053,6 @@ function renderRecordingFiles(files){
   }else{
     for(const name of previousOrder)if(!nextNames.has(name))removeRecordingMessage(name);
     recordingFilesByName=new Map(next.map(file=>[file.name,file]));recordingOrder=next.map(file=>file.name);
-    for(const file of next)if(!previousNames.has(file.name))insertRecordingMessage(file);
   }
   recordingFileSignature=signature;recordingInitialized=true;applyRecordingView();
   if(follow)requestAnimationFrame(scrollRecordingToBottom);
@@ -2831,7 +3074,6 @@ async function loadFiles(){
   recordingLoadBusy=true;
   try{
     const files=await apiJSON('/recordings');lastRecordingError='';renderRecordingFiles(files);
-    if(!$('panel-recording').hidden)prepareRecentTranscripts();
   }catch(error){
     const text='录音列表加载失败：'+error.message;if(text!==lastRecordingError){lastRecordingError=text;systemMessage(text,true);}
   }finally{
@@ -2889,7 +3131,6 @@ fetch('/recordings').then(response=>{if(response.ok)connect();}).catch(()=>{});
     if (focus) active?.focus();
     if (route) history.replaceState(null, '', '#' + name);
     if (name === 'recording') scheduleRecordingToBottom();
-    if (name === 'recording') prepareRecentTranscripts();
     if (scrollTarget) setTimeout(() => document.getElementById(scrollTarget)?.scrollIntoView({ block: 'start' }), 0);
   }
 

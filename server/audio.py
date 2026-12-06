@@ -132,5 +132,17 @@ class Recorder:
                     source = self._source(json.loads(metadata.read_text(encoding='utf-8')))
                 except (OSError, ValueError, TypeError):
                     source = None
-            result.append(dict(name=p.name, size=p.stat().st_size, source=source))
+            duration = 0.0
+            try:
+                with wave.open(str(p), 'rb') as wav:
+                    frames = wav.getnframes()
+                    rate = wav.getframerate()
+                    if rate > 0:
+                        duration = frames / float(rate)
+            except (wave.Error, OSError, EOFError):
+                duration = 0.0
+            if duration < 1.0:
+                continue
+            result.append(dict(name=p.name, size=p.stat().st_size, source=source,
+                               duration_seconds=round(duration, 3)))
         return result

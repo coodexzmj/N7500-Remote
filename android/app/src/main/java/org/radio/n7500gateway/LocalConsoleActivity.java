@@ -66,11 +66,10 @@ public class LocalConsoleActivity extends Activity {
             showFatal("控制台访问密钥无效，请返回 APK 主页面重新输入。");
             return;
         }
+        prepareSessionAndLoad(token.trim());
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, RECORD_AUDIO_REQUEST);
-            return;
         }
-        prepareSessionAndLoad(token.trim());
     }
 
     private void prepareSessionAndLoad(String token) {
@@ -179,11 +178,13 @@ public class LocalConsoleActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(code, permissions, grants);
         if (code != RECORD_AUDIO_REQUEST) return;
-        String token = getIntent().getStringExtra(CONTROL_TOKEN);
-        if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED && token != null) {
-            prepareSessionAndLoad(token.trim());
-        } else {
-            showFatal("需要麦克风权限才能从 N1 本机页面按下 PTT。\n\n请在系统设置中允许“N7500 远程网关”使用麦克风。");
+        // The console remains usable for receive/status even when microphone
+        // permission is declined. PTT will stay unavailable until permission
+        // is granted from Android settings.
+        if (grants.length == 0 || grants[0] != PackageManager.PERMISSION_GRANTED) {
+            android.widget.Toast.makeText(this,
+                "麦克风权限未授权；仍可打开操控台收听和查看状态，但 PTT 不可用。",
+                android.widget.Toast.LENGTH_LONG).show();
         }
     }
 

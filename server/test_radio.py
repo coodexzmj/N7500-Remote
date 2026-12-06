@@ -263,19 +263,19 @@ class CodecTests(unittest.TestCase):
 
     def test_wav_header_and_retention(self):
         with tempfile.TemporaryDirectory() as tmp:
-            recorder=Recorder(tmp,quota_bytes=150)
-            recorder.write('rx',bytes(128)); recorder.close()
+            recorder=Recorder(tmp,quota_bytes=16000)
+            recorder.write('rx',bytes(RATE*2)); recorder.close()
             old=recorder.files()[0]['name']
             with wave.open(str(Path(tmp)/old)) as wav:
-                self.assertEqual((wav.getnchannels(),wav.getsampwidth(),wav.getframerate(),wav.getnframes()),(1,2,RATE,64))
-            recorder.write('tx',bytes(128));recorder.close()
+                self.assertEqual((wav.getnchannels(),wav.getsampwidth(),wav.getframerate(),wav.getnframes()),(1,2,RATE,RATE))
+            recorder.write('tx',bytes(RATE*2));recorder.close()
             self.assertFalse((Path(tmp)/old).exists())
 
     def test_recorder_source_metadata_and_source_split(self):
         with tempfile.TemporaryDirectory() as tmp:
             recorder=Recorder(tmp)
-            recorder.write('rx',bytes(128),dict(side='A',channel_id=2,channel_name='中继A'))
-            recorder.write('rx',bytes(128),dict(side='B',channel_id=3,channel_name='中继B'))
+            recorder.write('rx',bytes(RATE*2),dict(side='A',channel_id=2,channel_name='中继A'))
+            recorder.write('rx',bytes(RATE*2),dict(side='B',channel_id=3,channel_name='中继B'))
             recorder.close()
             files=recorder.files()
             self.assertEqual([file['source'] for file in sorted(files,key=lambda file:file['source']['side'])],[
@@ -496,6 +496,16 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((data['name'],data['text']),('20260101T000000-rx-01234567.wav','测试语音'))
         self.assertEqual(radio.transcriber.calls,[recording])
         self.assertEqual((await self.client.post(endpoint,headers={'Origin':'https://example.invalid'},json={})).status,403)
+
+    async def test_morse_encoding_requires_auth_and_returns_code(self):
+        endpoint=self.server.make_url('/api/morse')
+        self.assertEqual((await self.client.post(endpoint,headers=self.headers,json={'text':'SOS 123'})).status,401)
+        await self.login()
+        response=await self.client.post(endpoint,headers=self.headers,json={'text':'SOS 123'})
+        self.assertEqual(response.status,200)
+        self.assertEqual((await response.json())['text'],'... --- ... / .---- ..--- ...--')
+        self.assertEqual((await self.client.post(endpoint,headers=self.headers,json={'text':'中文'})).status,400)
+        self.assertEqual((await self.client.post(endpoint,headers={'Origin':'https://example.invalid'},json={'text':'SOS'})).status,403)
 
     async def test_control_token_is_customizable_persisted_and_keeps_current_session(self):
         await self.login()
@@ -816,16 +826,17 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         radio.channels[0]['name']='RELAY'
         ws=await self.control()
         audio=await self.audio_client()
-        await self.gateway.send_bytes(b'\x02'+audio_data(SbcEncoder().encode(bytes(6400))))
+        encoder=SbcEncoder()
+        encoded=encoder.encode(bytes(128000))
+        await self.gateway.send_bytes(b'\x02'+audio_data(encoded)+END)
         pcm=0
-        for _ in range(40):
-            msg=await asyncio.wait_for(audio.receive(),2)
+        while True:
+            msg=await asyncio.wait_for(audio.receive(),3)
             if msg.type==WSMsgType.BINARY:
                 pcm+=len(msg.data)
-                if pcm>=5000:break
+            elif msg.type==WSMsgType.TEXT and json.loads(msg.data).get('type')=='audio_end':
+                break
         self.assertGreaterEqual(pcm,5000)
-        await self.gateway.send_bytes(b'\x02'+END)
-        await asyncio.sleep(.06)
         files=await (await self.client.get(self.server.make_url('/recordings'))).json()
         self.assertEqual(len(files),1)
         self.assertEqual(files[0]['source'],dict(side='A',channel_id=0,channel_name='RELAY'))
@@ -863,9 +874,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
             elif msg.type==WSMsgType.TEXT and json.loads(msg.data).get('type')=='audio_end':break
         self.assertEqual(count,320) # 20ms at 16kHz, 8 bit
         files=self.app['radio'].recorder.files()
-        self.assertEqual(len(files),1)
-        with wave.open(str(Path(self.tmp.name)/'recordings'/files[0]['name'])) as wav:
-            self.assertEqual((wav.getframerate(),wav.getnframes(),wav.getsampwidth()),(32000,640,2))
+        self.assertEqual(files,[])  # sub-second recordings are intentionally hidden
         await audio.close()
 
     async def test_fast_listener_receives_whole_burst_without_scheduler_drops(self):
@@ -897,7 +906,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         try:
             radio.record('rx',pcm);await radio.queue_playback(pcm)
             await asyncio.wait_for(slow_ws.started.wait(),1)
-            for _ in range(20):
+            for _ in range(80):
                 radio.record('rx',pcm);await radio.queue_playback(pcm);await asyncio.sleep(.001)
             self.assertTrue(fast_ws.frames)
             self.assertFalse(slow_ws.frames)
@@ -905,7 +914,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertGreater(slow.dropped,0)
             radio.recorder.close()
             file=radio.recorder.files()[0]['name']
-            with wave.open(str(Path(self.tmp.name)/'recordings'/file)) as wav:self.assertEqual(wav.getnframes(),21*640)
+            with wave.open(str(Path(self.tmp.name)/'recordings'/file)) as wav:self.assertEqual(wav.getnframes(),81*640)
         finally:
             radio.listeners.difference_update((slow,fast));await slow.close();await fast.close()
 
@@ -918,7 +927,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.27-n1')
+        self.assertEqual(data['server']['version'], '0.2.28-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])
@@ -1106,8 +1115,11 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('select_tx_vfo',page)
             self.assertIn('set_watch_channel',page)
             if page is remote:
-                self.assertIn('RECORDING_MIN_DISPLAY_BYTES=44+RECORDING_BYTES_PER_SECOND',page)
-                self.assertIn('file.size>=RECORDING_MIN_DISPLAY_BYTES',page)
+                self.assertIn('file.durationSeconds!==null&&file.durationSeconds>=1',page)
+                self.assertIn("row.querySelector('.voice-menu')",page)
+                self.assertIn("recordingUrl(meta.name)+'/transcribe'",page)
+                self.assertIn("recordingUrl(meta.name)+'/morse'",page)
+                self.assertNotIn('recordingTranscribeAll',page)
                 self.assertIn('watch-active',page)
                 self.assertIn('select_single_watch',page)
                 self.assertIn('c.id===s.active_channel',page)
@@ -1186,10 +1198,17 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('fadeEdges', script)
         self.assertIn('id="voiceEffect"', html)
         self.assertIn('<option value="original">原声</option>', html)
-        for value in ('sweetA','sweetB','sweetC','sweetD','loliA','loliB','matureA','matureB','deepA','deepB','deepC','deepD','robot'):
+        for value in ('sweetA','sweetB','sweetC','sweetD','loliA','loliB','matureA','matureB','deepA','deepB','deepC','deepD'):
             self.assertIn(f'<option value="{value}">', html)
+        self.assertNotIn('<option value="robot">', html)
+        self.assertNotIn('robotOsc', html)
+        self.assertIn("data.type==='buffer'", html)
+        self.assertIn('levelPercent', html)
+        self.assertIn("text('rssiText',levelPercent", html)
         self.assertIn('webkitGetUserMedia', html)
-        self.assertIn('carrier.gain.value=.62', html)
+        self.assertIn('micFilter.frequency.value=6500', html)
+        self.assertIn('micMute.gain.value=0', html)
+        self.assertIn('createNaturalVoiceNode', html)
         self.assertNotIn('remote_ptu', html)
         self.assertNotIn('pTTPlaceholder', html)
         self.assertNotIn('AudioWorklet', html)
@@ -1217,16 +1236,18 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         await self.receive(ws, 'status')
 
         await ws.send_json({'type':'clear_channel','channel':0,'confirm':True})
-        error = await self.receive(ws, 'error')
-        self.assertIn('A/B 守候信道正在使用', error['message'])
-        self.assertEqual(self.channel_writes, 0)
+        ok = await self.receive(ws, 'ok')
+        self.assertIn('第 1 信道已从电台删除', ok['message'])
+        self.assertEqual(self.channel_writes, 1)  # settings migration then target channel clear
+        migrated = settings_dict(bytes(self.settings))
+        self.assertEqual((migrated['channel_a'], migrated['channel_b']), (1, 1))
 
         radio.owner = object()
         try:
             await ws.send_json({'type':'clear_channel','channel':3,'confirm':True})
             error = await self.receive(ws, 'error')
             self.assertIn('发射中', error['message'])
-            self.assertEqual(self.channel_writes, 0)
+            self.assertEqual(self.channel_writes, 1)
         finally:
             radio.owner = None
 
@@ -1234,13 +1255,13 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         await ws.send_json({'type':'clear_channel','channel':3,'confirm':True})
         error = await self.receive(ws, 'error')
         self.assertIn('发射中', error['message'])
-        self.assertEqual(self.channel_writes, 0)
+        self.assertEqual(self.channel_writes, 1)
         self.local_tx = False
 
         await ws.send_json({'type':'clear_channel','channel':3,'confirm':False})
         error = await self.receive(ws, 'error')
         self.assertIn('明确确认', error['message'])
-        self.assertEqual(self.channel_writes, 0)
+        self.assertEqual(self.channel_writes, 1)
 
         before = bytearray(self.channel.to_bytes())
         before[0] = 3
@@ -1248,7 +1269,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         await ws.send_json({'type':'clear_channel','channel':3,'confirm':True})
         ok = await self.receive(ws, 'ok')
         self.assertIn('第 4 信道已从电台删除', ok['message'])
-        self.assertEqual(self.channel_writes, 1)
+        self.assertEqual(self.channel_writes, 2)
         cleared = radio.channels[3]
         self.assertEqual((cleared['id'], cleared['rx'], cleared['tx'], cleared['name'], cleared['empty']), (3, 0, 0, '', True))
         self.assertEqual((cleared['power'], cleared['rx_sub_audio'], cleared['tx_sub_audio']), ('high', None, None))

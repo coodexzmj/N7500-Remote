@@ -8,8 +8,10 @@ import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -18,6 +20,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -61,63 +64,84 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
+        int page = dp(18);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(26, 34, 26, 30);
+        layout.setPadding(page, dp(22), page, dp(36));
+        layout.setBackgroundColor(Color.rgb(242, 242, 247));
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.addView(layout);
         setContentView(scroll);
 
-        text(layout, "N7500 蓝牙网关", 27, true);
-        text(layout, "安卓 APK " + versionName() + " · 蓝牙电台与 N1 私有链路", 14, false);
+        // Apple-style top action card: the most important action is always first.
+        LinearLayout hero = card(layout);
+        hero.setPadding(dp(20), dp(18), dp(20), dp(16));
+        TextView brand = text(hero, "N7500", 30, true);
+        brand.setTextColor(Color.rgb(17, 17, 19));
+        TextView subtitle = text(hero, "蓝牙电台 · N1 私有链路", 14, false);
+        subtitle.setTextColor(Color.rgb(110, 110, 115));
+        Button openConsole = primaryButton(hero, "打开操控台", v -> openLocalConsole());
+        openConsole.setTextSize(18);
+        openConsole.setMinHeight(dp(56));
+        status = text(hero, GatewayService.status, 12, false);
+        status.setTextColor(Color.rgb(110, 110, 115));
 
-        section(layout, "服务器与蓝牙网关");
-        text(layout, "服务器地址", 15, true);
-        url = edit(layout, "ws://127.0.0.1:8081/gateway", false, 120);
-        text(layout, "网关密钥（GATEWAY_TOKEN）", 15, true);
-        token = edit(layout, "输入 6～32 位网关密钥", true, 32);
-        text(layout, "已配对电台", 15, true);
+        LinearLayout connection = group(layout, "连接");
+        text(connection, "服务器地址", 13, true);
+        url = edit(connection, "ws://127.0.0.1:8081/gateway", false, 120);
+        text(connection, "网关密钥（GATEWAY_TOKEN）", 13, true);
+        token = edit(connection, "输入 6～32 位网关密钥", true, 32);
+        text(connection, "已配对电台", 13, true);
         devices = new Spinner(this);
-        layout.addView(devices);
-        button(layout, "刷新已配对设备 / 申请权限", v -> permissions());
-        button(layout, "保存并启动网关", v -> startGateway());
-        button(layout, "停止网关并释放 PTT", v -> stopService(new Intent(this, GatewayService.class)));
-        button(layout, "打开系统蓝牙配对", v -> startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)));
-        status = text(layout, GatewayService.status, 15, false);
-        text(layout, "先在系统设置中配对 N7500，然后退出 HT 的电台连接。保持手机供电，并在系统电池设置中允许本网关后台运行。\n\n本机只转发电台的蓝牙音频，不录制手机麦克风。远程讲话使用网页所在设备的麦克风。", 13, false);
+        devices.setPadding(dp(4), dp(2), dp(4), dp(2));
+        connection.addView(devices, matchWrap());
+        button(connection, "刷新已配对设备 / 申请权限", v -> permissions());
+        primaryButton(connection, "保存并启动网关", v -> startGateway());
+        button(connection, "停止网关并释放 PTT", v -> stopService(new Intent(this, GatewayService.class)));
+        button(connection, "打开系统蓝牙配对", v -> startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)));
 
-        section(layout, "控制台访问密钥");
-        text(layout, "登录 N1 远程操作界面", 15, true);
-        controlToken = edit(layout, "输入 CONTROL_TOKEN（6～32 位）", true, 32);
-        text(layout, "密钥只用于调用 N1 现有登录接口；登录成功后保存在安卓 Keystore 加密存储中。", 13, false);
-        adminLogin = button(layout, "登录 N1 / 刷新状态", v -> refreshAdmin());
-        button(layout, "打开 N1 本机操作页面", v -> openLocalConsole());
-        adminStatus = text(layout, "尚未登录 N1 控制台", 14, false);
-        text(layout, "修改控制台密钥", 15, true);
-        newControlToken = edit(layout, "新控制台密钥 6～32 位", true, 32);
-        confirmControlToken = edit(layout, "再次输入新控制台密钥", true, 32);
-        controlSave = button(layout, "保存新控制台密钥", v -> changeControlToken());
-        text(layout, "修改需要先登录。成功后其他已登录网页会退出，本 APK 当前会话和网页当前会话保持登录。", 13, false);
-
-        section(layout, "发射许可");
-        text(layout, "真实发射开关由 N1 本机保存。此处只调用现有设置接口，不直接发送 PTT。", 14, false);
+        LinearLayout transmit = group(layout, "发射");
+        info(transmit, "APK 只保存发射许可，不自动发送 PTT。真实发射仍须在网页中由本人手动按下。");
         txToggle = new Switch(this);
         txToggle.setText("允许网页使用者发起真实发射");
-        layout.addView(txToggle);
-        txApply = button(layout, "应用发射许可", v -> applyTx());
-        txStatus = text(layout, "登录 N1 后读取当前许可状态", 14, false);
+        txToggle.setTextSize(15);
+        txToggle.setShowText(false);
+        txToggle.setPadding(dp(2), dp(8), dp(2), dp(8));
+        transmit.addView(txToggle, matchWrap());
+        txApply = primaryButton(transmit, "应用发射许可", v -> applyTx());
+        txStatus = text(transmit, "登录 N1 后读取当前许可状态", 13, false);
+        txStatus.setTextColor(Color.rgb(110, 110, 115));
 
-        section(layout, "Tailscale");
-        text(layout, "状态查询、一次性登录和 Serve 启用均在 N1 执行；仅使用私有 Tailnet，不启用 Funnel。", 14, false);
-        tailscaleStatus = text(layout, "登录 N1 后读取 Tailscale 状态", 14, false);
-        tailscaleAddress = text(layout, "", 13, false);
-        tsLogin = button(layout, "生成并打开 Tailscale 登录页", v -> tailscaleLogin());
-        tsOpenLogin = button(layout, "再次打开本次登录页", v -> openTailscaleLogin());
+        LinearLayout network = group(layout, "网络");
+        info(network, "Tailscale 只用私有 Tailnet；不启用公网 Funnel。换网络后先检查服务地址与 Tailscale 在线状态。");
+        tailscaleStatus = text(network, "登录 N1 后读取 Tailscale 状态", 13, false);
+        tailscaleStatus.setTextColor(Color.rgb(110, 110, 115));
+        tailscaleAddress = text(network, "", 12, false);
+        tsLogin = button(network, "生成并打开 Tailscale 登录页", v -> tailscaleLogin());
+        tsOpenLogin = button(network, "再次打开本次登录页", v -> openTailscaleLogin());
         tsOpenLogin.setVisibility(View.GONE);
-        tsServe = button(layout, "启用 Tailscale 网页访问（Serve）", v -> tailscaleServe());
-        tsOpenServe = button(layout, "打开 Tailscale Serve 地址", v -> openServeAddress());
-        text(layout, "一次性登录链接只保留在当前 APK 进程内存中，不显示、不写入日志或本地文件。", 13, false);
+        tsServe = button(network, "启用 Tailscale 网页访问（Serve）", v -> tailscaleServe());
+        tsOpenServe = button(network, "打开 Tailscale Serve 地址", v -> openServeAddress());
+
+        LinearLayout advanced = group(layout, "高级设置");
+        text(advanced, "控制台访问密钥", 13, true);
+        controlToken = edit(advanced, "输入 CONTROL_TOKEN（6～32 位）", true, 32);
+        adminLogin = primaryButton(advanced, "登录 N1 / 刷新状态", v -> refreshAdmin());
+        adminStatus = text(advanced, "尚未登录 N1 控制台", 13, false);
+        adminStatus.setTextColor(Color.rgb(110, 110, 115));
+        text(advanced, "修改控制台密钥（需先登录）", 13, true);
+        newControlToken = edit(advanced, "新控制台密钥 6～32 位", true, 32);
+        confirmControlToken = edit(advanced, "再次输入新控制台密钥", true, 32);
+        controlSave = button(advanced, "保存新控制台密钥", v -> changeControlToken());
+        info(advanced, "密钥保存在安卓 Keystore。修改会结束其他已登录网页，本 APK 与当前网页会话保持登录。");
+
+        LinearLayout about = group(layout, "关于");
+        text(about, "N7500 蓝牙网关", 16, true);
+        info(about, "安卓 APK " + versionName() + " · 先退出 HT 的电台连接，再在系统蓝牙中配对 N7500。保持手机供电，并允许本网关后台运行。");
+        info(about, "本机只转发电台的蓝牙音频，不录制手机麦克风。远程讲话使用网页所在设备的麦克风。");
+        text(about, "使用顺序", 13, true);
+        info(about, "连接 → 启动网关 → 登录 N1 → 打开操控台。若电台在线，正常运行时不要强制停止网关。");
 
         var prefs = getSharedPreferences("gateway", 0);
         url.setText(prefs.getString("url", ""));
@@ -133,34 +157,71 @@ public class MainActivity extends Activity {
         catch (Exception exc) { return ""; }
     }
 
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private LinearLayout card(LinearLayout parent) {
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.WHITE);
+        background.setCornerRadius(dp(18));
+        view.setBackground(background);
+        view.setPadding(dp(16), dp(8), dp(16), dp(14));
+        LinearLayout.LayoutParams params = matchWrap();
+        params.setMargins(0, 0, 0, dp(18));
+        parent.addView(view, params);
+        return view;
+    }
+
+    private LinearLayout group(LinearLayout parent, String title) {
+        TextView heading = new TextView(this);
+        heading.setText(title);
+        heading.setTextSize(13);
+        heading.setTextColor(Color.rgb(110, 110, 115));
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setPadding(dp(8), 0, dp(8), dp(7));
+        parent.addView(heading, matchWrap());
+        return card(parent);
+    }
+
     private TextView text(LinearLayout layout, String value, int size, boolean bold) {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
-        view.setPadding(0, 7, 0, 7);
+        view.setTextColor(Color.rgb(17, 17, 19));
+        view.setPadding(0, dp(7), 0, dp(7));
         if (bold) view.setTypeface(Typeface.DEFAULT_BOLD);
-        layout.addView(view);
+        layout.addView(view, matchWrap());
         return view;
     }
 
-    private void section(LinearLayout layout, String title) {
-        View divider = new View(this);
-        divider.setBackgroundColor(Color.rgb(215, 215, 220));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1);
-        params.setMargins(0, 26, 0, 8);
-        layout.addView(divider, params);
-        text(layout, title, 20, true);
+    private void info(LinearLayout layout, String value) {
+        TextView view = text(layout, value, 12, false);
+        view.setTextColor(Color.rgb(110, 110, 115));
+        view.setLineSpacing(dp(2), 1.0f);
     }
 
     private EditText edit(LinearLayout layout, String hint, boolean secret, int maxLength) {
         EditText view = new EditText(this);
         view.setHint(hint);
         view.setSingleLine(true);
+        view.setTextSize(15);
+        view.setPadding(dp(12), 0, dp(12), 0);
+        view.setMinHeight(dp(48));
         view.setInputType(secret
             ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
             : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         view.setFilters(new InputFilter[]{new InputFilter.LengthFilter(maxLength)});
-        layout.addView(view);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.rgb(247, 247, 250));
+        background.setCornerRadius(dp(12));
+        background.setStroke(dp(1), Color.rgb(225, 225, 230));
+        view.setBackground(background);
+        LinearLayout.LayoutParams params = matchWrap();
+        params.setMargins(0, 0, 0, dp(8));
+        layout.addView(view, params);
         return view;
     }
 
@@ -168,9 +229,26 @@ public class MainActivity extends Activity {
         Button view = new Button(this);
         view.setText(value);
         view.setAllCaps(false);
+        view.setTextSize(14);
+        view.setTextColor(Color.rgb(17, 17, 19));
+        view.setBackgroundTintList(ColorStateList.valueOf(Color.rgb(242, 242, 247)));
+        view.setMinHeight(dp(46));
         view.setOnClickListener(listener);
-        layout.addView(view);
+        LinearLayout.LayoutParams params = matchWrap();
+        params.setMargins(0, dp(2), 0, dp(2));
+        layout.addView(view, params);
         return view;
+    }
+
+    private Button primaryButton(LinearLayout layout, String value, View.OnClickListener listener) {
+        Button view = button(layout, value, listener);
+        view.setTextColor(Color.WHITE);
+        view.setBackgroundTintList(ColorStateList.valueOf(Color.rgb(0, 122, 255)));
+        return view;
+    }
+
+    private LinearLayout.LayoutParams matchWrap() {
+        return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
     }
 
     private boolean allowed() {
@@ -267,8 +345,19 @@ public class MainActivity extends Activity {
 
     private void openLocalConsole() {
         String secret = currentControlToken();
+        // The gateway and console are commonly deployed with the same access
+        // token. If the advanced console field is empty, use the token the
+        // user already entered for the gateway so the primary action works
+        // immediately after a normal setup.
         if (secret.length() < 6 || secret.length() > 32 || hasWhitespace(secret)) {
-            Toast.makeText(this, "请先输入有效的 6～32 位控制台访问密钥", Toast.LENGTH_LONG).show();
+            String gatewaySecret = token.getText().toString().trim();
+            if (gatewaySecret.length() >= 6 && gatewaySecret.length() <= 32 && !hasWhitespace(gatewaySecret)) {
+                secret = gatewaySecret;
+                controlToken.setText(secret);
+            }
+        }
+        if (secret.length() < 6 || secret.length() > 32 || hasWhitespace(secret)) {
+            Toast.makeText(this, "请先输入有效的 6～32 位网关或控制台访问密钥", Toast.LENGTH_LONG).show();
             return;
         }
         rememberControlToken(secret);
