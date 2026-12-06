@@ -883,7 +883,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.23-n1')
+        self.assertEqual(data['server']['version'], '0.2.24-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])
@@ -1009,6 +1009,11 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('id="dualWatchNote"',page)
             self.assertIn('select_tx_vfo',page)
             self.assertIn('set_watch_channel',page)
+            if page is remote:
+                self.assertIn('RECORDING_MIN_DISPLAY_BYTES=44+RECORDING_BYTES_PER_SECOND',page)
+                self.assertIn('file.size>=RECORDING_MIN_DISPLAY_BYTES',page)
+                self.assertIn('primary-watch',page)
+                self.assertIn('orientation:landscape',page)
             if page is remote:
                 self.assertIn("$('dualWatch').onclick",page)
                 self.assertIn("type:'dual_watch',enabled:!enabled",page)

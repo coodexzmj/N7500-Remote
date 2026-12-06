@@ -118,7 +118,9 @@ a:hover{text-decoration:underline}
 .radio-error{margin:7px 0 0}
 .ptt-card{display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(165deg,rgba(255,255,255,.86),rgba(255,255,255,.62));min-height:290px}
 :root[data-theme="dark"] .ptt-card{background:linear-gradient(165deg,var(--surface-solid),rgba(28,28,30,.68))}
-.ptt-head-row{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+ .ptt-head-row{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ptt-title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ptt-title-row .secondary{min-height:36px;padding:8px 12px;font-size:12px;white-space:nowrap}
 .ptt-vfo-group{display:inline-flex;align-items:center;gap:6px;padding:4px;border:1px solid var(--separator);border-radius:13px;background:var(--surface-2)}
 .ptt-vfo-group label{display:inline-flex;align-items:center;gap:5px;min-height:29px;padding:4px 8px;border-radius:10px;font-size:11.5px;font-weight:650;color:var(--secondary);cursor:pointer}
 .ptt-vfo-group label:has(input:checked){background:var(--bg-elevated);color:var(--label);box-shadow:0 1px 0 rgba(255,255,255,.5) inset}
@@ -426,7 +428,14 @@ body::before{display:none}
 .theme-toggle:active{transform:scale(.94)}
 @media (max-width:680px){.theme-toggle{width:39px;height:39px;bottom:calc(11px + env(safe-area-inset-bottom));top:auto;right:calc(10px + env(safe-area-inset-right))}}
 
-.live-status-pills{gap:7px}
+.status-hero .live-status-pills{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;
+  width:min(100%,520px);margin-left:auto;
+}
+.status-hero .live-status-pills .status-pill{
+  width:100%;min-width:0;justify-content:flex-start;padding:5px 8px;font-size:11px;
+}
+.status-hero .live-status-pills .status-pill span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .status-pill{min-height:31px;padding:5px 10px;background:var(--surface-2);font-size:11.5px;letter-spacing:.005em}
 .status-pill.good,.status-dot.good,.status.good{box-shadow:0 0 0 1px rgba(52,199,89,.06) inset}
 
@@ -509,7 +518,15 @@ body::before{display:none}
 .live-channel-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:12px}
 .live-channel-actions select{min-height:40px;font-size:12px}
 .live-channel-actions .secondary{min-height:40px;padding:8px 11px;font-size:12px;white-space:nowrap}
-.live-channel.disabled{opacity:.62}
+ .live-channel.primary-watch{
+  border-color:rgba(0,122,255,.5);background:rgba(0,122,255,.08);
+  box-shadow:0 0 0 3px rgba(0,122,255,.12);
+}
+.live-channel.primary-watch .live-role{color:var(--tint)}
+.live-channel.disabled{
+  opacity:1;border-style:dashed;border-color:rgba(255,159,10,.55);background:var(--orange-bg);
+}
+.live-channel.disabled .live-role{color:var(--orange)}
 .live-channel.receiving{border-color:rgba(48,209,88,.55);box-shadow:0 0 0 3px rgba(48,209,88,.14)}
 .live-channel.receiving .live-role,.live-channel.receiving .live-meter-row strong{color:#248a3d}
 .meter-row{margin-top:25px}
@@ -604,6 +621,18 @@ dialog{border-radius:26px}
   .theme-toggle{width:37px;height:37px}
   .card{padding:18px}
   .freq{font-size:40px}
+}
+@media (orientation:landscape) and (max-height:520px){
+  .hero-grid,.control-grid{grid-template-columns:minmax(0,1.35fr) minmax(300px,.65fr)}
+  .live-channel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .status-hero,.ptt-card{min-height:auto}
+  .status-hero,.ptt-card,.card{padding:18px}
+  .live-status-row{align-items:center;gap:8px 12px}
+  .status-hero .live-status-pills{width:100%;margin-left:0}
+  .app-tabbar{width:100%;margin-bottom:12px}
+  .tab-panel{gap:12px}
+  .ptt-button{min-height:76px}
+  .ptt-voice-inline select{min-height:42px}
 }
 @media (prefers-reduced-motion:reduce){
   .tab-panel:not([hidden]){animation:none!important}
@@ -752,7 +781,7 @@ dialog{border-radius:26px}
         <p id="radioerror" class="error radio-error" role="alert"></p>
         <div class="hero-details">
           <span>N1 内网服务器</span>
-          <span>网页服务 0.2.23-n1</span>
+          <span>网页服务 0.2.24-n1</span>
           <span>接收常开 · 静音不影响录音</span>
         </div>
       </div>
@@ -761,9 +790,12 @@ dialog{border-radius:26px}
     <article class="card ptt-card">
       <div>
         <div class="ptt-head-row">
-          <div>
-            <div class="card-kicker">Transmit</div>
-            <h2 class="card-title">远程讲话</h2>
+          <div class="ptt-title-row">
+            <div>
+              <div class="card-kicker">Transmit</div>
+              <h2 class="card-title">远程讲话</h2>
+            </div>
+            <button class="secondary" id="preparePtt" type="button" disabled>准备发射</button>
           </div>
           <div class="ptt-vfo-group" role="radiogroup" aria-label="PTT 主发射选择">
             <label for="liveTxRadio0">
@@ -780,10 +812,7 @@ dialog{border-radius:26px}
           <span class="status-pill plain" id="pttPrepare"><span class="dot"></span><span>等待准备</span></span>
           <span class="status-pill plain" id="pttPermission"><span class="dot"></span><span>只读</span></span>
         </div>
-        <div class="action-row" style="margin-top:0;margin-bottom:12px">
-          <button class="secondary" id="preparePtt" type="button" disabled>准备发射</button>
-          <span class="ptt-hint" id="pttPrepareHint" style="margin:0">等待电台状态后自动准备</span>
-        </div>
+        <p class="ptt-hint" id="pttPrepareHint" style="margin:0 0 12px">等待电台状态后自动准备</p>
         <div class="ptt-action-grid">
           <button class="ptt-button" id="ptt" type="button" disabled>按住讲话 · PTT</button>
           <div class="ptt-voice-inline">
@@ -1824,7 +1853,7 @@ function render(s){
   setLiveChannelCard('liveRx',received,(dualWatch?'B 路'+(selectedVfo===2?' · PTT 主发射':''):'双守候关闭')+(receivingB?' · 正在接收':''));
   syncLiveChannelSelect('liveTxChannelSelect',channels,channelA,'A');
   syncLiveChannelSelect('liveRxChannelSelect',channels,channelB??rxReported,'B');
-  $('liveTxCard').classList.toggle('disabled',!dualWatch);
+  $('liveTxCard').classList.toggle('primary-watch',!dualWatch);
   $('liveRxCard').classList.toggle('disabled',!dualWatch);
   $('liveTxCard').classList.toggle('receiving',receivingA);
   $('liveRxCard').classList.toggle('receiving',receivingB);
@@ -1928,7 +1957,9 @@ $('loginform').onsubmit=async e=>{
   try{
     const response=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:$('secret').value})});
     if(!response.ok)throw Error(await response.text());
-    $('secret').value='';connect();
+    $('secret').value='';
+    $('tab-control').click();
+    connect();
   }catch(error){$('loginerror').textContent=error.message;}
 };
 $('listen').onclick=async()=>{
@@ -2181,7 +2212,7 @@ $('tsCopy').onclick=async()=>{
 };
 
 const RECORDING_DIRECTIONS={rx:{title:'电台接收',badge:'RX'},tx:{title:'远程讲话',badge:'TX'}};
-const RECORDING_BYTES_PER_SECOND=64000;
+const RECORDING_BYTES_PER_SECOND=64000,RECORDING_MIN_DISPLAY_BYTES=44+RECORDING_BYTES_PER_SECOND;
 function recordingClockPart(value){return String(value).padStart(2,'0');}
 function recordingLocalDateKey(date){return date.getFullYear()+'-'+recordingClockPart(date.getMonth()+1)+'-'+recordingClockPart(date.getDate());}
 function parseRecordingFile(file){
@@ -2192,7 +2223,10 @@ function parseRecordingFile(file){
   return {name,size,timestamp,direction,order};
 }
 function parseRecordingFiles(files){
-  return (Array.isArray(files)?files:[]).map(parseRecordingFile).filter(file=>file.name).sort((a,b)=>a.order.localeCompare(b.order));
+  return (Array.isArray(files)?files:[])
+    .map(parseRecordingFile)
+    .filter(file=>file.name&&file.size>=RECORDING_MIN_DISPLAY_BYTES)
+    .sort((a,b)=>a.order.localeCompare(b.order));
 }
 function recordingUrl(name){return '/recordings/'+encodeURIComponent(name);}
 function recordingDayKey(timestamp){return timestamp===null?'unknown':recordingLocalDateKey(new Date(timestamp));}

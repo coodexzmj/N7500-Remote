@@ -112,6 +112,13 @@ assert.match(html, /\.app-tab\{[\s\S]*?white-space:nowrap;/, 'tab labels must no
 assert.ok(html.indexOf('id="liveTxRadio0"')>html.indexOf('class="card ptt-card"'), 'the A/B transmit selector must live in the PTT card');
 assert.match(html, /\.ptt-action-grid\{display:grid;grid-template-columns:minmax\(0,4fr\) minmax\(88px,1fr\);[\s\S]*?\}/, 'PTT and voice effect must share a row at roughly 4:1');
 assert.ok(!html.includes('按下 PTT 会让电台真实发射'), 'the old PTT warning sentence must be removed');
+assert.match(html, /\.status-hero \.live-status-pills\{[\s\S]*?grid-template-columns:repeat\(3,minmax\(0,1fr\)\);/, 'Live radio statuses must flow in an adaptive two-row grid');
+assert.match(uiScript, /\$\('liveTxCard'\)\.classList\.toggle\('primary-watch',!dualWatch\);[\s\S]*?\$\('liveRxCard'\)\.classList\.toggle\('disabled',!dualWatch\);/, 'when dual watch is off A must stay visually active while B is inactive');
+assert.match(html, /@media \(orientation:landscape\) and \(max-height:520px\)\{[\s\S]*?\.hero-grid,\.control-grid\{grid-template-columns:minmax\(0,1\.35fr\) minmax\(300px,\.65fr\)\}/, 'iPhone landscape must use a left/right console layout');
+assert.ok(html.indexOf('id="preparePtt"')>html.indexOf('远程讲话</h2>')&&html.indexOf('id="preparePtt"')<html.indexOf('id="pttPrepare"'), 'manual PTT preparation must sit beside the transmit title');
+assert.match(uiScript, /\$\('secret'\)\.value='';[\s\S]*?\$\('tab-control'\)\.click\(\);[\s\S]*?connect\(\);/, 'login must open the control tab first');
+assert.match(uiScript, /RECORDING_MIN_DISPLAY_BYTES=44\+RECORDING_BYTES_PER_SECOND;/, 'recording display must define a one-second minimum');
+assert.match(uiScript, /file\.size>=RECORDING_MIN_DISPLAY_BYTES/, 'recording bubbles must hide files shorter than one second');
 assert.match(html, /id="rxMute"[^>]*>静音接收<\/button>/, 'Live radio must expose receive mute');
 for(const id of ['liveTxRadio0','liveTxRadio1','liveTxChannelSelect','liveRxChannelSelect','liveTxRssi','liveRxRssi','liveRecording'])assert(html.includes(`id="${id}"`),`Live radio must expose ${id}`);
 assert.match(html, /aria-label="A 路守候信道"[\s\S]*?aria-label="B 路守候信道"/, 'Live radio must show A/B firmware watch cards in order');
