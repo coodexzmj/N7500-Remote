@@ -21,7 +21,7 @@ from tailscale_manager import TailscaleManager
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.24-n1'
+SERVER_VERSION = '0.2.25-n1'
 
 
 
@@ -61,6 +61,7 @@ class Radio:
         self.info = {}
         self.channels = {}
         self.settings = {}
+        self.single_watch_side = 'A'
         self.last_operation = {}
         self.pending = {}
         self.rpc_lock = asyncio.Lock()
@@ -105,7 +106,7 @@ class Radio:
                     tx_enabled=self.tx_enabled, remote_ptt=self.owner is not None,
                     recording=self.recording, error=self.error, radio=self.status,
                     info=self.info, settings=self.settings, active_channel=active,
-                    dual_watch=bool(self.settings.get('dual_watch')), tx_channel=active,
+                    dual_watch=bool(self.settings.get('dual_watch')), single_watch_side=self.single_watch_side, tx_channel=active,
                     rx_channel=rx_channel, rx_side=rx_side,
                     operation=self.last_operation,
                     channel_count=self.info.get('channel_count', len(self.channels)),
@@ -149,21 +150,78 @@ class Radio:
             original_a = self.settings.get('channel_a')
             original_b = self.settings.get('channel_b')
             original_selected = self.settings.get('selected_vfo')
+            # In single-watch B mode the firmware still uses A as its only
+            # active slot, so the web app swaps the two logical lines. Restore
+            # the logical A/B order before enabling dual watch, and keep the
+            # current line selected in the firmware.
+            normalize_single_b = (enabled and not self.settings.get('dual_watch')
+                                  and self.single_watch_side == 'B')
             payload = patch_dual_watch(original, enabled)
+            expected_a, expected_b = original_a, original_b
+            if normalize_single_b:
+                payload = patch_channel_slot(patch_channel_slot(original, 'A', original_b), 'B', original_a)
+                payload = patch_selected_vfo(patch_dual_watch(payload, True), 'B')
+                expected_a, expected_b = original_b, original_a
             expected_selected = 0 if not enabled else (
+                2 if normalize_single_b else
                 original_selected if original_selected in (1, 2) else 1)
             await self._write_settings(
                 payload, original, 'dual-watch',
                 lambda settings: (
                     settings.get('dual_watch') == enabled
-                    and settings.get('channel_a') == original_a
-                    and settings.get('channel_b') == original_b
+                    and settings.get('channel_a') == expected_a
+                    and settings.get('channel_b') == expected_b
                     and settings.get('selected_vfo') == expected_selected
                     and not settings.get('scan')))
+            self.single_watch_side = 'A'
             for channel_id in (original_a, original_b):
                 if type(channel_id) is int:
                     await self.read_channel(channel_id)
             await self.broadcast(self.snapshot())
+
+    async def select_single_watch(self, side):
+        """Switch the active single-watch line while preserving both line channels.
+
+        The firmware has no single-watch-B state: doubleChannel 0 always means
+        A is active. To expose a real A/B switch without scanning, swap the A/B
+        slots so the chosen logical line becomes the firmware's active A slot.
+        """
+        normalized = str(side).strip().upper()
+        if normalized not in ('A', 'B'):
+            raise ValueError('单守线路必须是 A 或 B')
+        async with self.operation_lock:
+            if not self.ready or self.owner is not None or self.status.get('is_in_tx'):
+                raise RuntimeError('请等待电台就绪并结束发射')
+            original = await self.read_settings()
+            if self.settings.get('dual_watch'):
+                raise RuntimeError('请先关闭双守候，再切换单守 A/B 线路')
+            original_a = self.settings.get('channel_a')
+            original_b = self.settings.get('channel_b')
+            if type(original_a) is not int or type(original_b) is not int:
+                raise RuntimeError('电台未回报完整的 A/B 槽位，暂不能切换单守线路')
+            changed = self.single_watch_side != normalized
+            if not changed:
+                await self.broadcast(self.snapshot())
+                return dict(side=normalized, channel=self.active_channel(), changed=False)
+            payload = original
+            expected_a, expected_b = original_a, original_b
+            if changed:
+                expected_a, expected_b = original_b, original_a
+                payload = patch_channel_slot(patch_channel_slot(original, 'A', original_b), 'B', original_a)
+            await self._write_settings(
+                payload, original, 'select-single-watch',
+                lambda settings: (
+                    settings.get('dual_watch') is False
+                    and settings.get('channel_a') == expected_a
+                    and settings.get('channel_b') == expected_b
+                    and settings.get('selected_vfo') == 0
+                    and not settings.get('scan')))
+            self.single_watch_side = normalized
+            for channel_id in (expected_a, expected_b):
+                if type(channel_id) is int:
+                    await self.read_channel(channel_id)
+            await self.broadcast(self.snapshot())
+            return dict(side=normalized, channel=self.active_channel(), changed=True)
 
     async def select_tx_vfo(self, vfo):
         async with self.operation_lock:
@@ -516,10 +574,36 @@ class Radio:
                 with contextlib.suppress(Exception):
                     await previous.send_json(dict(type='ptt', active=False))
 
+    def recording_source(self, direction):
+        """Capture the watch side and channel name when a recording starts."""
+        if direction == 'tx':
+            side = 'TX'
+            channel_id = self.active_channel()
+        else:
+            channel_id = self.status.get('channel')
+            if self.settings.get('dual_watch'):
+                channel_a = self.settings.get('channel_a')
+                channel_b = self.settings.get('channel_b')
+                if channel_id == channel_a and channel_id == channel_b:
+                    side = 'A/B'
+                elif channel_id == channel_a:
+                    side = 'A'
+                elif channel_id == channel_b:
+                    side = 'B'
+                else:
+                    side = 'unknown'
+            else:
+                side = self.single_watch_side
+        if type(channel_id) is not int:
+            channel_id = None
+        channel = self.channels.get(channel_id) if channel_id is not None else None
+        return dict(side=side, channel_id=channel_id,
+                    channel_name=channel.get('name', '') if channel else '')
+
     def record(self, direction, pcm):
         if self.recording:
             try:
-                self.recorder.write(direction, pcm)
+                self.recorder.write(direction, pcm, self.recording_source(direction))
             except OSError as exc:
                 self.error = '录音写入失败：' + str(exc)
                 self.recording = False
@@ -866,8 +950,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                         elif action == 'ping':
                             await ws.send_json(dict(type='pong',sent=data.get('sent')))
                         elif action in ('tune','select','select_tx_channel','select_rx_channel','set_watch_channel',
-                                        'power','clear_channel','dual_watch','select_tx_vfo'):
-                            channel_id=(data['channel'] if action not in ('dual_watch','select_tx_vfo')
+                                        'power','clear_channel','dual_watch','select_tx_vfo','select_single_watch'):
+                            channel_id=(data['channel'] if action not in ('dual_watch','select_tx_vfo','select_single_watch')
                                         else radio.active_channel())
                             operation=dict(id=secrets.token_hex(8), action=action,
                                            channel=channel_id, state='running', message='正在等待电台确认…')
@@ -890,6 +974,15 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                 await radio.set_dual_watch(enabled)
                                 result=(f'双守候已开启，固件同时守候 A/B；当前 PTT VFO 为 {chr(64+radio.settings.get("selected_vfo",1))}'
                                         if enabled else '双守候已关闭，电台恢复单信道模式')
+                            elif action=='select_single_watch':
+                                side=data.get('side')
+                                if not isinstance(side,str) or side.strip().upper() not in ('A','B'):
+                                    raise ValueError('单守线路必须是 A 或 B')
+                                side=side.strip().upper()
+                                await radio.select_single_watch(side)
+                                channel_id=radio.active_channel()
+                                operation['channel']=channel_id
+                                result=f'单守线路已切换到 {side} · 第 {channel_id+1} 信道'
                             elif action=='select_tx_vfo':
                                 vfo=data.get('vfo')
                                 if not isinstance(vfo,str) or vfo.strip().upper() not in ('A','B'):

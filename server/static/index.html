@@ -429,14 +429,15 @@ body::before{display:none}
 @media (max-width:680px){.theme-toggle{width:39px;height:39px;bottom:calc(11px + env(safe-area-inset-bottom));top:auto;right:calc(10px + env(safe-area-inset-right))}}
 
 .status-hero .live-status-pills{
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;
-  width:min(100%,520px);margin-left:auto;
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;
+  width:100%;margin-left:0;
 }
 .status-hero .live-status-pills .status-pill{
-  width:100%;min-width:0;justify-content:flex-start;padding:5px 8px;font-size:11px;
+  width:100%;min-width:0;justify-content:flex-start;padding:4px 6px;font-size:10px;
 }
-.status-hero .live-status-pills .status-pill span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.status-pill{min-height:31px;padding:5px 10px;background:var(--surface-2);font-size:11.5px;letter-spacing:.005em}
+.status-hero .live-status-pills .status-pill span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.live-brand{color:var(--tint);font-weight:750;letter-spacing:.05em}
+.status-pill{min-height:27px;padding:4px 8px;background:var(--surface-2);font-size:10.5px;letter-spacing:0}
 .status-pill.good,.status-dot.good,.status.good{box-shadow:0 0 0 1px rgba(52,199,89,.06) inset}
 
 .app-tabbar{
@@ -473,8 +474,8 @@ body::before{display:none}
 .card-head{align-items:flex-start;gap:14px}
 .card-kicker{font-size:10px;font-weight:750;letter-spacing:.095em;color:var(--tint)}
 .card-title{font-size:22px;letter-spacing:-.03em;line-height:1.18}
-.hero-grid{grid-template-columns:minmax(0,1.45fr) minmax(320px,.8fr);gap:18px}
-.control-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.hero-grid{grid-template-columns:minmax(0,1.45fr) minmax(320px,.8fr);gap:12px}
+.control-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
 .control-grid-single{grid-template-columns:minmax(0,1fr)}
 .status-hero{
   min-height:312px;overflow:hidden;padding:28px;
@@ -499,37 +500,42 @@ body::before{display:none}
 .freq small{font-size:13px;line-height:1.2;letter-spacing:0;font-weight:620;color:var(--secondary)}
 .live-toolbar{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .live-toolbar .secondary{min-height:38px;padding:8px 13px;font-size:12px}
-.live-channel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
-.live-channel{min-width:0;padding:14px;border:1px solid var(--separator);border-radius:18px;background:var(--surface-2)}
-.live-channel-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.live-tx-radio{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;font-weight:650;color:var(--label)}
-.live-tx-radio input{width:17px;height:17px;accent-color:var(--tint)}
-.live-role{font-size:10px;font-weight:700;letter-spacing:.07em;color:var(--tint)}
-.live-channel-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:13px;min-height:24px}
-.live-channel-head strong{min-width:0;font-size:16px;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.live-channel-head span{font-size:11px;color:var(--secondary);flex:none}
-.live-frequency-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:11px}
-.live-frequency-grid>div{padding:10px;border-radius:13px;background:var(--surface-3)}
-.live-frequency-grid span{display:block;font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--secondary)}
-.live-frequency-grid strong{display:block;margin-top:5px;font-size:15px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-.live-meter-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:11px;color:var(--secondary)}
-.live-meter-row strong{color:var(--label);font-variant-numeric:tabular-nums}
-.live-channel .meter{height:6px;margin-top:7px;background:var(--surface-3)}
-.live-channel-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:12px}
-.live-channel-actions select{min-height:40px;font-size:12px}
-.live-channel-actions .secondary{min-height:40px;padding:8px 11px;font-size:12px;white-space:nowrap}
- .live-channel.primary-watch{
-  border-color:rgba(0,122,255,.5);background:rgba(0,122,255,.08);
-  box-shadow:0 0 0 3px rgba(0,122,255,.12);
+.live-channel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.live-channel{min-width:0;padding:9px;border:1px solid var(--separator);border-radius:14px;background:var(--surface-2);transition:border-color .16s ease,background .16s ease,box-shadow .16s ease}
+.live-channel[role="button"]:not(.disabled){cursor:pointer}
+.live-channel[role="button"]:focus-visible{outline:0;box-shadow:0 0 0 4px rgba(0,122,255,.18)}
+.live-channel-top{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:14px}
+.live-tx-radio{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:650;color:var(--label)}
+.live-tx-radio input{width:15px;height:15px;accent-color:var(--tint)}
+.live-role{font-size:9px;font-weight:750;letter-spacing:.05em;color:var(--tint)}
+.live-channel-head{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-top:5px;min-height:17px}
+.live-channel-head strong{min-width:0;font-size:12px;letter-spacing:-.015em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.live-channel-head span{font-size:9.5px;color:var(--secondary);flex:none}
+.live-frequency-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:5px}
+.live-frequency-grid>div{padding:5px 6px;border-radius:10px;background:var(--surface-3)}
+.live-frequency-grid span{display:block;font-size:8px;font-weight:700;letter-spacing:.05em;color:var(--secondary)}
+.live-frequency-grid strong{display:block;margin-top:2px;font-size:11.5px;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live-meter-row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:5px;font-size:9.5px;color:var(--secondary)}
+.live-meter-row strong{color:var(--label);font-size:10px;font-variant-numeric:tabular-nums}
+.live-channel .meter{height:5px;margin-top:3px;background:var(--surface-3)}
+.live-channel-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;margin-top:6px}
+.live-channel-actions select{min-height:32px;font-size:10.5px}
+.live-channel-actions .secondary{min-height:32px;padding:5px 8px;font-size:10.5px;white-space:nowrap}
+.live-channel.watch-active,.live-channel.primary-watch{
+  border-color:rgba(0,122,255,.48);background:rgba(10,132,255,.10);
+  box-shadow:0 0 0 2px rgba(10,132,255,.10);
 }
-.live-channel.primary-watch .live-role{color:var(--tint)}
+.live-channel.watch-active .live-role,.live-channel.primary-watch .live-role{color:var(--tint)}
 .live-channel.disabled{
-  opacity:1;border-style:dashed;border-color:rgba(255,159,10,.55);background:var(--orange-bg);
+  opacity:.92;border-style:dashed;border-color:rgba(120,120,128,.48);background:var(--surface-3);color:var(--secondary);
 }
-.live-channel.disabled .live-role{color:var(--orange)}
-.live-channel.receiving{border-color:rgba(48,209,88,.55);box-shadow:0 0 0 3px rgba(48,209,88,.14)}
+.live-channel.disabled .live-role{color:var(--tertiary)}
+.live-channel.disabled .live-channel-head strong,
+.live-channel.disabled .live-channel-head span,
+.live-channel.disabled .live-frequency-grid strong,
+.live-channel.disabled .live-meter-row strong{color:var(--secondary)}
+.live-channel.receiving{border-color:rgba(48,209,88,.55);box-shadow:0 0 0 2px rgba(48,209,88,.14)}
 .live-channel.receiving .live-role,.live-channel.receiving .live-meter-row strong{color:#248a3d}
-.meter-row{margin-top:25px}
 @media (max-width:760px){
   .live-channel-grid{grid-template-columns:1fr}
   .live-frequency-grid{grid-template-columns:1fr 1fr}
@@ -537,7 +543,6 @@ body::before{display:none}
   .live-channel-actions .secondary{width:100%}
 }
 .meter{height:7px;background:var(--surface-2)}
-.hero-details{margin-top:23px;padding-top:15px;border-top:1px solid var(--separator);line-height:1.5}
 .ptt-card{
   min-height:312px;padding:26px;
   background:var(--surface-solid);
@@ -645,6 +650,39 @@ dialog{border-radius:26px}
   .card,.app-tabbar{border-color:var(--label)}
   .app-tab[aria-selected="true"]{outline:2px solid var(--tint);outline-offset:-2px}
 }
+/* Mobile one-screen channel editor and compact Live/PTT layout. */
+@media (max-width:680px){
+  .control-panel .hero-grid,.control-panel .control-grid{gap:8px}
+  .status-hero{padding:12px;border-radius:20px}
+  .live-toolbar{gap:6px;margin-top:8px}
+  .live-toolbar .secondary{min-height:30px;padding:5px 8px;font-size:10.5px}
+  .channel-lock-note{margin-top:4px;font-size:9.5px;line-height:1.35}
+  .ptt-card{padding:12px;border-radius:20px}
+  .channels-panel{display:grid;min-height:calc(100dvh - 112px - env(safe-area-inset-top));align-content:start;overflow:hidden}
+  .channels-panel .tab-panel,.channels-panel .control-grid,.channels-panel .stack{gap:0}
+  #channelsSection{display:grid;grid-template-rows:auto auto auto auto 1fr auto auto;gap:5px;padding:10px;border-radius:18px;overflow:visible}
+  .channels-panel .card-head{margin-bottom:0;gap:6px}
+  .channels-panel .card-title{font-size:14px}
+  .channels-panel .card-kicker{font-size:8.5px;margin-bottom:1px}
+  .channels-panel .status-pill{min-height:20px;padding:2px 5px;font-size:8.5px}
+  .channels-panel .field-label{margin:0;font-size:8.5px}
+  .channels-panel select{min-height:31px;font-size:11px;padding:5px 7px}
+  .channels-panel .action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:0}
+  .channels-panel .action-row button{min-height:29px;padding:5px 6px;font-size:10.5px;white-space:nowrap}
+  .channels-panel .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:0;align-content:start}
+  .channels-panel .field-group{min-width:0}
+  .channels-panel .field-group.full-field{grid-column:auto}
+  .channels-panel .field-group label{margin-bottom:2px;font-size:8.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .channels-panel .input,.channels-panel select{min-height:31px;font-size:11px;padding:5px 7px}
+  .channels-panel .message{min-height:12px;margin:0;font-size:8.5px;line-height:1.25}
+  .channels-panel #channelLockNote{margin:0;font-size:8.5px;line-height:1.25}
+  .channels-panel #tune{margin-top:0;min-height:31px;padding:5px 8px;font-size:10.5px}
+}
+@media (max-width:680px) and (max-height:620px){
+  #channelsSection{gap:3px;padding:7px}
+  .channels-panel .input,.channels-panel select,.channels-panel .action-row button,.channels-panel #tune{min-height:27px;font-size:10px}
+}
+
 /* Integrated one-page shell and compact control/status layout. */
 .tab-panel{scroll-margin-top:78px}
 .control-panel .hero-grid{margin-bottom:0}
@@ -711,18 +749,14 @@ dialog{border-radius:26px}
   <div class="hero-grid">
     <article class="card status-hero">
       <div>
-        <div class="eyebrow-row live-status-row">
-          <div class="live-status-title">
-            <span class="card-kicker">Live radio</span>
-            <span class="mode-label" id="mode"><span class="status-dot plain"></span>等待电台</span>
-          </div>
-          <div class="live-status-pills" role="status" aria-label="实时链路状态">
-            <span class="status-pill plain" id="headerServer"><span class="dot"></span><span>服务检测中</span></span>
-            <span class="status-pill plain" id="headerTx"><span class="dot"></span><span>发射状态</span></span>
-            <span class="status-pill plain" id="headerListen"><span class="dot"></span><span>接收准备中</span></span>
-            <span class="status-pill plain" id="liveRecording"><span class="dot"></span><span>录音状态</span></span>
-            <span class="status-pill plain" id="liveRxSide"><span class="dot"></span><span>接收侧待机</span></span>
-          </div>
+        <div class="live-status-pills" id="liveStatusGrid" role="status" aria-label="Live Radio 与实时链路状态">
+          <span class="status-pill live-brand"><span>Live Radio</span></span>
+          <span class="status-pill plain" id="mode"><span class="status-dot plain"></span><span>等待电台</span></span>
+          <span class="status-pill plain" id="headerServer"><span class="dot"></span><span>服务检测中</span></span>
+          <span class="status-pill plain" id="headerTx"><span class="dot"></span><span>发射状态</span></span>
+          <span class="status-pill plain" id="headerListen"><span class="dot"></span><span>接收准备中</span></span>
+          <span class="status-pill plain" id="liveRecording"><span class="dot"></span><span>录音状态</span></span>
+          <span class="status-pill plain" id="liveRxSide"><span class="dot"></span><span>接收侧待机</span></span>
         </div>
         <div class="live-toolbar">
           <button class="secondary" id="dualWatch" type="button">开启双守候</button>
@@ -730,7 +764,7 @@ dialog{border-radius:26px}
         </div>
         <p class="channel-lock-note" id="dualWatchNote" role="status">双守候关闭：发射跟随当前主信道。</p>
         <div class="live-channel-grid" id="liveChannelGrid">
-          <article class="live-channel" id="liveTxCard" aria-label="A 路守候信道">
+          <article class="live-channel" id="liveTxCard" role="button" tabindex="0" aria-label="A 路守候信道，双守候关闭时可切换为当前单守线路">
             <div class="live-channel-top">
               <span></span>
               <span class="live-role">A 路</span>
@@ -752,7 +786,7 @@ dialog{border-radius:26px}
               <button class="secondary" id="liveTxChannelApply" type="button">写入 A 路</button>
             </div>
           </article>
-          <article class="live-channel" id="liveRxCard" aria-label="B 路守候信道">
+          <article class="live-channel" id="liveRxCard" role="button" tabindex="0" aria-label="B 路守候信道，双守候关闭时可切换为当前单守线路">
             <div class="live-channel-top">
               <span></span>
               <span class="live-role">B 路</span>
@@ -777,14 +811,7 @@ dialog{border-radius:26px}
         </div>
         </div>
       </div>
-      <div>
-        <p id="radioerror" class="error radio-error" role="alert"></p>
-        <div class="hero-details">
-          <span>N1 内网服务器</span>
-          <span>网页服务 0.2.24-n1</span>
-          <span>接收常开 · 静音不影响录音</span>
-        </div>
-      </div>
+      <p id="radioerror" class="error radio-error" role="alert" style="margin:8px 0 0"></p>
     </article>
 
     <article class="card ptt-card">
@@ -1154,7 +1181,7 @@ let recordingFilesByName=new Map(),recordingOrder=[],recordingMessageNodes=new M
 const RECORDING_INITIAL_LIMIT=30,RECORDING_LOAD_STEP=20;
 let recordingInitialized=false,recordingLoadBusy=false,recordingFileSignature='',lastRecordingError='',recordingVisibleLimit=RECORDING_INITIAL_LIMIT,recordingTopLoadArmed=false;
 let recordingRefreshTimer=null,recordingRefreshPending=false,recordingActivityInitialized=false,recordingWasReceiving=false,recordingWasTransmitting=false;
-let liveDualWatch=false;
+let liveDualWatch=false,liveSingleWatchSide='A';
 const liveSlotSelections={A:'',B:''},liveSlotServerValues={A:'',B:''};
 function clearLiveSlotSelections(){for(const side of ['A','B'])liveSlotSelections[side]='';}
 
@@ -1282,6 +1309,9 @@ function fillChannel(){
   if(c.power)$('powerlevel').value=c.power;
   channelFormDirty=false;channelFormKey=channelFormKeyFor(c);commandBusy(commandPending);
 }
+$('channel').addEventListener('change',()=>{
+  channelFormDirty=false;channelFormKey='';fillChannel();
+});
 function audioEngineLabel(){
   const state=context?.state;
   if(!state)return '未启动';
@@ -1831,11 +1861,15 @@ function render(s){
   const selectedVfo=Number(settings.selected_vfo??0);
   const channelA=Number.isInteger(settings.channel_a)?settings.channel_a:s.active_channel;
   const channelB=Number.isInteger(settings.channel_b)?settings.channel_b:null;
+  liveSingleWatchSide=dualWatch?'A':(s.single_watch_side==='B'?'B':'A');
+  const singleWatchSide=liveSingleWatchSide;
+  const displayChannelA=dualWatch||singleWatchSide==='A'?channelA:channelB;
+  const displayChannelB=dualWatch||singleWatchSide==='A'?channelB:channelA;
   const rxReported=Number.isInteger(s.rx_channel)?s.rx_channel:r.channel;
   const rxSide=typeof s.rx_side==='string'?s.rx_side:'';
   const sameWatchChannel=dualWatch&&channelA===channelB;
-  const current=channels.find(c=>c.id===channelA);
-  const received=channels.find(c=>c.id===channelB);
+  const current=channels.find(c=>c.id===displayChannelA);
+  const received=channels.find(c=>c.id===displayChannelB);
   ensurePowerOptions(!!info.support_medium_power,current?.power);
   const dualWatchButton=$('dualWatch');
   if(dualWatchButton)dualWatchButton.textContent=dualWatch?'关闭双守候':'开启双守候';
@@ -1844,17 +1878,25 @@ function render(s){
     ?sameWatchChannel
       ?'A/B 当前配置为同一信道，无法区分接收侧；请把两路设置为不同信道。'
       :'双守候开启：固件同时守候 A/B。单选只决定 PTT 主发射；“正在接收”不代表发射已切换。'
-    :'双守候关闭：A 路为当前信道，B 路停止守候。';
+    :(singleWatchSide==='B'
+      ?'双守候关闭：B 路为当前单守线路；点击 A 路可切回。'
+      :'双守候关闭：A 路为当前单守线路；点击 B 路可切换。');
   setPill('channelBadge',channels.length?'已读取 '+channels.length+' 个信道':'等待载入',channels.length?'good':'plain');
   const inRx=!!r.is_in_rx;
-  const receivingA=dualWatch&&!sameWatchChannel&&inRx&&rxSide==='A';
-  const receivingB=dualWatch&&!sameWatchChannel&&inRx&&rxSide==='B';
-  setLiveChannelCard('liveTx',current,(dualWatch?'A 路'+(selectedVfo===2?'':' · PTT 主发射'):'A 路 · 当前信道')+(receivingA?' · 正在接收':''));
-  setLiveChannelCard('liveRx',received,(dualWatch?'B 路'+(selectedVfo===2?' · PTT 主发射':''):'双守候关闭')+(receivingB?' · 正在接收':''));
-  syncLiveChannelSelect('liveTxChannelSelect',channels,channelA,'A');
-  syncLiveChannelSelect('liveRxChannelSelect',channels,channelB??rxReported,'B');
-  $('liveTxCard').classList.toggle('primary-watch',!dualWatch);
-  $('liveRxCard').classList.toggle('disabled',!dualWatch);
+  const receivingA=(dualWatch&&!sameWatchChannel&&inRx&&rxSide==='A')||(!dualWatch&&inRx&&singleWatchSide==='A');
+  const receivingB=(dualWatch&&!sameWatchChannel&&inRx&&rxSide==='B')||(!dualWatch&&inRx&&singleWatchSide==='B');
+  setLiveChannelCard('liveTx',current,(dualWatch?'A 路'+(selectedVfo===2?'':' · PTT 主发射'):(singleWatchSide==='A'?'A 路 · 当前单守':'A 路 · 备用'))+(receivingA?' · 正在接收':''));
+  setLiveChannelCard('liveRx',received,(dualWatch?'B 路'+(selectedVfo===2?' · PTT 主发射':''):(singleWatchSide==='B'?'B 路 · 当前单守':'B 路 · 备用'))+(receivingB?' · 正在接收':''));
+  syncLiveChannelSelect('liveTxChannelSelect',channels,displayChannelA,'A');
+  syncLiveChannelSelect('liveRxChannelSelect',channels,displayChannelB??rxReported,'B');
+  for(const [id,side] of [['liveTxCard','A'],['liveRxCard','B']]){
+    const card=$(id),active=dualWatch||singleWatchSide===side;
+    card.classList.toggle('watch-active',active);
+    card.classList.toggle('primary-watch',active);
+    card.classList.toggle('disabled',!dualWatch&&!active);
+    card.setAttribute('aria-disabled',dualWatch?'true':'false');
+    card.tabIndex=dualWatch?-1:0;
+  }
   $('liveTxCard').classList.toggle('receiving',receivingA);
   $('liveRxCard').classList.toggle('receiving',receivingB);
   for(const element of [$('liveTxChannelSelect'),$('liveTxChannelApply'),$('liveTxRadio0'),$('liveTxRadio1'),$('liveRxChannelSelect'),$('liveRxChannelApply')]){
@@ -1862,7 +1904,7 @@ function render(s){
   }
   $('liveTxRadio0').checked=dualWatch?selectedVfo!==2:true;
   $('liveTxRadio1').checked=dualWatch&&selectedVfo===2;
-  const rxSideText=!dualWatch?'接收侧关闭':sameWatchChannel?'A/B 同信道':!inRx?'等待接收'
+  const rxSideText=!dualWatch?(inRx?'正在接收 '+singleWatchSide:'单守 '+singleWatchSide):sameWatchChannel?'A/B 同信道':!inRx?'等待接收'
     :rxSide==='A'?'正在接收 A':rxSide==='B'?'正在接收 B':'接收侧未知';
   setPill('liveRxSide',rxSideText,inRx&&(receivingA||receivingB)?'good':sameWatchChannel?'warn':'plain');
   const rssiText=r.rssi_raw==null?'RSSI 不可用':'RSSI '+r.rssi_raw+' / 15';
@@ -1898,7 +1940,7 @@ function render(s){
       o.textContent=c.empty?(c.id+1)+' · 空信道（可写入）':(c.id+1)+' · '+(c.name||'未命名')+' · '+c.rx.toFixed(6);
       $('channel').append(o);}
     const keep=selected!==''&&channels.some(c=>String(c.id)===selected);
-    const fallback=channels.find(c=>c.id===mainChannel)||channels[0];
+    const fallback=channels.find(c=>c.id===s.active_channel)||channels[0];
     selectionChanged=!keep;
     $('channel').value=keep?selected:fallback?String(fallback.id):'';
     $('channel').dataset.signature=signature;
@@ -2004,6 +2046,29 @@ for(const side of ['A','B']){
 }
 $('liveTxChannelApply').onclick=()=>switchLiveChannel('A');
 $('liveRxChannelApply').onclick=()=>switchLiveChannel('B');
+function switchSingleWatchLine(side){
+  try{
+    if(commandPending)return;
+    if(!radioState?.ready)throw Error('请等待电台就绪后再切换单守线路');
+    if(radioState.dual_watch)throw Error('双守候开启中不需要切换单守线路');
+    if(liveSingleWatchSide===side)return;
+    if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能切换单守线路，请松开 PTT 后再试');
+    commandBusy(true);commandMessage('正在把单守线路切换到 '+side+' 路，另一路保持备用…');
+    send({type:'select_single_watch',side});
+  }catch(error){commandBusy(false);commandMessage(error.message,true);}
+}
+for(const [id,side] of [['liveTxCard','A'],['liveRxCard','B']]){
+  const card=$(id);
+  card.addEventListener('click',event=>{
+    if(event.target.closest('select,button,input,label'))return;
+    switchSingleWatchLine(side);
+  });
+  card.addEventListener('keydown',event=>{
+    if(event.key!=='Enter'&&event.key!==' ')return;
+    if(event.target.closest('select,button,input,label'))return;
+    event.preventDefault();switchSingleWatchLine(side);
+  });
+}
 for(const radio of [$('liveTxRadio0'),$('liveTxRadio1')]){
   radio.addEventListener('change',()=>{
     if(!radio.checked||commandPending)return;
@@ -2215,12 +2280,22 @@ const RECORDING_DIRECTIONS={rx:{title:'电台接收',badge:'RX'},tx:{title:'远�
 const RECORDING_BYTES_PER_SECOND=64000,RECORDING_MIN_DISPLAY_BYTES=44+RECORDING_BYTES_PER_SECOND;
 function recordingClockPart(value){return String(value).padStart(2,'0');}
 function recordingLocalDateKey(date){return date.getFullYear()+'-'+recordingClockPart(date.getMonth()+1)+'-'+recordingClockPart(date.getDate());}
+function recordingSourceLabel(source){
+  if(!source)return '来源未记录';
+  const side=String(source.side||'unknown'),name=String(source.channel_name||'').trim();
+  const id=Number.isInteger(Number(source.channel_id))?Number(source.channel_id):null;
+  const channel=name||(id===null?'未知信道':'第 '+(id+1)+' 信道');
+  if(side==='TX')return '发射 · '+channel;
+  if(side==='A/B')return 'A/B · '+channel;
+  if(side==='A'||side==='B')return side+' · '+channel;
+  return channel;
+}
 function parseRecordingFile(file){
   const name=String(file?.name||''),match=/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})-(rx|tx)-/.exec(name),size=Math.max(0,Number(file?.size)||0);
   const timestamp=match?Date.UTC(Number(match[1]),Number(match[2])-1,Number(match[3]),Number(match[4]),Number(match[5]),Number(match[6])):null;
-  const direction=match?match[7]:'';
+  const direction=match?match[7]:'',source=file?.source||null,sourceLabel=recordingSourceLabel(source);
   const order=(timestamp===null?'9999999999999':String(timestamp).padStart(13,'0'))+'|'+name;
-  return {name,size,timestamp,direction,order};
+  return {name,size,timestamp,direction,source,sourceLabel,order};
 }
 function parseRecordingFiles(files){
   return (Array.isArray(files)?files:[])
@@ -2291,22 +2366,22 @@ function createRecordingMessage(meta){
   const direction=RECORDING_DIRECTIONS[meta.direction],row=document.createElement('article'),avatar=document.createElement('div'),bubble=document.createElement('div');
   row.className='voice-message '+(meta.direction==='tx'?'outgoing':'incoming');
   row.dataset.recordingName=meta.name;row.dataset.direction=meta.direction||'unknown';row.dataset.order=meta.order;
-  row.setAttribute('aria-label',(direction?.title||'录音文件')+'，'+recordingTime(meta.timestamp)+'，'+fileSize(meta.size));
+  row.setAttribute('aria-label',(direction?.title||'录音文件')+'，'+(meta.sourceLabel||'来源未记录')+'，'+recordingTime(meta.timestamp)+'，'+fileSize(meta.size));
   avatar.className='voice-avatar';avatar.setAttribute('aria-hidden','true');avatar.textContent=direction?.badge||'WAV';
   bubble.className='voice-bubble';
   const head=document.createElement('div'),identity=document.createElement('div'),badge=document.createElement('span'),title=document.createElement('strong'),time=document.createElement('time');
   head.className='voice-head';identity.className='voice-identity';badge.className='voice-badge';badge.textContent=direction?.badge||'WAV';
-  title.textContent=direction?.title||'录音文件';
+  title.textContent=(direction?.title||'录音文件')+(meta.sourceLabel&&meta.sourceLabel!=='来源未记录'?' · '+meta.sourceLabel:'');
   if(meta.timestamp===null)time.textContent='时间未知';else{time.dateTime=new Date(meta.timestamp).toISOString();time.textContent=recordingTime(meta.timestamp);}
   time.className='voice-time';identity.append(badge,title);head.append(identity,time);
   const player=document.createElement('div'),play=document.createElement('button'),playIcon=document.createElement('span'),playText=document.createElement('span');
   player.className='voice-player';play.type='button';play.className='voice-play';
   playIcon.className='voice-play-icon';playIcon.setAttribute('aria-hidden','true');playIcon.textContent='▶';
   playText.className='voice-play-text';playText.textContent='播放录音';
-  play.setAttribute('aria-label','播放'+(direction?.title||'录音')+' '+recordingTime(meta.timestamp)+'，'+fileSize(meta.size));
+  play.setAttribute('aria-label','播放'+(direction?.title||'录音')+' '+(meta.sourceLabel||'来源未记录')+' '+recordingTime(meta.timestamp)+'，'+fileSize(meta.size));
   play.append(playIcon,playText);player.append(play);play.onclick=()=>startRecordingPlayback(meta,row);
   const footer=document.createElement('div'),detail=document.createElement('span'),transcribe=document.createElement('button'),download=document.createElement('a');
-  footer.className='voice-footer';detail.className='voice-meta';detail.textContent='WAV · '+fileSize(meta.size)+' · '+recordingDuration(meta.size);
+  footer.className='voice-footer';detail.className='voice-meta';detail.textContent='WAV · '+fileSize(meta.size)+' · '+recordingDuration(meta.size)+(meta.sourceLabel?' · '+meta.sourceLabel:'');
   transcribe.type='button';transcribe.className='voice-transcribe';transcribe.textContent='转文字';
   transcribe.setAttribute('aria-label','把'+recordingTime(meta.timestamp)+'的录音转成文字');transcribe.onclick=()=>transcribeRecording(meta,row);
   download.className='voice-download';download.href=recordingUrl(meta.name);download.download=meta.name;download.textContent='下载 WAV';
@@ -2397,7 +2472,7 @@ function loadEarlierRecordings(){
   if(chat.scrollTop>56)recordingTopLoadArmed=true;
 }
 function renderRecordingFiles(files){
-  const next=parseRecordingFiles(files),signature=next.map(file=>file.name+':'+file.size).join('|');
+  const next=parseRecordingFiles(files),signature=next.map(file=>file.name+':'+file.size+':'+file.sourceLabel).join('|');
   if(recordingInitialized&&signature===recordingFileSignature)return;
   const previous=new Map(recordingFilesByName),previousOrder=[...recordingOrder],previousNames=new Set(previousOrder),nextNames=new Set(next.map(file=>file.name));
   const sameExistingSequence=previousOrder.filter(name=>nextNames.has(name)).join('|')===next.filter(file=>previousNames.has(file.name)).map(file=>file.name).join('|');

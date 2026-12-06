@@ -255,6 +255,20 @@ class CodecTests(unittest.TestCase):
             recorder.write('tx',bytes(128));recorder.close()
             self.assertFalse((Path(tmp)/old).exists())
 
+    def test_recorder_source_metadata_and_source_split(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recorder=Recorder(tmp)
+            recorder.write('rx',bytes(128),dict(side='A',channel_id=2,channel_name='中继A'))
+            recorder.write('rx',bytes(128),dict(side='B',channel_id=3,channel_name='中继B'))
+            recorder.close()
+            files=recorder.files()
+            self.assertEqual([file['source'] for file in sorted(files,key=lambda file:file['source']['side'])],[
+                dict(side='A',channel_id=2,channel_name='中继A'),
+                dict(side='B',channel_id=3,channel_name='中继B')])
+            for file in files:
+                metadata=Path(tmp)/file['name']
+                self.assertTrue(metadata.with_suffix('.wav.json').is_file())
+
 
 class TokenValidationTests(unittest.TestCase):
     def test_token_length_boundaries_and_shared_value(self):
@@ -780,6 +794,10 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_receive_audio_reaches_browser_and_recording(self):
         await self.login();await self.fake_gateway()
+        radio=self.app['radio']
+        radio.settings.update(channel_a=0,channel_b=1,selected_vfo=1,dual_watch=True)
+        self.channel.name_str='RELAY'
+        radio.channels[0]['name']='RELAY'
         ws=await self.control()
         audio=await self.audio_client()
         await self.gateway.send_bytes(b'\x02'+audio_data(SbcEncoder().encode(bytes(6400))))
@@ -794,6 +812,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(.06)
         files=await (await self.client.get(self.server.make_url('/recordings'))).json()
         self.assertEqual(len(files),1)
+        self.assertEqual(files[0]['source'],dict(side='A',channel_id=0,channel_name='RELAY'))
         r=await self.client.get(self.server.make_url('/recordings/'+files[0]['name']))
         self.assertEqual(r.status,200)
         self.assertEqual((await r.read())[:4],b'RIFF')
@@ -883,7 +902,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.24-n1')
+        self.assertEqual(data['server']['version'], '0.2.25-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])
@@ -935,6 +954,36 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(radio.channels[1]['name'],'RELAY')
         self.assertFalse(radio.channels[1]['empty'])
         self.assertEqual(settings_dict(bytes(self.settings))['channel_a'],1)
+        await ws.close()
+
+    async def test_single_watch_card_switch_preserves_both_lines(self):
+        self.settings[0]=0x01
+        self.forced_status=0
+        await self.login();await self.fake_gateway()
+        radio=self.app['radio'];radio.info['channel_count']=2
+        ws=await self.control();await self.receive(ws,'status')
+        await ws.send_json({'type':'select_single_watch','side':'B'})
+        ok=await self.receive(ws,'ok')
+        self.assertIn('单守线路已切换到 B',ok['message'])
+        self.assertEqual(settings_dict(bytes(self.settings)),dict(channel_a=1,channel_b=0,selected_vfo=0,dual_watch=False,scan=False))
+        snap=radio.snapshot()
+        self.assertEqual((snap['single_watch_side'],snap['active_channel']),('B',1))
+
+        await ws.send_json({'type':'dual_watch','enabled':True})
+        await self.receive(ws,'ok')
+        self.assertEqual(settings_dict(bytes(self.settings)),dict(channel_a=0,channel_b=1,selected_vfo=2,dual_watch=True,scan=False))
+        self.assertEqual(radio.snapshot()['single_watch_side'],'A')
+        self.assertEqual(radio.active_channel(),1)
+
+        await ws.send_json({'type':'dual_watch','enabled':False})
+        await self.receive(ws,'ok')
+        self.assertEqual(settings_dict(bytes(self.settings)),dict(channel_a=0,channel_b=1,selected_vfo=0,dual_watch=False,scan=False))
+        await ws.send_json({'type':'select_single_watch','side':'B'})
+        await self.receive(ws,'ok')
+        await ws.send_json({'type':'select_single_watch','side':'A'})
+        await self.receive(ws,'ok')
+        self.assertEqual(settings_dict(bytes(self.settings)),dict(channel_a=0,channel_b=1,selected_vfo=0,dual_watch=False,scan=False))
+        self.assertEqual(radio.snapshot()['single_watch_side'],'A')
         await ws.close()
 
     async def test_dual_watch_ptt_follows_selected_vfo_not_receive_channel(self):
@@ -1012,11 +1061,24 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
             if page is remote:
                 self.assertIn('RECORDING_MIN_DISPLAY_BYTES=44+RECORDING_BYTES_PER_SECOND',page)
                 self.assertIn('file.size>=RECORDING_MIN_DISPLAY_BYTES',page)
-                self.assertIn('primary-watch',page)
+                self.assertIn('watch-active',page)
+                self.assertIn('select_single_watch',page)
+                self.assertIn('c.id===s.active_channel',page)
+                self.assertIn("$('channel').addEventListener('change'",page)
                 self.assertIn('orientation:landscape',page)
             if page is remote:
                 self.assertIn("$('dualWatch').onclick",page)
                 self.assertIn("type:'dual_watch',enabled:!enabled",page)
+        self.assertIn('id="liveStatusGrid"',remote)
+        self.assertIn('class="status-pill live-brand"',remote)
+        self.assertIn('id="mode"',remote)
+        self.assertIn('grid-template-columns:repeat(4,minmax(0,1fr))',remote)
+        self.assertIn('.channels-panel{display:grid;min-height:calc(100dvh - 112px',remote)
+        self.assertIn('overflow:hidden',remote)
+        self.assertIn('function switchSingleWatchLine',remote)
+        self.assertIn("send({type:'select_single_watch',side})",remote)
+        self.assertNotIn('N1 内网服务器',remote)
+        self.assertNotIn('接收常开 · 静音不影响录音',remote)
         for id in ('liveTxCard','liveRxCard','liveTxRadio0','liveTxRadio1','liveTxChannelSelect','liveRxChannelSelect','liveTxChannelApply','liveRxChannelApply'):
             self.assertIn(f'id="{id}"',remote)
         self.assertIn('PTT 主发射',remote)
@@ -1029,8 +1091,8 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('id="liveRxSide"',remote)
         self.assertIn('rx_side',remote)
         self.assertIn('liveSlotSelections',remote)
-        self.assertIn("syncLiveChannelSelect('liveTxChannelSelect',channels,channelA,'A')",remote)
-        self.assertIn("syncLiveChannelSelect('liveRxChannelSelect',channels,channelB??rxReported,'B')",remote)
+        self.assertIn("syncLiveChannelSelect('liveTxChannelSelect',channels,displayChannelA,'A')",remote)
+        self.assertIn("syncLiveChannelSelect('liveRxChannelSelect',channels,displayChannelB??rxReported,'B')",remote)
         self.assertIn('id="rxMute"',remote)
         self.assertIn('id="tab-channels"',remote)
         self.assertIn('id="panel-channels"',remote)

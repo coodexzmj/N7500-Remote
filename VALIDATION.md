@@ -1,9 +1,29 @@
 # 验证记录
 
 验证日期：2026-12-06
-发布版本：`0.2.22-n1`（服务端/网页 `0.2.22-n1`，安卓 APK `0.2.4-n1`）
+发布版本：`0.2.25-n1`（服务端/网页 `0.2.25-n1`，安卓 APK `0.2.4-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.2.25 单守 A/B 切换与录音来源
+
+本版把单守 A/B 卡片切换、录音来源标注、信道页下拉修复和手机界面调整合并为一次部署；未改变蓝牙 SPP、WSS 鉴权、PTT 所有权、录音懒加载或 Tailscale 联通逻辑。
+
+```text
+PASS: 53 Python regression tests in 8.795s
+PASS: Node worklet, single-watch A/B card switching, recording source labels and channel-picker UI checks
+PASS: Python syntax compilation
+PASS: Local browser channel-picker interaction: dropdown opens, value changes and editor fields refresh immediately
+PASS: N1 /api/system reports 0.2.25-n1
+PASS: N1 LAN and Tailscale Serve pages return HTTP 200
+PASS: N1 page exposes liveStatusGrid, select_single_watch and recordingSourceLabel; old server details stay removed
+PASS: N1 gateway connected and ready; Tailscale online
+```
+
+- N1 部署前备份位于 `/data/n7500-server/backups/pre-0.2.25-n1-20261206-141947`；本轮只覆盖 `app.py`、`audio.py`、`static/index.html`，不覆盖 `static/local-webview.html`。
+- 部署只重启 N1 网页服务，不重启 tailscaled，不 force-stop APK，不重建或重装 APK，不触发真实 RF 发射。
+- 录音来源采用 WAV 同名 `.json` sidecar；来源变化时自动分段，避免 A/B 混在同一段录音。部署时既有 1045 条旧录音尚无来源标注，页面会显示“来源未记录”。
+- 双守候实际信号到来时 A/B 哪一路高亮，以及单守 A/B 切换后的真实接收效果，仍需使用者在现场手动确认。
 
 ## 本机自动回归
 
@@ -17,7 +37,7 @@
 
 ```text
 python -m unittest -v test_radio.py
-Ran 51 tests in 8.226s
+Ran 53 tests in 8.795s
 OK
 ```
 
@@ -48,7 +68,8 @@ Node 工作线程与网页检查：
 PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer,
 backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards,
 natural ES5 TD-PSOLA presets, TX-only web voice effects, dual-watch receive-side,
-channel-picker retention, lazy recording playback and UI syntax
+single-watch A/B card switching, recording source labels, channel-picker retention,
+lazy recording playback and UI syntax
 ```
 
 Python 语法编译：
@@ -57,6 +78,36 @@ Python 语法编译：
 python -m py_compile app.py protocol.py audio.py streaming.py tailscale_manager.py transcribe.py test_radio.py
 OK
 ```
+
+## 0.2.24 状态布局与短录音过滤
+
+本版把 Live Radio 状态布局和短录音过滤合并为一次部署；未改变蓝牙 SPP、WSS 鉴权、PTT 所有权、录音生成或 Tailscale 联通逻辑。
+
+```text
+PASS: 51 Python regression tests
+PASS: Node worklet, status-grid, primary-watch and short-recording filtering checks
+PASS: N1 /api/system reports 0.2.24-n1
+PASS: N1 LAN and Tailscale Serve pages return HTTP 200
+PASS: N1 gateway connected and ready
+```
+
+- 录音列表隐藏小于 1 秒的 WAV；录音生成和配额清理逻辑不变。
+- 部署只重启 N1 网页服务；未触发真实 RF 发射。
+
+## 0.2.23 双守候开关与手机控制布局
+
+本版修复远程页双守候开关命令并调整手机控制布局；未改变蓝牙 SPP、WSS 鉴权、PTT 所有权、录音生成或 Tailscale 联通逻辑。
+
+```text
+PASS: 51 Python regression tests
+PASS: Node dual-watch command and mobile layout checks
+PASS: N1 /api/system reports 0.2.23-n1
+PASS: N1 LAN and Tailscale Serve pages return HTTP 200
+PASS: N1 gateway connected and ready
+```
+
+- 远程页双守候按钮会发送 `dual_watch` 命令；未就绪或发射中会提示。
+- 部署只重启 N1 网页服务；未触发真实 RF 发射。
 
 ## 0.2.22 双守接收侧与信道选择修复
 

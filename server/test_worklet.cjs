@@ -112,8 +112,8 @@ assert.match(html, /\.app-tab\{[\s\S]*?white-space:nowrap;/, 'tab labels must no
 assert.ok(html.indexOf('id="liveTxRadio0"')>html.indexOf('class="card ptt-card"'), 'the A/B transmit selector must live in the PTT card');
 assert.match(html, /\.ptt-action-grid\{display:grid;grid-template-columns:minmax\(0,4fr\) minmax\(88px,1fr\);[\s\S]*?\}/, 'PTT and voice effect must share a row at roughly 4:1');
 assert.ok(!html.includes('按下 PTT 会让电台真实发射'), 'the old PTT warning sentence must be removed');
-assert.match(html, /\.status-hero \.live-status-pills\{[\s\S]*?grid-template-columns:repeat\(3,minmax\(0,1fr\)\);/, 'Live radio statuses must flow in an adaptive two-row grid');
-assert.match(uiScript, /\$\('liveTxCard'\)\.classList\.toggle\('primary-watch',!dualWatch\);[\s\S]*?\$\('liveRxCard'\)\.classList\.toggle\('disabled',!dualWatch\);/, 'when dual watch is off A must stay visually active while B is inactive');
+assert.match(html, /\.status-hero \.live-status-pills\{[\s\S]*?grid-template-columns:repeat\(4,minmax\(0,1fr\)\);/, 'Live radio statuses must flow in an adaptive two-row grid');
+assert.match(uiScript, /for\(const \[id,side\] of \[\['liveTxCard','A'\],\['liveRxCard','B'\]\]\)\{[\s\S]*?const card=\$\(id\),active=dualWatch\|\|singleWatchSide===side;[\s\S]*?card\.classList\.toggle\('watch-active',active\);[\s\S]*?card\.classList\.toggle\('disabled',!dualWatch&&!active\);[\s\S]*?\}/, 'dual watch must light both lines while single watch keeps only the selected line active');
 assert.match(html, /@media \(orientation:landscape\) and \(max-height:520px\)\{[\s\S]*?\.hero-grid,\.control-grid\{grid-template-columns:minmax\(0,1\.35fr\) minmax\(300px,\.65fr\)\}/, 'iPhone landscape must use a left/right console layout');
 assert.ok(html.indexOf('id="preparePtt"')>html.indexOf('远程讲话</h2>')&&html.indexOf('id="preparePtt"')<html.indexOf('id="pttPrepare"'), 'manual PTT preparation must sit beside the transmit title');
 assert.match(uiScript, /\$\('secret'\)\.value='';[\s\S]*?\$\('tab-control'\)\.click\(\);[\s\S]*?connect\(\);/, 'login must open the control tab first');
@@ -121,7 +121,7 @@ assert.match(uiScript, /RECORDING_MIN_DISPLAY_BYTES=44\+RECORDING_BYTES_PER_SECO
 assert.match(uiScript, /file\.size>=RECORDING_MIN_DISPLAY_BYTES/, 'recording bubbles must hide files shorter than one second');
 assert.match(html, /id="rxMute"[^>]*>静音接收<\/button>/, 'Live radio must expose receive mute');
 for(const id of ['liveTxRadio0','liveTxRadio1','liveTxChannelSelect','liveRxChannelSelect','liveTxRssi','liveRxRssi','liveRecording'])assert(html.includes(`id="${id}"`),`Live radio must expose ${id}`);
-assert.match(html, /aria-label="A 路守候信道"[\s\S]*?aria-label="B 路守候信道"/, 'Live radio must show A/B firmware watch cards in order');
+assert.match(html, /aria-label="A 路守候信道[^"]*"[\s\S]*?aria-label="B 路守候信道[^"]*"/, 'Live radio must show A/B firmware watch cards in order');
 assert.ok(html.indexOf('id="tab-channels"')<html.indexOf('id="panel-channels"'), 'channels must be a separate tab');
 assert.match(uiScript, /ws\.onopen=\(\)=>\{[\s\S]*?startListening\(\)\.catch\(\(\)=>\{\}\)/, 'the page must start listening automatically after the control connection opens');
 assert.match(uiScript, /function updateRxMute\(\)\{[\s\S]*?playbackGain\.gain\.value=rxMuted\?0:\(isAppleMobile\(\)\?0:1\)/, 'mute must silence playback gain without closing the audio stream');
@@ -129,12 +129,23 @@ assert.match(uiScript, /function scheduleDirectRx\(payload\)\{[\s\S]*?if\(rxMute
 assert.ok(uiScript.includes("send({type:'select_tx_vfo',vfo})"), 'PTT must select the firmware A/B VFO without touching channel slots');
 assert.ok(uiScript.includes("send({type:'set_watch_channel',side,channel:channelId})"), 'A/B channel pickers must change only the requested firmware watch slot');
 assert.ok(html.includes('id="liveRxSide"'), 'Live radio must expose an unambiguous receive-side indicator');
-assert.match(uiScript, /const inRx=!!r\.is_in_rx;\s*const receivingA=dualWatch&&!sameWatchChannel&&inRx&&rxSide==='A';\s*const receivingB=dualWatch&&!sameWatchChannel&&inRx&&rxSide==='B';/, 'field strength and receiving state must require is_in_rx and the firmware rx side');
+assert.ok(html.includes('id="liveStatusGrid"') && html.includes('class="status-pill live-brand"'), 'Live Radio and standby must be part of the two-row status grid');
+assert.match(html, /\.status-hero \.live-status-pills\{[\s\S]*?grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/, 'the Live status grid must fit in two rows');
+assert.ok(html.includes('.live-channel.watch-active'), 'both watch lines must use the light-blue active state');
+assert.ok(html.includes('function switchSingleWatchLine') && uiScript.includes("send({type:'select_single_watch',side})"), 'single-watch A/B cards must switch through the firmware command');
+assert.match(html, /\.channels-panel\{display:grid;min-height:calc\(100dvh - 112px[\s\S]*?overflow:hidden\}/, 'the mobile channel editor must fit one screen without vertical scrolling');
+assert.ok(!uiScript.includes('id===mainChannel'), 'the channel picker must not reference an undefined fallback variable');
+assert.match(uiScript, /const fallback=channels\.find\(c=>c\.id===s\.active_channel\)\|\|channels\[0\]/, 'the channel picker must seed from the reported active channel');
+assert.match(uiScript, /\$\('channel'\)\.addEventListener\('change',\(\)=>\{[\s\S]*?fillChannel\(\);\}/, 'choosing a channel must refresh the editor fields immediately');
+assert.ok(!html.includes('N1 内网服务器') && !html.includes('接收常开 · 静音不影响录音'), 'the Live Radio bottom server details must stay removed');
+
+assert.ok(uiScript.includes("const receivingA=(dualWatch&&!sameWatchChannel&&inRx&&rxSide==='A')||(!dualWatch&&inRx&&singleWatchSide==='A');"), 'dual-watch receive sides must use the firmware side while single-watch lights only the selected line');
+assert.ok(uiScript.includes("const receivingB=(dualWatch&&!sameWatchChannel&&inRx&&rxSide==='B')||(!dualWatch&&inRx&&singleWatchSide==='B');"), 'the inactive single-watch line must not show receive strength');
 assert.match(uiScript, /const sameWatchChannel=dualWatch&&channelA===channelB;/, 'identical A/B channels must be reported as ambiguous instead of lighting both cards');
 assert.ok(uiScript.includes('const liveSlotSelections={A:\'\',B:\'\'}'), 'remote A/B pickers must remember an operator selection');
 assert.match(uiScript, /if\(manual&&channels\.some\(c=>String\(c\.id\)===manual\)\)value=manual;/, 'status refresh must not overwrite a pending remote A/B picker selection');
-assert.ok(uiScript.includes("syncLiveChannelSelect('liveTxChannelSelect',channels,channelA,'A')"), 'remote A picker must track the A slot');
-assert.ok(uiScript.includes("syncLiveChannelSelect('liveRxChannelSelect',channels,channelB??rxReported,'B')"), 'remote B picker must track the B slot');
+assert.ok(uiScript.includes("syncLiveChannelSelect('liveTxChannelSelect',channels,displayChannelA,'A')"), 'remote A picker must track the displayed A line');
+assert.ok(uiScript.includes("syncLiveChannelSelect('liveRxChannelSelect',channels,displayChannelB??rxReported,'B')"), 'remote B picker must track the displayed B line');
 assert.doesNotMatch(html, /安卓网关源码|发布说明|控制密钥说明|GitHub Releases/, 'the login page must stay free of gateway source, release and key-explanation clutter');
 assert.match(uiScript, /function setHeaderListen[\s\S]*?setPill\('headerListen'/, 'listening status must use the existing pill renderer');
 assert.ok(uiScript.indexOf('function setHeaderListen') < uiScript.indexOf('setHeaderListen(true)'), 'the listening status helper must be defined before its first source call');
@@ -154,6 +165,11 @@ assert.deepEqual(recordingRefreshCallLines,[
   'if(!active){held=false;cleanupVoiceEffect();if(wasActive)scheduleRecordingRefresh();}'
 ], 'recording refresh may only be triggered after RX or TX completes');
 const recordingBubbleBlock=uiScript.slice(uiScript.indexOf('function createRecordingMessage'),uiScript.indexOf('function ensureRecordingDay'));
+assert.match(uiScript, /function recordingSourceLabel\(source\)\{[\s\S]*?return '发射 · '\+channel;/, 'recording labels must render the transmit channel source');
+assert.match(uiScript, /if\(side==='A'\|\|side==='B'\)return side\+' · '\+channel;/, 'recording labels must render the A/B receive line');
+assert.ok(uiScript.includes('source=file?.source||null,sourceLabel=recordingSourceLabel(source)'), 'the recording list must parse server source metadata');
+assert.ok(uiScript.includes("file.name+':'+file.size+':'+file.sourceLabel"), 'recording list refreshes must detect source changes');
+assert.ok(recordingBubbleBlock.includes("meta.sourceLabel&&meta.sourceLabel!=='来源未记录'?' · '+meta.sourceLabel:''"), 'recording bubbles must show the channel source');
 assert.doesNotMatch(html, /class="topbar"|N1 网关系统 · 蓝牙电台控制台/, 'the old N7500 title row must stay removed');
 assert.match(html, /id="themeToggle"[^>]*aria-label="切换日夜模式"/, 'the web console must expose a day/night toggle');
 assert.match(uiScript, /THEME_STORAGE_KEY='n7500-theme';[\s\S]*?applyTheme\(next\)/, 'day/night choice must apply immediately and persist in local storage');

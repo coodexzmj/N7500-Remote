@@ -1,4 +1,5 @@
 from fractions import Fraction
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 import uuid
@@ -66,11 +67,12 @@ class Recorder:
         self.quota = quota_bytes
         self.active = {}
 
-    def write(self, direction, pcm):
+    def write(self, direction, pcm, source=None):
         if not pcm:
             return
+        source = self._source(source)
         item = self.active.get(direction)
-        if item and item[1] + len(pcm) > RATE * 2 * 300:
+        if item and (item[1] + len(pcm) > RATE * 2 * 300 or item[3] != source):
             self.close(direction)
             item = None
         if item is None:
@@ -81,10 +83,22 @@ class Recorder:
             wav.setnchannels(1)
             wav.setsampwidth(2)
             wav.setframerate(RATE)
-            item = [wav, 0, path]
+            item = [wav, 0, path, source]
             self.active[direction] = item
+            path.with_suffix(path.suffix + '.json').write_text(
+                json.dumps(source, ensure_ascii=False), encoding='utf-8')
         item[0].writeframes(pcm)
         item[1] += len(pcm)
+
+    @staticmethod
+    def _source(source):
+        if not isinstance(source, dict):
+            return {'side': 'unknown', 'channel_id': None, 'channel_name': ''}
+        return {
+            'side': str(source.get('side') or 'unknown'),
+            'channel_id': source.get('channel_id') if isinstance(source.get('channel_id'), int) else None,
+            'channel_name': str(source.get('channel_name') or ''),
+        }
 
     def close(self, direction=None):
         keys = list(self.active) if direction is None else [direction]
@@ -103,7 +117,20 @@ class Recorder:
             if file not in live:
                 total -= file.stat().st_size
                 file.unlink()
+                file.with_suffix(file.suffix + '.json').unlink(missing_ok=True)
 
     def files(self):
         live = {v[2] for v in self.active.values()}
-        return [dict(name=p.name, size=p.stat().st_size) for p in sorted(self.directory.glob('*.wav'), reverse=True) if p not in live]
+        result = []
+        for p in sorted(self.directory.glob('*.wav'), reverse=True):
+            if p in live:
+                continue
+            source = None
+            metadata = p.with_suffix(p.suffix + '.json')
+            if metadata.is_file():
+                try:
+                    source = self._source(json.loads(metadata.read_text(encoding='utf-8')))
+                except (OSError, ValueError, TypeError):
+                    source = None
+            result.append(dict(name=p.name, size=p.stat().st_size, source=source))
+        return result
