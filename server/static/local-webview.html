@@ -27,9 +27,7 @@
   <section id="controlPanel">
     <article class="card"><div class="title-row"><div><div class="kicker">Live radio</div><div class="title" id="modeText">等待电台</div></div><div><span class="pill" id="radioPill"><span class="dot"></span>检测中</span></div></div><div class="frequency" id="frequencyText">— <small>MHz · RX</small></div><div class="txfreq" id="txFrequencyText">TX — MHz</div><div class="bars"><div class="bar" id="rssiBar"></div></div><div class="bar-label"><span id="rssiText">RSSI 不可用</span><span id="firmwareText"></span></div></article>
     <article class="card"><div class="title-row"><div><div class="kicker">Transmit</div><div class="title">远程讲话</div></div><span class="pill" id="txPill">只读</span></div><div class="voice-wrap"><div class="section-label">变声效果 · 下次发射生效</div><select class="field" id="voiceEffect"><option value="original">原声</option><option value="sweetA">甜蜜女生 A · 自然清亮</option><option value="sweetB">甜蜜女生 B · 柔甜明亮</option><option value="sweetC">甜蜜女生 C · 年轻甜妹</option><option value="sweetD">甜蜜女生 D · 声腔微收</option><option value="loliA">萝莉音 A · 软甜萝莉</option><option value="loliB">萝莉音 B · 清脆萝莉</option><option value="matureA">御姐音 A · 温柔御姐</option><option value="matureB">御姐音 B · 气质御姐</option><option value="deepA">低沉男声 A · 自然沉稳</option><option value="deepB">低沉男声 B · 厚重成熟</option><option value="deepC">低沉男声 C · 电台低音</option><option value="deepD">低沉男声 D · 声腔微放</option><option value="robot">机器人</option></select></div><button class="ptt" id="pttButton" type="button" disabled>按住讲话 · PTT</button><p class="hint" id="pttHint">等待服务器与电台就绪</p><p class="message" id="pttMessage"></p></article>
-    <article class="card"><div class="title-row"><div><div class="kicker">Band</div><div class="title">接收与信道</div></div><span class="pill" id="channelPill">等待载入</span></div><div class="section-label" style="margin-top:17px">当前主信道</div><div id="currentChannel" class="hint" style="margin-top:0">等待电台</div><div class="section-label" style="margin-top:15px">双守候</div><div class="actions" style="margin-top:8px"><button class="secondary" id="dualWatch" type="button">开启双守候</button></div><p class="hint" id="dualWatchNote" style="margin:8px 0 0">双守候关闭：发射跟随当前主信道。</p><div class="section-label" style="margin-top:15px">切换到存储信道</div><select class="field" id="channelSelect"></select><div class="actions" style="margin-top:10px"><button class="primary" id="channelSwitch" type="button">切换到所选信道</button></div><div class="section-label" style="margin-top:15px">信道名称 · 最多 10 字节</div><input class="field" id="channelName" maxlength="10" placeholder="例如 中继A，留空可清除" autocomplete="off"><div class="actions" style="margin-top:10px"><button class="secondary" id="channelNameSave" type="button">修改信道名</button></div><button class="listen" id="listenButton" type="button">开始收听</button><p class="message" id="channelMessage"></p></article>
-  </section>
-  <section id="statusPanel" hidden>
+    <article class="card"><div class="title-row"><div><div class="kicker">Band</div><div class="title">接收与信道</div></div><span class="pill" id="channelPill">等待载入</span></div><div class="section-label" style="margin-top:17px">A/B 状态</div><div id="currentChannel" class="hint" style="margin-top:0">等待电台</div><div class="section-label" style="margin-top:15px">双守候</div><div class="actions" style="margin-top:8px"><button class="secondary" id="dualWatch" type="button">开启双守候</button></div><p class="hint" id="dualWatchNote" style="margin:8px 0 0">双守候关闭：A 路为当前信道。</p><div class="section-label" style="margin-top:15px">PTT 主发射 VFO</div><div class="actions" style="margin-top:8px"><label style="flex:1;display:inline-flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--sep);border-radius:12px"><input type="radio" name="pttVfo" id="pttVfoA" value="A" checked style="margin-right:6px">A 路</label><label style="flex:1;display:inline-flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--sep);border-radius:12px"><input type="radio" name="pttVfo" id="pttVfoB" value="B" style="margin-right:6px">B 路</label></div><div class="section-label" style="margin-top:15px">A 路守候信道</div><select class="field" id="slotASelect"></select><div class="actions" style="margin-top:8px"><button class="secondary" id="slotAApply" type="button">写入 A 路</button></div><div class="section-label" style="margin-top:15px">B 路守候信道</div><select class="field" id="slotBSelect"></select><div class="actions" style="margin-top:8px"><button class="secondary" id="slotBApply" type="button">写入 B 路</button></div><div class="section-label" style="margin-top:15px">信道名称 · 最多 10 字节</div><select class="field" id="channelSelect"></select><input class="field" id="channelName" maxlength="10" placeholder="例如 中继A，留空可清除" autocomplete="off" style="margin-top:8px"><div class="actions" style="margin-top:10px"><button class="secondary" id="channelNameSave" type="button">修改信道名</button></div><button class="listen" id="listenButton" type="button">开始收听</button><p class="message" id="channelMessage"></p></article>
     <article class="card"><div class="kicker">Connection</div><div class="title">链路状态</div><div class="status-list" style="margin-top:9px"><div class="row"><span>N1 网页服务</span><span id="serverStatus">检测中</span></div><div class="row"><span>蓝牙网关</span><span id="gatewayStatus">检测中</span></div><div class="row"><span>电台</span><span id="radioStatus">检测中</span></div><div class="row"><span>发射许可</span><span id="permissionStatus">检测中</span></div><div class="row"><span>自动录音</span><span id="recordingStatus">检测中</span></div><div class="row"><span>当前变声</span><span id="voiceStatus">原声</span></div></div></article>
     <article class="card"><div class="kicker">Tailscale</div><div class="title">私有远程入口</div><div class="grid2" style="margin-top:12px"><div class="metric"><div class="box"><div class="key">运行状态</div><div class="value" id="tsRunning">—</div></div></div><div class="metric"><div class="box"><div class="key">设备名称</div><div class="value" id="tsHostname">—</div></div></div><div class="metric"><div class="box"><div class="key">Tailnet 地址</div><div class="value" id="tsIps">—</div></div></div><div class="metric"><div class="box"><div class="key">Serve</div><div class="value" id="tsServe">—</div></div></div></div><p class="hint">Tailscale 登录和 Serve 启用在远程操作界面的 Tailscale 模块完成；本机兼容页只显示状态，不改变现有联通逻辑。</p></article>
     <a class="card footer-link" href="n7500://open-full">打开 APK 完整管理页</a>
@@ -416,36 +414,45 @@ if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.expor
   }
   function fillChannelName(){var channels=state&&state.channels?state.channels:[];var id=Number($('channelSelect').value);var c=findChannel(channels,id);$('channelName').value=c&&!c.empty?(c.name||''):'';channelNameDirty=false;}
   function render(data){
-    state=data;var radio=data.radio||{},info=data.info||{},channels=data.channels||[],main=data.active_channel;
+    state=data;var radio=data.radio||{},info=data.info||{},channels=data.channels||[];
     var settings=data.settings||{},dualWatch=!!(settings.dual_watch||data.dual_watch);
-    var txId=dualWatch&&typeof data.tx_channel==='number'?data.tx_channel:main;
-    var rxId=typeof data.rx_channel==='number'?data.rx_channel:main;
-    var current=dualWatch?findChannel(channels,txId):findChannel(channels,main);
-    var received=dualWatch?findChannel(channels,rxId):null;
-    if(!current&&channels.length)current=channels[0];
+    var selectedVfo=Number(settings.selected_vfo||0);
+    var channelA=typeof settings.channel_a==='number'?settings.channel_a:data.active_channel;
+    var channelB=typeof settings.channel_b==='number'?settings.channel_b:null;
+    var rxId=typeof data.rx_channel==='number'?data.rx_channel:radio.channel;
+    var pttId=selectedVfo===2?channelB:channelA;
+    var current=findChannel(channels,pttId);if(!current&&channels.length)current=channels[0];
+    var receivedA=dualWatch&&rxId===channelA,receivedB=dualWatch&&rxId===channelB;
     var mode=radio.is_in_tx?'电台正在发射':radio.is_in_rx?'正在接收':data.ready?'待机':'等待电台';
     text('modeText',mode);pill('radioPill',data.ready?'电台在线':data.connected?'正在初始化':'网关离线',data.ready?'good':data.connected?'warn':'bad');
-    if(current){$('frequencyText').innerHTML=current.rx.toFixed(6)+' <small>MHz · RX</small>';text('txFrequencyText','TX '+current.tx.toFixed(6)+' MHz · '+(current.name||'未命名'));text('currentChannel',dualWatch?'发射 '+channelLabel(current)+' · 接收 '+channelLabel(received):channelLabel(current));}
-    else{$('frequencyText').innerHTML='— <small>MHz · RX</small>';text('txFrequencyText','TX — MHz');text('currentChannel','等待电台');}
+    if(current){$('frequencyText').innerHTML=current.rx.toFixed(6)+' <small>MHz · RX</small>';text('txFrequencyText','TX '+current.tx.toFixed(6)+' MHz · '+(current.name||'未命名'));}
+    else{$('frequencyText').innerHTML='— <small>MHz · RX</small>';text('txFrequencyText','TX — MHz');}
+    text('currentChannel',dualWatch?('PTT '+(selectedVfo===2?'B':'A')+' · '+channelLabel(current)+(receivedA?' · 正在接收 A':receivedB?' · 正在接收 B':' · 等待信号')):channelLabel(current));
     var rssi=typeof radio.rssi_raw==='number'?radio.rssi_raw:0;$('rssiBar').style.width=String(rssi/15*100)+'%';text('rssiText',typeof radio.rssi_raw==='number'?'RSSI '+radio.rssi_raw+' / 15':'RSSI 不可用');text('firmwareText',info.firmware?'固件 '+info.firmware:'');
     var pttEnabled=!!data.ready&&!!data.tx_enabled&&!data.remote_ptt;
     $('pttButton').disabled=!pttEnabled;pill('txPill',data.tx_enabled?'可手动发射':'只读',data.tx_enabled?'warn':'plain');
-    text('pttHint',data.remote_ptt?'PTT 已被其他会话占用':!data.tx_enabled?'真实发射开关未启用':data.ready?'使用 N1 本机 WebView 的麦克风':'等待电台就绪');
+    text('pttHint',data.remote_ptt?'PTT 已被其他会话占用':!data.tx_enabled?'真实发射开关未启用':data.ready?'使用 N1 本机 WebView 的麦克风':'等待电台');
     text('permissionStatus',data.tx_enabled?'已授权':'关闭');
     pill('channelPill',channels.length?'已读取 '+channels.length+' 个信道':'等待载入',channels.length?'good':'plain');
     var dualWatchButton=$('dualWatch');dualWatchButton.textContent=dualWatch?'关闭双守候':'开启双守候';
     dualWatchButton.disabled=!data.ready||data.remote_ptt||!!radio.is_in_tx;
-    text('dualWatchNote',dualWatch?'双守候开启：发射信道手动固定，接收侧可继续守候。':'双守候关闭：发射跟随当前主信道。');
+    text('dualWatchNote',dualWatch?'双守候开启：固件同时守候 A/B；PTT 单选决定发射走哪一路。':'双守候关闭：A 路为当前信道，B 路停止守候。');
     var signature=channels.map(function(c){return [c.id,c.name,c.empty,c.rx,c.tx].join(':');}).join('|');
-    if(signature!==channelSignature){var select=$('channelSelect');while(select.options.length)select.remove(0);var selected=main;
-      for(var j=0;j<channels.length;j++){var c=channels[j],option=document.createElement('option');option.value=String(c.id);option.textContent=c.empty?(c.id+1)+' · 空信道（可写入）':(c.id+1)+' · '+(c.name||'未命名')+' · '+c.rx.toFixed(6);select.appendChild(option);if(c.id===main)selected=c.id;}
-      if(selected!==undefined&&selected!==null)select.value=String(selected);
-      if(!channelNameDirty)fillChannelName();
+    if(signature!==channelSignature){
+      var selects=[$('channelSelect'),$('slotASelect'),$('slotBSelect')];
+      for(var k=0;k<selects.length;k++){var select=selects[k];while(select.options.length)select.remove(0);
+        for(var j=0;j<channels.length;j++){var c=channels[j],option=document.createElement('option');option.value=String(c.id);option.textContent=c.empty?(c.id+1)+' · 空信道（可写入）':(c.id+1)+' · '+(c.name||'未命名')+' · '+c.rx.toFixed(6);select.appendChild(option);}
+      }
       channelSignature=signature;
     }
+    $('channelSelect').value=String(pttId);$('slotASelect').value=String(channelA);if(channelB!==null)$('slotBSelect').value=String(channelB);
     var channelDisabled=!channels.length||!data.ready||data.remote_ptt;
-    $('channelSelect').disabled=channelDisabled; $('channelSwitch').disabled=channelDisabled;
-    $('channelSwitch').textContent=dualWatch?'手动切换发射信道':'切换到所选信道';
+    var slotDisabled=channelDisabled||!dualWatch;
+    $('channelSelect').disabled=channelDisabled;$('slotASelect').disabled=slotDisabled;$('slotBSelect').disabled=slotDisabled;
+    $('slotAApply').disabled=slotDisabled;$('slotBApply').disabled=slotDisabled;
+    $('pttVfoA').disabled=!dualWatch;$('pttVfoB').disabled=!dualWatch;
+    $('pttVfoA').checked=!dualWatch||selectedVfo!==2;$('pttVfoB').checked=dualWatch&&selectedVfo===2;
+    if(!channelNameDirty)fillChannelName();
     var selectedChannel=findChannel(channels,Number($('channelSelect').value));
     var nameDisabled=channelDisabled||!selectedChannel||selectedChannel.empty;
     $('channelName').disabled=nameDisabled;$('channelNameSave').disabled=nameDisabled;
@@ -578,16 +585,36 @@ if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.expor
       if(!state.ready)throw new Error('请等待电台就绪后再切换双守候');
       if(state.remote_ptt||(state.radio&&state.radio.is_in_tx))throw new Error('发射中不能切换双守候，请先结束发射');
       var enabled=!!((state.settings||{}).dual_watch||state.dual_watch);
-      channelMessage(enabled?'正在关闭双守候…':'正在开启双守候并固定当前发射信道…');
+      channelMessage(enabled?'正在关闭双守候…':'正在开启双守候，A/B 槽位保持不变…');
       sendControl({type:'dual_watch',enabled:!enabled});
     }catch(error){channelMessage(error.message,true);}
   };
-  $('channelSwitch').onclick=function(){
-    if(!state||state.remote_ptt)return;var id=Number($('channelSelect').value);if(id!==id)return;
-    var dualWatch=!!((state.settings||{}).dual_watch||state.dual_watch);
-    try{channelMessage(dualWatch?'正在手动切换发射信道到第 '+(id+1)+' 信道，接收守候不受影响…':'正在切换到第 '+(id+1)+' 信道…');sendControl({type:dualWatch?'select_tx_channel':'select',channel:id});}catch(error){channelMessage(error.message,true);}
-  };
+  function switchSlot(side){
+    if(!state)return;
+    try{
+      if(!state.ready)throw new Error('请等待电台就绪后再修改守候信道');
+      if(state.remote_ptt||(state.radio&&state.radio.is_in_tx))throw new Error('发射中不能切换信道，请先结束发射');
+      if(!((state.settings||{}).dual_watch||state.dual_watch))throw new Error('请先开启双守候，再修改 A/B 守候信道');
+      var id=Number($(side==='A'?'slotASelect':'slotBSelect').value);if(id!==id)throw new Error('请先选择信道');
+      channelMessage('正在把 '+side+' 路守候信道切换到第 '+(id+1)+' 信道，PTT VFO 不变…');
+      sendControl({type:'set_watch_channel',side:side,channel:id});
+    }catch(error){channelMessage(error.message,true);}
+  }
+  $('slotAApply').onclick=function(){switchSlot('A');};
+  $('slotBApply').onclick=function(){switchSlot('B');};
+  function switchPttVfo(vfo){
+    if(!state)return;
+    try{
+      if(!state.ready)throw new Error('请等待电台就绪后再选择 PTT VFO');
+      if(!((state.settings||{}).dual_watch||state.dual_watch))throw new Error('请先开启双守候，再选择 PTT VFO');
+      channelMessage('正在把 PTT 主发射切换到 VFO '+vfo+'…');
+      sendControl({type:'select_tx_vfo',vfo:vfo});
+    }catch(error){channelMessage(error.message,true);}
+  }
+  $('pttVfoA').onchange=function(){if(this.checked)switchPttVfo('A');};
+  $('pttVfoB').onchange=function(){if(this.checked)switchPttVfo('B');};
   $('channelSelect').onchange=function(){fillChannelName();};
+
   $('channelName').oninput=function(){channelNameDirty=true;};
   $('channelNameSave').onclick=function(){
     if(!state)return;

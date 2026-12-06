@@ -3,13 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f2f7" id="themeColorMeta">
 <title>N7500 · N1 电台控制台</title>
 <link rel="icon" href="data:,">
 <style>
 :root{
-  color-scheme:light dark;
+  color-scheme:light;
   --bg:#f2f2f7;--bg-elevated:#ffffff;--surface:rgba(255,255,255,.78);--surface-solid:#fff;
   --surface-2:rgba(118,118,128,.08);--surface-3:rgba(118,118,128,.14);
   --label:#1d1d1f;--secondary:#6e6e73;--tertiary:#8e8e93;--separator:rgba(60,60,67,.18);
@@ -19,15 +18,14 @@
   --radius-xl:28px;--radius-lg:22px;--radius-md:14px;--radius-sm:10px;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
 }
-@media (prefers-color-scheme:dark){
-  :root{
-    --bg:#000;--bg-elevated:#1c1c1e;--surface:rgba(28,28,30,.78);--surface-solid:#1c1c1e;
+:root[data-theme="dark"]{
+  color-scheme:dark;
+--bg:#000;--bg-elevated:#1c1c1e;--surface:rgba(28,28,30,.78);--surface-solid:#1c1c1e;
     --surface-2:rgba(118,118,128,.18);--surface-3:rgba(118,118,128,.28);
     --label:#f5f5f7;--secondary:#a1a1a6;--tertiary:#8e8e93;--separator:rgba(84,84,88,.55);
     --tint:#0a84ff;--tint-strong:#409cff;--green:#30d158;--green-bg:rgba(48,209,88,.16);
     --orange:#ff9f0a;--orange-bg:rgba(255,159,10,.16);--red:#ff453a;--red-bg:rgba(255,69,58,.16);
     --shadow:0 22px 60px rgba(0,0,0,.5);--shadow-soft:0 10px 30px rgba(0,0,0,.35);
-  }
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -48,20 +46,6 @@ button:disabled{cursor:default;opacity:.45}
 a{color:var(--tint);text-decoration:none}
 a:hover{text-decoration:underline}
 .shell{width:min(1240px,calc(100% - 40px));margin:auto;padding:calc(18px + env(safe-area-inset-top)) 0 calc(36px + env(safe-area-inset-bottom))}
-.topbar{
-  position:sticky;top:12px;z-index:20;display:flex;align-items:center;gap:12px;
-  min-height:64px;padding:9px 14px;margin-bottom:22px;border:1px solid var(--separator);
-  border-radius:24px;background:var(--surface);backdrop-filter:blur(26px) saturate(160%);
-  -webkit-backdrop-filter:blur(26px) saturate(160%);box-shadow:var(--shadow-soft);
-}
-.brand{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
-.brand-icon{
-  width:46px;height:46px;border-radius:15px;display:grid;place-items:center;flex:0 0 auto;
-  color:#fff;background:linear-gradient(145deg,#0a84ff,#0066d6);box-shadow:inset 0 1px rgba(255,255,255,.35),0 6px 18px rgba(0,122,255,.24);
-}
-.brand-icon svg{width:25px;height:25px}
-.brand h1{font-size:20px;line-height:1.15;letter-spacing:-.02em;margin:0;font-weight:700}
-.brand p{font-size:12px;color:var(--secondary);margin:3px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .status-pill{
   display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:5px 11px;border-radius:99px;
   background:var(--surface-2);color:var(--secondary);font-size:12px;font-weight:600;white-space:nowrap;
@@ -105,7 +89,7 @@ a:hover{text-decoration:underline}
   box-shadow:var(--shadow-soft);overflow:hidden;
 }
 .card::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 1px rgba(255,255,255,.35)}
-@media (prefers-color-scheme:dark){.card::after{box-shadow:inset 0 1px rgba(255,255,255,.06)}}
+:root[data-theme="dark"] .card::after{box-shadow:inset 0 1px rgba(255,255,255,.06)}
 .card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
 .card-title{font-size:17px;font-weight:700;letter-spacing:-.015em;margin:0}
 .card-kicker{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--tertiary);margin-bottom:5px}
@@ -133,7 +117,7 @@ a:hover{text-decoration:underline}
 .hero-details{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:18px;font-size:12px;color:var(--tertiary)}
 .radio-error{margin:7px 0 0}
 .ptt-card{display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(165deg,rgba(255,255,255,.86),rgba(255,255,255,.62));min-height:290px}
-@media (prefers-color-scheme:dark){.ptt-card{background:linear-gradient(165deg,var(--surface-solid),rgba(28,28,30,.68))}}
+:root[data-theme="dark"] .ptt-card{background:linear-gradient(165deg,var(--surface-solid),rgba(28,28,30,.68))}
 .ptt-voice{display:grid;gap:7px;margin:0 0 12px}
 .ptt-voice label{font-size:12px;font-weight:650;color:var(--secondary)}
 .ptt-voice select{min-height:44px}
@@ -141,11 +125,11 @@ a:hover{text-decoration:underline}
 .ptt-warning .icon{font-size:16px;line-height:1.1}
 .ptt-button{
   width:100%;min-height:94px;border-radius:20px;padding:16px;font-size:19px;font-weight:700;letter-spacing:-.01em;
-  color:var(--tint);background:var(--surface-2);border:1px solid var(--separator);touch-action:none;user-select:none;-webkit-user-select:none;
+  color:#fff;background:linear-gradient(180deg,#ff4b43,#d70015);border:1px solid transparent;touch-action:none;user-select:none;-webkit-user-select:none;
   transition:transform .12s,background .18s,color .18s,box-shadow .18s;
 }
-.ptt-button:hover:not(:disabled){background:var(--surface-3)}
-.ptt-button.on{color:#fff;background:var(--red);border-color:transparent;box-shadow:0 12px 30px rgba(215,0,21,.28);transform:scale(.985)}
+.ptt-button:hover:not(:disabled){background:linear-gradient(180deg,#ff6259,#e5162b)}
+.ptt-button.on{color:#fff;background:linear-gradient(180deg,#30d158,#248a3d);border-color:transparent;box-shadow:0 12px 30px rgba(36,138,61,.35);transform:scale(.985)}
 .ptt-hint{text-align:center;font-size:12px;color:var(--secondary);margin:11px 0 0}
 .ptt-message{text-align:center;margin-top:10px}
 .audio-controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:4px}
@@ -251,6 +235,12 @@ a:hover{text-decoration:underline}
 .voice-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;color:var(--tertiary);font-size:9.5px;line-height:1.4}
 .voice-meta{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
 .voice-download{flex:0 0 auto;padding:3px 7px;border-radius:7px;background:var(--surface-2);color:var(--tint);font-size:9.5px;font-weight:700;text-decoration:none}
+.voice-transcript{margin:10px 0 0;padding:10px 12px;border-radius:13px;background:var(--surface-2);font-size:13px;line-height:1.6;color:var(--label);white-space:pre-wrap;overflow-wrap:anywhere}
+.voice-transcript.empty{color:var(--secondary)}
+.voice-transcript.error{color:var(--red)}
+.voice-transcribe{border-radius:11px;min-height:32px;padding:6px 10px;font-size:11.5px;font-weight:650;background:var(--surface-2);color:var(--secondary)}
+.voice-transcribe:hover:not(:disabled){background:var(--surface-3);color:var(--label)}
+
 .voice-download:hover{background:var(--surface-3);text-decoration:none}
 .recording-empty{
   min-height:260px;margin-top:11px;padding:30px 22px;display:grid;place-items:center;align-content:center;text-align:center;
@@ -340,9 +330,6 @@ html{scroll-behavior:smooth}
 }
 @media (max-width:620px){
   .shell{width:min(100% - 24px,1240px);padding-top:calc(10px + env(safe-area-inset-top))}
-  .topbar{top:7px;margin-bottom:16px;padding:8px 10px;border-radius:20px}
-  .brand-icon{width:42px;height:42px;border-radius:13px}
-  .brand h1{font-size:18px}.brand p{font-size:11px}
   .live-status-pills{width:100%;justify-content:flex-start;margin-left:0}
   .card{border-radius:20px;padding:18px}
   .login-view{padding:16px 0 50px}
@@ -389,12 +376,12 @@ html{scroll-behavior:smooth}
   --radius-lg:24px;
   --radius-md:16px;
   --radius-sm:11px;
-  color-scheme:light dark;
+  color-scheme:light;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
 }
-@media (prefers-color-scheme:dark){
-  :root{
-    --bg:#000000;
+:root[data-theme="dark"]{
+  color-scheme:dark;
+--bg:#000000;
     --bg-elevated:#1c1c1e;
     --surface:rgba(30,30,32,.74);
     --surface-solid:#1c1c1e;
@@ -415,7 +402,6 @@ html{scroll-behavior:smooth}
     --red-bg:rgba(255,69,58,.15);
     --shadow:0 30px 80px -42px rgba(0,0,0,.9),0 2px 8px rgba(0,0,0,.5);
     --shadow-soft:0 20px 48px -32px rgba(0,0,0,.95);
-  }
 }
 html{background:var(--bg)}
 body{
@@ -427,29 +413,21 @@ body{
 }
 body::before{display:none}
 .shell{width:min(1180px,calc(100% - 36px));padding:calc(16px + env(safe-area-inset-top)) 0 calc(42px + env(safe-area-inset-bottom))}
-.topbar{
-  top:12px;min-height:64px;padding:9px 12px;margin-bottom:18px;
-  border:1px solid var(--card-border);border-radius:22px;
-  background:var(--surface);backdrop-filter:blur(30px) saturate(180%);
-  -webkit-backdrop-filter:blur(30px) saturate(180%);
-  box-shadow:0 1px 0 rgba(255,255,255,.45) inset,0 14px 36px -26px rgba(24,28,38,.42);
+.theme-toggle{
+  position:fixed;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));z-index:40;
+  width:42px;height:42px;display:grid;place-items:center;border:1px solid var(--separator);border-radius:50%;
+  background:var(--surface);color:var(--label);backdrop-filter:blur(20px) saturate(160%);
+  -webkit-backdrop-filter:blur(20px) saturate(160%);box-shadow:var(--shadow-soft);font-size:18px;line-height:1;
 }
-@media (prefers-color-scheme:dark){.topbar{box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 18px 48px -28px rgba(0,0,0,.9)}}
-.brand{gap:12px}
-.brand-icon{
-  width:44px;height:44px;border-radius:14px;
-  background:linear-gradient(150deg,#0a84ff 5%,#36a7ff 50%,#64d2ff 100%);
-  box-shadow:0 1px 0 rgba(255,255,255,.5) inset,0 10px 24px -10px rgba(0,122,255,.65);
-}
-.brand-icon svg{width:24px;height:24px}
-.brand h1{font-size:19px;letter-spacing:-.025em}
-.brand p{font-size:11.5px;letter-spacing:.005em}
+.theme-toggle:active{transform:scale(.94)}
+@media (max-width:680px){.theme-toggle{width:39px;height:39px;top:calc(9px + env(safe-area-inset-top));right:calc(9px + env(safe-area-inset-right))}}
+
 .live-status-pills{gap:7px}
 .status-pill{min-height:31px;padding:5px 10px;background:var(--surface-2);font-size:11.5px;letter-spacing:.005em}
 .status-pill.good,.status-dot.good,.status.good{box-shadow:0 0 0 1px rgba(52,199,89,.06) inset}
 
 .app-tabbar{
-  position:sticky;top:88px;z-index:18;width:min(560px,100%);margin:0 auto 22px;
+  position:sticky;top:12px;z-index:18;width:min(560px,100%);margin:0 auto 22px;
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:4px;
   border:1px solid var(--separator);border-radius:19px;
   background:var(--surface);backdrop-filter:blur(28px) saturate(175%);
@@ -468,7 +446,7 @@ body::before{display:none}
   background:var(--bg-elevated);color:var(--label);
   box-shadow:0 1px 0 rgba(255,255,255,.6) inset,0 3px 10px rgba(0,0,0,.09),0 1px 3px rgba(0,0,0,.06);
 }
-@media (prefers-color-scheme:dark){.app-tab[aria-selected="true"]{box-shadow:0 1px 0 rgba(255,255,255,.1) inset,0 4px 14px rgba(0,0,0,.55)}}
+:root[data-theme="dark"] .app-tab[aria-selected="true"]{box-shadow:0 1px 0 rgba(255,255,255,.1) inset,0 4px 14px rgba(0,0,0,.55)}
 .app-tab:active{transform:scale(.975)}
 .app-tab:focus-visible{outline:0;box-shadow:0 0 0 4px rgba(0,122,255,.18)}
 .tab-panel{display:grid;gap:18px;min-width:0}
@@ -497,7 +475,7 @@ body::before{display:none}
   background:linear-gradient(135deg,rgba(255,255,255,.5),transparent 42%);
   opacity:.7;
 }
-@media (prefers-color-scheme:dark){.status-hero::before{opacity:.08}.status-hero{background:radial-gradient(circle at 100% 0,rgba(10,132,255,.18),transparent 42%),radial-gradient(circle at 0 100%,rgba(90,200,250,.08),transparent 45%),var(--surface-solid)}}
+:root[data-theme="dark"] .status-hero::before{opacity:.08}.status-hero{background:radial-gradient(circle at 100% 0,rgba(10,132,255,.18),transparent 42%),radial-gradient(circle at 0 100%,rgba(90,200,250,.08),transparent 45%),var(--surface-solid)}
 .status-hero>*{position:relative;z-index:1}
 .eyebrow-row{gap:10px}
 .mode-label{gap:7px;font-size:11px;font-weight:650;letter-spacing:.005em}
@@ -544,13 +522,13 @@ body::before{display:none}
 .ptt-warning{margin-bottom:16px;padding:12px 13px;border-radius:14px;font-size:11.5px;line-height:1.55}
 .ptt-button{
   min-height:104px;border:1px solid rgba(215,0,21,.15);border-radius:22px;
-  color:var(--red);background:var(--red-bg);
-  box-shadow:0 1px 0 rgba(255,255,255,.55) inset;
+  color:#fff;background:linear-gradient(180deg,#ff4b43,#d70015);
+  box-shadow:0 1px 0 rgba(255,255,255,.28) inset,0 10px 24px -16px rgba(215,0,21,.65);
   font-size:19px;letter-spacing:-.015em;
   transition:transform .18s cubic-bezier(.2,.8,.3,1),background .2s,color .2s,box-shadow .2s;
 }
-.ptt-button:hover:not(:disabled){background:rgba(255,59,48,.18)}
-.ptt-button.on{color:#fff;background:linear-gradient(180deg,#ff4b43,#dd1327);box-shadow:0 18px 38px -18px rgba(215,0,21,.7);transform:scale(.985)}
+.ptt-button:hover:not(:disabled){background:linear-gradient(180deg,#ff6259,#e5162b)}
+.ptt-button.on{color:#fff;background:linear-gradient(180deg,#30d158,#248a3d);box-shadow:0 18px 38px -18px rgba(36,138,61,.75);transform:scale(.985)}
 .ptt-hint{margin-top:13px;letter-spacing:.005em}
 .primary,.secondary,.destructive-soft{border-radius:13px;font-weight:650}
 .primary{background:linear-gradient(180deg,#1a8cff,var(--tint));box-shadow:0 1px 0 rgba(255,255,255,.28) inset,0 8px 18px -12px rgba(0,122,255,.62);color:#fff}
@@ -597,12 +575,9 @@ dialog{border-radius:26px}
 }
 @media (max-width:680px){
   .shell{width:calc(100% - 20px);padding-top:calc(9px + env(safe-area-inset-top))}
-  .topbar{top:7px;margin-bottom:12px;min-height:58px;padding:7px 9px;border-radius:19px}
-  .brand-icon{width:40px;height:40px;border-radius:12px}
-  .brand h1{font-size:18px}.brand p{font-size:10.5px}
   .live-status-row{align-items:flex-start}
   .live-status-pills{width:100%;justify-content:flex-start;margin-left:0}
-  .app-tabbar{top:78px;margin-bottom:15px;padding:3px;border-radius:17px}
+   .app-tabbar{top:7px;margin-bottom:15px;padding:3px;border-radius:17px}
   .app-tab{min-height:43px;padding:7px 8px;gap:6px;font-size:12px;border-radius:13px}
   .app-tab svg{width:18px;height:18px}
   .tab-panel{gap:14px}
@@ -620,7 +595,6 @@ dialog{border-radius:26px}
   footer{padding-left:5px;padding-right:5px}
 }
 @media (max-width:390px){
-  .brand p{max-width:190px}
   .app-tab span{font-size:11.5px}
   .card{padding:18px}
   .freq{font-size:40px}
@@ -630,14 +604,14 @@ dialog{border-radius:26px}
   *{scroll-behavior:auto!important;transition:none!important}
 }
 @media (prefers-reduced-transparency:reduce){
-  .topbar,.app-tabbar,.n1-local-note{background:var(--bg-elevated);backdrop-filter:none;-webkit-backdrop-filter:none}
+   .app-tabbar,.n1-local-note{background:var(--bg-elevated);backdrop-filter:none;-webkit-backdrop-filter:none}
 }
 @media (prefers-contrast:more){
-  .card,.topbar,.app-tabbar{border-color:var(--label)}
+  .card,.app-tabbar{border-color:var(--label)}
   .app-tab[aria-selected="true"]{outline:2px solid var(--tint);outline-offset:-2px}
 }
 /* Integrated one-page shell and compact control/status layout. */
-.tab-panel{scroll-margin-top:118px}
+.tab-panel{scroll-margin-top:78px}
 .control-panel .hero-grid{margin-bottom:0}
 .control-panel .stack{align-content:start}
 .recording-panel{width:min(820px,100%);margin:0 auto}
@@ -661,21 +635,7 @@ dialog{border-radius:26px}
 </head>
 <body>
 <main class="shell">
-<header class="topbar">
-  <div class="brand">
-    <div class="brand-icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-        <path d="M4.5 8.8a10.5 10.5 0 0 1 15 0M7.1 11.8a7 7 0 0 1 9.8 0M9.8 14.8a3.3 3.3 0 0 1 4.4 0"/>
-        <circle cx="12" cy="18.2" r="1.2" fill="currentColor" stroke="none"/>
-      </svg>
-    </div>
-    <div>
-      <h1>N7500</h1>
-      <p>N1 网关系统 · 蓝牙电台控制台</p>
-    </div>
-  </div>
-</header>
-
+<button class="theme-toggle" id="themeToggle" type="button" aria-label="切换日夜模式" title="切换日夜模式">🌙</button>
 <section class="login-view" id="login">
   <div class="login-card">
     <div class="login-emblem" aria-hidden="true">⌁</div>
@@ -734,63 +694,64 @@ dialog{border-radius:26px}
         </div>
         <p class="channel-lock-note" id="dualWatchNote" role="status">双守候关闭：发射跟随当前主信道。</p>
         <div class="live-channel-grid" id="liveChannelGrid">
-          <article class="live-channel" id="liveTxCard" aria-label="发射守候信道">
+          <article class="live-channel" id="liveTxCard" aria-label="A 路守候信道">
             <div class="live-channel-top">
               <label class="live-tx-radio" for="liveTxRadio0">
-                <input type="radio" id="liveTxRadio0" name="liveTxChannel" value="tx" checked>
-                <span>PTT 发射</span>
+                <input type="radio" id="liveTxRadio0" name="liveTxChannel" value="A" checked>
+                <span>PTT 主发射</span>
               </label>
-              <span class="live-role">发射守候</span>
+              <span class="live-role">A 路</span>
             </div>
             <div class="live-channel-head">
               <strong id="liveTxName">等待电台</strong>
-              <span id="liveTxState">发射信道</span>
+              <span id="liveTxState">A 路守候</span>
             </div>
             <div class="live-frequency-grid">
               <div><span>RX</span><strong id="liveTxRx">— MHz</strong></div>
               <div><span>TX</span><strong id="liveTxTx">— MHz</strong></div>
             </div>
-            <div class="live-meter-row" aria-label="当前场强">
-              <span>场强</span><strong id="liveTxRssi">RSSI 不可用</strong>
+            <div class="live-meter-row" aria-label="A 路场强">
+              <span>场强</span><strong id="liveTxRssi">等待信号</strong>
             </div>
             <div class="meter"><div id="liveTxRssiMeter"></div></div>
             <div class="live-channel-actions">
-              <select id="liveTxChannelSelect" aria-label="选择发射信道"></select>
-              <button class="secondary" id="liveTxChannelApply" type="button">切换发射信道</button>
+              <select id="liveTxChannelSelect" aria-label="选择 A 路信道"></select>
+              <button class="secondary" id="liveTxChannelApply" type="button">写入 A 路</button>
             </div>
           </article>
-          <article class="live-channel" id="liveRxCard" aria-label="接收守候信道">
+          <article class="live-channel" id="liveRxCard" aria-label="B 路守候信道">
             <div class="live-channel-top">
               <label class="live-tx-radio" for="liveTxRadio1">
-                <input type="radio" id="liveTxRadio1" name="liveTxChannel" value="rx">
-                <span>PTT 发射</span>
+                <input type="radio" id="liveTxRadio1" name="liveTxChannel" value="B">
+                <span>PTT 主发射</span>
               </label>
-              <span class="live-role">接收守候</span>
+              <span class="live-role">B 路</span>
             </div>
             <div class="live-channel-head">
               <strong id="liveRxName">等待电台</strong>
-              <span id="liveRxState">接收信道</span>
+              <span id="liveRxState">B 路守候</span>
             </div>
             <div class="live-frequency-grid">
               <div><span>RX</span><strong id="liveRxRx">— MHz</strong></div>
               <div><span>TX</span><strong id="liveRxTx">— MHz</strong></div>
             </div>
-            <div class="live-meter-row" aria-label="当前场强">
-              <span>场强</span><strong id="liveRxRssi">RSSI 不可用</strong>
+            <div class="live-meter-row" aria-label="B 路场强">
+              <span>场强</span><strong id="liveRxRssi">等待信号</strong>
             </div>
             <div class="meter"><div id="liveRxRssiMeter"></div></div>
             <div class="live-channel-actions">
-              <select id="liveRxChannelSelect" aria-label="选择接收信道"></select>
-              <button class="secondary" id="liveRxChannelApply" type="button">切换接收信道</button>
+              <select id="liveRxChannelSelect" aria-label="选择 B 路信道"></select>
+              <button class="secondary" id="liveRxChannelApply" type="button">写入 B 路</button>
             </div>
           </article>
+        </div>
         </div>
       </div>
       <div>
         <p id="radioerror" class="error radio-error" role="alert"></p>
         <div class="hero-details">
           <span>N1 内网服务器</span>
-          <span>网页服务 0.2.20-n1</span>
+          <span>网页服务 0.2.21-n1</span>
           <span>接收常开 · 静音不影响录音</span>
         </div>
       </div>
@@ -1105,6 +1066,28 @@ dialog{border-radius:26px}
 <script src="/natural-voice.js?v=20261206-voice1"></script>
 <script>
 const $=id=>document.getElementById(id);
+const THEME_STORAGE_KEY='n7500-theme';
+function systemTheme(){return window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';}
+function applyTheme(theme){
+  document.documentElement.dataset.theme=theme;
+  const meta=document.getElementById('themeColorMeta');if(meta)meta.content=theme==='dark'?'#000000':'#f2f2f7';
+  const button=$('themeToggle');if(button)button.textContent=theme==='dark'?'☀️':'🌙';
+}
+function initTheme(){
+  let theme=systemTheme();
+  try{const stored=localStorage.getItem(THEME_STORAGE_KEY);if(stored==='light'||stored==='dark')theme=stored;}catch(error){}
+  applyTheme(theme);
+  if(window.matchMedia)window.matchMedia('(prefers-color-scheme:dark)').addEventListener('change',event=>{
+    let stored=null;try{stored=localStorage.getItem(THEME_STORAGE_KEY);}catch(error){}
+    if(stored!=='light'&&stored!=='dark')applyTheme(event.matches?'dark':'light');
+  });
+}
+initTheme();
+$('themeToggle').onclick=()=>{
+  const next=document.documentElement.dataset.theme==='dark'?'light':'dark';
+  applyTheme(next);
+  try{localStorage.setItem(THEME_STORAGE_KEY,next);}catch(error){}
+};
 let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,rxMuted=false,starting=false,awaitingCapture=false,retry,pttPrepared=false,preparingPTT=false,pttPrepareError='',pttPreparePromise=null,pttAutoTried=false,audioSetupPromise=null;
 let voiceNodes=[],robotOsc=null,lockedVoiceEffect='original';
 const VOICE_PRESETS={
@@ -1789,32 +1772,44 @@ function render(s){
   const r=s.radio||{},info=s.info||{},settings=s.settings||{},channels=s.channels||[];
   setPill('headerServer',s.ready?'电台在线':s.connected?'正在初始化':'网关离线',s.ready?'good':s.connected?'warn':'bad');
   $('radioerror').textContent=s.error||'';
-  const mainChannel=s.active_channel??r.channel;
   const dualWatch=!!s.dual_watch;
-  const txChannelId=dualWatch?(s.tx_channel??mainChannel):mainChannel;
-  const rxReported=s.rx_channel??r.channel;
-  const rxChannelId=dualWatch&&Number.isInteger(settings.channel_b)?settings.channel_b:rxReported;
-  const current=channels.find(c=>c.id===txChannelId);
-  const received=channels.find(c=>c.id===rxChannelId);
+  const selectedVfo=Number(settings.selected_vfo??0);
+  const channelA=Number.isInteger(settings.channel_a)?settings.channel_a:s.active_channel;
+  const channelB=Number.isInteger(settings.channel_b)?settings.channel_b:null;
+  const rxReported=Number.isInteger(s.rx_channel)?s.rx_channel:r.channel;
+  const current=channels.find(c=>c.id===channelA);
+  const received=channels.find(c=>c.id===channelB);
   ensurePowerOptions(!!info.support_medium_power,current?.power);
   const dualWatchButton=$('dualWatch');
   if(dualWatchButton)dualWatchButton.textContent=dualWatch?'关闭双守候':'开启双守候';
   const dualWatchNote=$('dualWatchNote');
   if(dualWatchNote)dualWatchNote.textContent=dualWatch
-    ?'双守候开启：发射信道手动固定，接收侧继续守候 B 信道。'
-    :'双守候关闭：接收与发射跟随当前主信道。';
+    ?'双守候开启：固件同时守候 A/B。单选只决定 PTT 主发射；“正在接收”不代表发射已切换。'
+    :'双守候关闭：A 路为当前信道，B 路停止守候。';
   setPill('channelBadge',channels.length?'已读取 '+channels.length+' 个信道':'等待载入',channels.length?'good':'plain');
-  setLiveChannelCard('liveTx',current,dualWatch?'PTT 发射 · A':'PTT 发射 · 主信道');
-  setLiveChannelCard('liveRx',received,dualWatch?'接收守候 · B':'双守候关闭');
-  syncLiveChannelSelect('liveTxChannelSelect',channels,txChannelId);
-  syncLiveChannelSelect('liveRxChannelSelect',channels,rxChannelId);
+  const receivingA=dualWatch&&rxReported===channelA;
+  const receivingB=dualWatch&&rxReported===channelB;
+  setLiveChannelCard('liveTx',current,(dualWatch?'A 路'+(selectedVfo===2?'':' · PTT 主发射'):'A 路 · 当前信道')+(receivingA?' · 正在接收':''));
+  setLiveChannelCard('liveRx',received,(dualWatch?'B 路'+(selectedVfo===2?' · PTT 主发射':''):'双守候关闭')+(receivingB?' · 正在接收':''));
+  syncLiveChannelSelect('liveTxChannelSelect',channels,channelA);
+  syncLiveChannelSelect('liveRxChannelSelect',channels,channelB??rxReported);
+  $('liveTxCard').classList.toggle('disabled',!dualWatch);
+  $('liveRxCard').classList.toggle('disabled',!dualWatch);
+  for(const element of [$('liveTxChannelSelect'),$('liveTxChannelApply'),$('liveTxRadio0'),$('liveTxRadio1'),$('liveRxChannelSelect'),$('liveRxChannelApply')]){
+    element.disabled=!dualWatch;
+  }
+  $('liveTxRadio0').checked=dualWatch?selectedVfo!==2:true;
+  $('liveTxRadio1').checked=dualWatch&&selectedVfo===2;
   const rssiText=r.rssi_raw==null?'RSSI 不可用':'RSSI '+r.rssi_raw+' / 15';
   const rssiWidth=(r.rssi_raw??0)/15*100+'%';
+  const activeRssiSide=!!r.is_in_rx&&(receivingA||receivingB);
   for(const prefix of ['liveTx','liveRx']){
-    $(prefix+'Rssi').textContent=rssiText;
-    $(prefix+'RssiMeter').style.width=rssiWidth;
+    const receiving=prefix==='liveTx'?receivingA:receivingB;
+    $(prefix+'Rssi').textContent=activeRssiSide&&receiving?rssiText:'等待信号';
+    $(prefix+'RssiMeter').style.width=activeRssiSide&&receiving?rssiWidth:'0%';
   }
-  const modeText=r.is_in_tx?'电台正在发射':r.is_in_rx?'正在接收 · '+(received?.name||'第 '+((rxChannelId??0)+1)+' 信道'):s.ready?'待机':'等待电台';
+  const receivedCard=receivingA?current:receivingB?received:null;
+  const modeText=r.is_in_tx?'电台正在发射':r.is_in_rx&&receivedCard?'正在接收 · '+(receivedCard.name||'第 '+((receivedCard.id??0)+1)+' 信道'):s.ready?'待机':'等待电台';
   const modeDot=document.createElement('span');modeDot.className='status-dot '+(r.is_in_tx?'bad':s.ready?'good':'plain');
   $('mode').replaceChildren(modeDot,document.createTextNode(modeText));
   setPill('liveRecording',s.recording?'录音开启':'录音关闭',s.recording?'good':'plain');
@@ -1911,32 +1906,27 @@ $('rxMute').onclick=()=>{
 function switchLiveChannel(side){
   try{
     if(commandPending)return;
-    if(!radioState?.ready)throw Error('请等待电台就绪后再切换信道');
+    if(!radioState?.ready)throw Error('请等待电台就绪后再修改守候信道');
     if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能切换信道，请松开 PTT 后再试');
-    const selectId=side==='tx'?'liveTxChannelSelect':'liveRxChannelSelect';
+    if(!(radioState.settings||{}).dual_watch)throw Error('请先开启双守候，再修改 A/B 守候信道');
+    const selectId=side==='A'?'liveTxChannelSelect':'liveRxChannelSelect';
     const channelId=Number($(selectId).value);
     if(!Number.isInteger(channelId))throw Error('请先选择信道');
-    const dualWatch=!!(radioState.settings||{}).dual_watch;
-    const action=side==='tx'?(dualWatch?'select_tx_channel':'select'):(dualWatch?'select_rx_channel':'select');
-    commandBusy(true);commandMessage(side==='tx'
-      ?(dualWatch?'正在切换 PTT 发射信道到第 '+(channelId+1)+' 信道，接收守候不受影响…':'正在切换主信道到第 '+(channelId+1)+' 信道…')
-      :(dualWatch?'正在切换接收守候 B 信道到第 '+(channelId+1)+' 信道，发射信道不受影响…':'正在切换主信道到第 '+(channelId+1)+' 信道…'));
-    send({type:action,channel:channelId});
+    commandBusy(true);commandMessage('正在把 '+side+' 路守候信道切换到第 '+(channelId+1)+' 信道，PTT VFO 不变…');
+    send({type:'set_watch_channel',side,channel:channelId});
   }catch(error){commandBusy(false);commandMessage(error.message,true);}
 }
-$('liveTxChannelApply').onclick=()=>switchLiveChannel('tx');
-$('liveRxChannelApply').onclick=()=>switchLiveChannel('rx');
+$('liveTxChannelApply').onclick=()=>switchLiveChannel('A');
+$('liveRxChannelApply').onclick=()=>switchLiveChannel('B');
 for(const radio of [$('liveTxRadio0'),$('liveTxRadio1')]){
   radio.addEventListener('change',()=>{
     if(!radio.checked||commandPending)return;
-    const selectId=radio.id==='liveTxRadio1'?'liveRxChannelSelect':'liveTxChannelSelect';
-    const channelId=Number($(selectId).value);
-    if(!Number.isInteger(channelId))return;
+    const vfo=radio.value;
     try{
-      if(!radioState?.ready)throw Error('请等待电台就绪后再选择 PTT 发射信道');
-      if(!(radioState.settings||{}).dual_watch)throw Error('请先开启双守候，再选择另一条 PTT 发射信道');
-      commandBusy(true);commandMessage('正在把 PTT 发射信道切换到第 '+(channelId+1)+' 信道…');
-      send({type:'select_tx_channel',channel:channelId});
+      if(!radioState?.ready)throw Error('请等待电台就绪后再选择 PTT VFO');
+      if(!(radioState.settings||{}).dual_watch)throw Error('请先开启双守候，再选择 PTT VFO');
+      commandBusy(true);commandMessage('正在把 PTT 主发射切换到 VFO '+vfo+'…');
+      send({type:'select_tx_vfo',vfo});
     }catch(error){commandBusy(false);commandMessage(error.message,true);}
   });
 }
@@ -2185,6 +2175,29 @@ function startRecordingPlayback(meta,row){
   if(player)player.replaceWith(audio);else row.querySelector('.voice-bubble')?.append(audio);
   audio.play().catch(()=>{});
 }
+async function transcribeRecording(meta,row){
+  const button=row.querySelector('.voice-transcribe');
+  if(!button||button.disabled)return;
+  if(button.dataset.state==='done'){
+    const text=row.querySelector('.voice-transcript')?.dataset.text||'';
+    try{await copyText(text);button.textContent='已复制';setTimeout(()=>{button.textContent='复制文字';},1600);}
+    catch(error){button.textContent='复制失败';setTimeout(()=>{button.textContent='复制文字';},1600);}
+    return;
+  }
+  let box=row.querySelector('.voice-transcript');
+  if(!box){box=document.createElement('div');box.className='voice-transcript empty';row.querySelector('.voice-bubble')?.append(box);}
+  button.disabled=true;button.dataset.state='busy';button.textContent='识别中…';
+  box.className='voice-transcript empty';box.dataset.text='';box.textContent='正在识别这段录音…';
+  try{
+    const result=await apiJSON(recordingUrl(meta.name)+'/transcribe',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const text=(result.text||'').trim();
+    button.dataset.state='done';button.textContent='复制文字';
+    box.className='voice-transcript'+(text?'':' empty');box.dataset.text=text;box.textContent=text||'这段录音没有识别到清晰语音';
+  }catch(error){
+    button.disabled=false;button.dataset.state='';button.textContent='转文字';
+    box.className='voice-transcript error';box.textContent='转文字失败：'+error.message;
+  }
+}
 function createRecordingMessage(meta){
   const direction=RECORDING_DIRECTIONS[meta.direction],row=document.createElement('article'),avatar=document.createElement('div'),bubble=document.createElement('div');
   row.className='voice-message '+(meta.direction==='tx'?'outgoing':'incoming');
@@ -2203,10 +2216,12 @@ function createRecordingMessage(meta){
   playText.className='voice-play-text';playText.textContent='播放录音';
   play.setAttribute('aria-label','播放'+(direction?.title||'录音')+' '+recordingTime(meta.timestamp)+'，'+fileSize(meta.size));
   play.append(playIcon,playText);player.append(play);play.onclick=()=>startRecordingPlayback(meta,row);
-  const footer=document.createElement('div'),detail=document.createElement('span'),download=document.createElement('a');
+  const footer=document.createElement('div'),detail=document.createElement('span'),transcribe=document.createElement('button'),download=document.createElement('a');
   footer.className='voice-footer';detail.className='voice-meta';detail.textContent='WAV · '+fileSize(meta.size)+' · '+recordingDuration(meta.size);
+  transcribe.type='button';transcribe.className='voice-transcribe';transcribe.textContent='转文字';
+  transcribe.setAttribute('aria-label','把'+recordingTime(meta.timestamp)+'的录音转成文字');transcribe.onclick=()=>transcribeRecording(meta,row);
   download.className='voice-download';download.href=recordingUrl(meta.name);download.download=meta.name;download.textContent='下载 WAV';
-  download.setAttribute('aria-label','下载'+recordingTime(meta.timestamp)+'的WAV录音');footer.append(detail,download);
+  download.setAttribute('aria-label','下载'+recordingTime(meta.timestamp)+'的WAV录音');footer.append(detail,transcribe,download);
   bubble.append(head,player,footer);row.append(avatar,bubble);
   return row;
 }

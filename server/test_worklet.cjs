@@ -108,12 +108,13 @@ assert.match(html, /id="headerListen"><span class="dot"><\/span><span>接收准�
 assert.match(html, /id="dualWatch"[^>]*>开启双守候<\/button>/, 'Live radio must expose dual watch inside its own frame');
 assert.match(html, /id="rxMute"[^>]*>静音接收<\/button>/, 'Live radio must expose receive mute');
 for(const id of ['liveTxRadio0','liveTxRadio1','liveTxChannelSelect','liveRxChannelSelect','liveTxRssi','liveRxRssi','liveRecording'])assert(html.includes(`id="${id}"`),`Live radio must expose ${id}`);
-assert.match(html, /aria-label="发射守候信道"[\s\S]*?aria-label="接收守候信道"/, 'Live radio must show transmit and receive watch cards in order');
+assert.match(html, /aria-label="A 路守候信道"[\s\S]*?aria-label="B 路守候信道"/, 'Live radio must show A/B firmware watch cards in order');
 assert.ok(html.indexOf('id="tab-channels"')<html.indexOf('id="panel-channels"'), 'channels must be a separate tab');
 assert.match(uiScript, /ws\.onopen=\(\)=>\{[\s\S]*?startListening\(\)\.catch\(\(\)=>\{\}\)/, 'the page must start listening automatically after the control connection opens');
 assert.match(uiScript, /function updateRxMute\(\)\{[\s\S]*?playbackGain\.gain\.value=rxMuted\?0:\(isAppleMobile\(\)\?0:1\)/, 'mute must silence playback gain without closing the audio stream');
 assert.match(uiScript, /function scheduleDirectRx\(payload\)\{[\s\S]*?if\(rxMuted\|\|!isAppleMobile\(\)\|\|!context\|\|context\.state!=='running'\)return false/, 'iPhone direct playback must skip audio while muted but keep diagnostics live');
-assert.ok(uiScript.includes("const action=side==='tx'?(dualWatch?'select_tx_channel':'select'):(dualWatch?'select_rx_channel':'select')"), 'live channel switching must preserve A while changing B in dual watch');
+assert.ok(uiScript.includes("send({type:'select_tx_vfo',vfo})"), 'PTT must select the firmware A/B VFO without touching channel slots');
+assert.ok(uiScript.includes("send({type:'set_watch_channel',side,channel:channelId})"), 'A/B channel pickers must change only the requested firmware watch slot');
 assert.doesNotMatch(html, /安卓网关源码|发布说明|控制密钥说明|GitHub Releases/, 'the login page must stay free of gateway source, release and key-explanation clutter');
 assert.match(uiScript, /function setHeaderListen[\s\S]*?setPill\('headerListen'/, 'listening status must use the existing pill renderer');
 assert.ok(uiScript.indexOf('function setHeaderListen') < uiScript.indexOf('setHeaderListen(true)'), 'the listening status helper must be defined before its first source call');
@@ -133,6 +134,15 @@ assert.deepEqual(recordingRefreshCallLines,[
   'if(!active){held=false;cleanupVoiceEffect();if(wasActive)scheduleRecordingRefresh();}'
 ], 'recording refresh may only be triggered after RX or TX completes');
 const recordingBubbleBlock=uiScript.slice(uiScript.indexOf('function createRecordingMessage'),uiScript.indexOf('function ensureRecordingDay'));
+assert.doesNotMatch(html, /class="topbar"|N1 网关系统 · 蓝牙电台控制台/, 'the old N7500 title row must stay removed');
+assert.match(html, /id="themeToggle"[^>]*aria-label="切换日夜模式"/, 'the web console must expose a day/night toggle');
+assert.match(uiScript, /THEME_STORAGE_KEY='n7500-theme';[\s\S]*?applyTheme\(next\)/, 'day/night choice must apply immediately and persist in local storage');
+assert.match(html, /\.ptt-button\{[\s\S]*?background:linear-gradient\(180deg,#ff4b43,#d70015\)/, 'idle PTT must be red');
+assert.match(html, /\.ptt-button\.on\{[\s\S]*?background:linear-gradient\(180deg,#30d158,#248a3d\)/, 'transmitting PTT must be green');
+assert.match(html, /\.voice-transcript\{/, 'recording bubbles must style transcript text');
+assert.ok(recordingBubbleBlock.includes("transcribe.onclick=()=>transcribeRecording(meta,row)"), 'each recording bubble must expose speech-to-text');
+assert.match(uiScript, /apiJSON\(recordingUrl\(meta\.name\)\+'\/transcribe'/, 'transcription must call the authenticated recording API');
+assert.match(uiScript, /box\.textContent=text\|\|'这段录音没有识别到清晰语音'/, 'empty transcription must use a clear empty-state message');
 const recordingPlayBlock=uiScript.slice(uiScript.indexOf('function startRecordingPlayback'),uiScript.indexOf('function createRecordingMessage'));
 assert.match(html, /\.voice-play\{/, 'recording bubbles must style a lightweight play button');
 assert.ok(recordingBubbleBlock.includes('play.onclick=()=>startRecordingPlayback(meta,row)'), 'each recording bubble must defer audio loading to a play tap');
@@ -163,8 +173,10 @@ assert.match(localHtml, /id="dualWatch"[^>]*>开启双守候<\/button>/, 'local 
 assert.match(localHtml, /id="channelName"[^>]*maxlength="10"/, 'local APK page must expose the bounded channel-name editor');
 assert.match(localHtml, /id="channelNameSave"[^>]*>修改信道名<\/button>/, 'local APK page must save channel names');
 assert.match(localHtml, /空信道（可写入）/, 'local APK channel picker must label empty writable slots');
-assert.match(localHtml, /手动切换发射信道/, 'local APK page must expose manual transmit-channel switching');
-assert.match(localHtml, /sendControl\(\{type:dualWatch\?'select_tx_channel':'select',channel:id\}\)/, 'local APK switching must choose manual TX mode only in dual watch');
+assert.match(localHtml, /PTT 主发射 VFO/, 'local APK page must expose explicit A/B PTT VFO selection');
+assert.match(localHtml, /sendControl\(\{type:'select_tx_vfo',vfo:vfo\}\)/, 'local APK PTT must select the firmware A/B VFO');
+assert.match(localHtml, /sendControl\(\{type:'set_watch_channel',side:side,channel:id\}\)/, 'local APK A/B slot writes must change only the requested firmware watch slot');
+assert.doesNotMatch(localHtml, /select_tx_channel/, 'local APK page must not keep the old shadow transmit-channel action');
 assert.match(localHtml, /sendControl\(\{type:'tune',channel:id,rx:c\.rx,tx:c\.tx,name:name\}\)/, 'local APK channel-name writes must preserve the selected frequencies');
 assert.match(uiScript, /function channelNameBytes\(value\)\{\s*let bytes=0;\s*for\(const char of value\)\{\s*const code=char\.codePointAt\(0\);\s*bytes\+=code<=0x7f\?1:code>0xffff\?4:2;\s*\}\s*return bytes;\s*\}/, 'remote page must estimate channel-name bytes as GB18030 rather than UTF-8');
 assert.doesNotMatch(html, /new TextEncoder\(/, 'remote page must not reject ten common Chinese characters as a 15-byte UTF-8 name');
@@ -190,4 +202,4 @@ assert.match(html, /id="tsServeBtn"[^>]*>启用 Tailscale 网页访问<\/button>
 assert.match(uiScript, /apiJSON\('\/api\/tailscale\/login'/,'web login button must reuse the existing Tailscale login API');
 assert.match(uiScript, /apiJSON\('\/api\/tailscale\/serve'/,'web Serve button must reuse the existing Tailscale Serve API');
 assert.match(uiScript, /tailscaleLoginUrl='';[\s\S]*?if\(ts\.online\)tailscaleLoginUrl='';[\s\S]*?else if\(ts\.login_url\)tailscaleLoginUrl=ts\.login_url;/,'pending Tailscale login URL must remain in page memory only');
-console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, iPhone PTT prewarm and persistent-mic lifecycle, natural ES5 TD-PSOLA presets, TX-only web voice effects, dual-watch and channel-name UI, recording-tab latest scroll, single-page recording refresh policy, lazy recording playback, web Tailscale controls and UI syntax');
+console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, iPhone PTT prewarm and persistent-mic lifecycle, natural ES5 TD-PSOLA presets, TX-only web voice effects, dual-watch and channel-name UI, recording-tab latest scroll, single-page recording refresh policy, lazy recording playback, day/night switching, PTT state colors, speech-to-text controls, web Tailscale controls and UI syntax');

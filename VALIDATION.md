@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-06
-发布版本：`0.2.20-n1`（服务端/网页 `0.2.20-n1`，安卓 APK `0.2.4-n1`）
+发布版本：`0.2.21-n1`（服务端/网页 `0.2.21-n1`，安卓 APK `0.2.4-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -17,7 +17,7 @@
 
 ```text
 python -m unittest -v test_radio.py
-Ran 49 tests in 7.965s
+Ran 51 tests in 8.300s
 OK
 ```
 
@@ -54,6 +54,28 @@ Python 语法编译：
 python -m py_compile app.py audio.py protocol.py streaming.py tailscale_manager.py test_radio.py
 OK
 ```
+
+## 0.2.21 语音转文字与原版 HT 双守候
+
+本版把录音语音转文字、原版 HT 语义双守候、手动日/夜切换和 PTT 状态色合并为一次部署；未改变蓝牙 SPP、WSS 鉴权、PTT 所有权、录音生成或 Tailscale 联通逻辑。
+
+```text
+PASS: 51 Python regression tests in 8.300s
+PASS: Node worklet, PTT prewarm lifecycle, A/B dual-watch UI, day/night switching,
+      PTT state colors, speech-to-text controls, lazy recording playback and page syntax checks
+PASS: Python syntax compilation
+PASS: Local Vosk sample recognition, first run about 1.8s and cached run about 0.2s
+PASS: N1 /api/system reports 0.2.21-n1
+PASS: N1 / and /local-webview return HTTP 200
+PASS: N1 gateway connected and ready
+PASS: N1 Vosk engine completed one existing-recording transcription request
+```
+
+- 本地已知语音样本内容为“这是一个语音转文字测试”，识别输出一致；首次识别约 1.8 秒，缓存读取约 0.2 秒。
+- N1 已部署 Vosk 中文小模型到 `/data/n7500-server/rootfs/opt/n7500/data/vosk/vosk-model-small-cn-0.22`，并补齐 `libatomic1` 运行依赖；使用一段既有接收录音实测接口返回 200 和文本，该段为无线电底噪，文本内容不代表识别准确率。
+- 远程页检查确认 A/B 信道卡、PTT VFO 单选、A/B 槽位选择、双守候、静音、日/夜切换、语音转文字和设备信道删除控件存在；本机页同步具备 A/B 槽位与 PTT VFO 控件。
+- N1 部署前备份位于 `/data/n7500-server/backups/pre-0.2.21-n1-20261206-1230`；部署只覆盖服务端与网页文件，只重启网页服务，不重启 tailscaled，不 force-stop APK，不重建或重装 APK。
+- 本轮自动与冒烟验证没有触发真实 RF 发射；iPhone 实机 PTT 延迟、双守候实际接收效果和自然变声音色仍需使用者手动确认。
 
 ## 0.2.20 iPhone PTT 预热与双守候 Live Radio
 

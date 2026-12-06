@@ -246,13 +246,57 @@ def patch_channel_settings(original, rx, tx, power=UNSET, rx_sub_audio=UNSET,
     return bytes(result)
 
 
-def patch_dual_watch(original, enabled):
-    """Enable A-side dual watch, or turn it off, while preserving other settings."""
+def _validate_settings(original):
     if len(original) < 10:
         raise ValueError('Unsupported settings block length')
+
+
+def _stop_scan(result):
+    result[1] &= 0x7f
+
+
+def patch_dual_watch(original, enabled):
+    """Turn firmware dual watch on or off while keeping A/B and the selected VFO."""
+    _validate_settings(original)
+    current = (original[1] >> 4) & 3
+    # The HT protocol uses 1=A selected and 2=B selected. Enabling dual watch
+    # must not silently move an operator from B back to A.
+    value = current if enabled and current in (1, 2) else (1 if enabled else 0)
     result = bytearray(original)
-    value = 1 if enabled else 0
     result[1] = (result[1] & 0xcf) | (value << 4)
+    _stop_scan(result)
+    return bytes(result)
+
+
+def patch_selected_vfo(original, vfo):
+    """Select the firmware VFO used for PTT without changing A/B channel slots."""
+    _validate_settings(original)
+    normalized = str(vfo).strip().upper()
+    value = {'A': 1, 'B': 2}.get(normalized)
+    if value is None:
+        raise ValueError('VFO 必须是 A 或 B')
+    result = bytearray(original)
+    result[1] = (result[1] & 0xcf) | (value << 4)
+    _stop_scan(result)
+    return bytes(result)
+
+
+def patch_channel_slot(original, side, channel_id):
+    """Change only the A or B channel slot, preserving the selected VFO."""
+    _validate_settings(original)
+    normalized = str(side).strip().upper()
+    if normalized not in ('A', 'B'):
+        raise ValueError('信道槽位必须是 A 或 B')
+    if type(channel_id) is not int or not 0 <= channel_id <= 255:
+        raise ValueError('信道编号无效')
+    result = bytearray(original)
+    if normalized == 'A':
+        result[0] = (result[0] & 15) | ((channel_id & 15) << 4)
+        result[9] = (result[9] & 15) | (channel_id & 0xf0)
+    else:
+        result[0] = (result[0] & 0xf0) | (channel_id & 15)
+        result[9] = (result[9] & 0xf0) | ((channel_id >> 4) & 15)
+    _stop_scan(result)
     return bytes(result)
 
 
@@ -262,33 +306,18 @@ def settings_dict(raw):
     double_channel = (raw[1] >> 4) & 3
     return dict(channel_a=(raw[0] >> 4) | (raw[9] & 0xf0),
                 channel_b=(raw[0] & 15) | ((raw[9] & 15) << 4),
-                selected_vfo=double_channel, dual_watch=bool(double_channel),
+                selected_vfo=double_channel, dual_watch=double_channel != 0,
                 scan=bool(raw[1] & 0x80))
 
 
 def patch_active_channel(original, channel_id):
-    """Select A and stop scanning, preserving B and the other opaque settings."""
-    settings=settings_dict(original)
-    result=bytearray(original)
-    result[0]=(result[0] & 15) | ((channel_id & 15) << 4)
-    result[9]=(result[9] & 15) | (channel_id & 0xf0)
-    result[1] &= 0x7f
-    if settings['selected_vfo']:
-        result[1]=(result[1] & 0xcf) | 0x10
-    return bytes(result)
+    """Set the A channel slot and stop scanning, preserving B and the VFO."""
+    return patch_channel_slot(original, 'A', channel_id)
 
 
 def patch_watch_channel(original, channel_id):
-    """Set the B-side dual-watch channel while preserving A and scan state."""
-    if len(original) < 10:
-        raise ValueError('Unsupported settings block length')
-    if not 0 <= channel_id <= 255:
-        raise ValueError('信道编号无效')
-    result = bytearray(original)
-    result[0] = (result[0] & 0xf0) | (channel_id & 15)
-    result[9] = (result[9] & 0xf0) | ((channel_id >> 4) & 15)
-    result[1] = (result[1] & 0x7f) | 0x10
-    return bytes(result)
+    """Compatibility alias: change the B slot without selecting A."""
+    return patch_channel_slot(original, 'B', channel_id)
 
 
 def status_dict(data):
