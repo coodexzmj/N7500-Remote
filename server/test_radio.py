@@ -918,7 +918,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.26-n1')
+        self.assertEqual(data['server']['version'], '0.2.27-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])
@@ -929,6 +929,37 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(data['tailscale']['login_url'])
         self.assertEqual(self.app['radio'].owner, None)
         self.assertEqual(self.app['radio'].tx_samples, 0)
+
+    async def test_signal_monitor_snapshot_and_clear_are_receive_only(self):
+        await self.login()
+        radio = self.app['radio']
+        monitor = radio.snapshot()['monitor']
+        self.assertIn('APRS 1200 baud', monitor['capabilities'])
+        self.assertIn('AX.25', monitor['capabilities'])
+        self.assertIn('DTMF', monitor['capabilities'])
+        self.assertIn('CTCSS', monitor['capabilities'])
+        self.assertFalse(radio.owner is not None)
+
+        # Seed one completed event without touching the radio transport. The
+        # clear command must only erase analyzer state and never request PTT.
+        with radio.signal_monitor._lock:
+            radio.signal_monitor._events.appendleft(dict(
+                kind='dtmf', title='DTMF 123', summary='test',
+                source=dict(side='B', channel_id=2, channel_name='测试信道')))
+            radio.signal_monitor._total_events = 1
+            radio.signal_monitor._revision += 1
+
+        ws = await self.control()
+        await self.receive(ws, 'status')
+        await ws.send_json({'type': 'monitor_clear'})
+        ok = await self.receive(ws, 'ok')
+        self.assertIn('识别历史已清空', ok['message'])
+        cleared = radio.snapshot()['monitor']
+        self.assertEqual(cleared['event_count'], 0)
+        self.assertEqual(cleared['events'], [])
+        self.assertIsNone(radio.owner)
+        self.assertEqual(radio.tx_samples, 0)
+        await ws.close()
 
     async def test_dual_watch_keeps_slots_selected_vfo_and_supports_channel_name(self):
         self.forced_status=4;self.monitor_locked=True
@@ -1088,7 +1119,12 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('id="liveStatusGrid"',remote)
         self.assertIn('class="status-pill live-brand"',remote)
         self.assertIn('id="mode"',remote)
-        self.assertIn('grid-template-columns:repeat(4,minmax(0,1fr))',remote)
+        self.assertIn('grid-template-columns:repeat(5,minmax(0,1fr))',remote)
+        self.assertIn('id="tab-monitor"', remote)
+        self.assertIn('id="panel-monitor"', remote)
+        self.assertIn('id="monitorClear"', remote)
+        self.assertIn("type:'monitor_clear'", remote)
+        self.assertIn('只分析已经收到的接收音频，不打开 PTT、不写电台设置', remote)
         self.assertIn('.channels-panel{display:grid;min-height:calc(100dvh - 112px',remote)
         self.assertIn('overflow:hidden',remote)
         self.assertIn('function switchSingleWatchLine',remote)

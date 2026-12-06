@@ -1,9 +1,35 @@
 # 验证记录
 
 验证日期：2026-12-06
-发布版本：`0.2.26-n1`（服务端/网页 `0.2.26-n1`，安卓 APK `0.2.4-n1`）
+发布版本：`0.2.27-n1`（服务端/网页 `0.2.27-n1`，安卓 APK `0.2.4-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.2.27 APRS / 信令识别
+
+本版把 APRS 1200 baud、DTMF、标准 CTCSS 识别和新增只读页签合并为一次测试、一次 N1 部署；识别器只消费接收 PCM，不调用 PTT、不写电台设置，也不改变播放、录音、静音、语音识别或 Tailscale 链路。
+
+```text
+PASS: 66 Python regression tests in 9.162s
+PASS: Node worklet, page syntax, five-tab mobile layout and receive-only monitor boundary checks
+PASS: Python syntax compilation
+PASS: N1 Python 3.10/AArch64 signal-monitor suite 11/11 in 1.368s
+PASS: N1 login and LAN root return HTTP 200
+PASS: Tailscale Serve root returns HTTP 200
+PASS: N1 /api/system reports 0.2.27-n1
+PASS: N1 gateway connected and ready; Tailscale online and Serve enabled
+PASS: N1 control snapshot reports monitor available, APRS/AX.25/DTMF/CTCSS capabilities and no analyzer error
+PASS: N1 monitor_clear command returns success without PTT ownership or transmission
+```
+
+- APRS 合成测试覆盖 Bell 202 AFSK、NRZI、HDLC 去比特填充、AX.25 地址、CRC-16/X.25、位置和 APRS 消息解析；损坏 CRC 不会产生报文。
+- DTMF 与 CTCSS 使用已知双音和标准单音生成测试样本；白噪声回归确认不会输出 APRS 或 DTMF 事件。
+- 390 px 与 320 px 临时移动预览检查通过：五个页签保持一行，报文、来源卡片和历史列表没有横向溢出。该检查只验证布局，不替代真实电台空中信号。
+- 识别历史最多保留 80 条，控制页快照同步最近 24 条；后台队列最多 4 段，队列满时丢弃最旧分析任务并同步回收忙碌计数，避免接收链路被分析器反向阻塞，页面“正在分析”计数保持准确。
+- N1 部署前备份位于 `/data/n7500-server/backups/pre-0.2.27-n1-20261206-172331`；备份包含 `app.py`、`requirements.txt`、`static/index.html` 和 `SHA256SUMS`。队列计数修正前另备份识别器到 `/data/n7500-server/backups/pre-0.2.27-n1-hotfix-20261206-173939/signal_monitor.py`。
+- 本轮覆盖 `app.py`、新增 `signal_monitor.py`、`requirements.txt` 和 `static/index.html`，不覆盖 `static/local-webview.html`。
+- 服务 venv 已安装并验证 `numpy==1.26.4`（CPython 3.10 AArch64）；部署只执行 N1 停止/启动脚本，未重启 tailscaled，未 force-stop APK，未触发真实 RF 发射。
+- 真实 APRS、DTMF、CTCSS 空中信号的灵敏度、弱信号误报率和多路径表现尚未人工闭环；本版不宣称覆盖 9600 baud APRS、DCS 或数字集群信令。
 
 ## 0.2.26 语音识别提速与准确率升级
 
@@ -543,6 +569,9 @@ test_slow_audio_listener_does_not_block_fast_listener_or_recording ... ok
 - **安卓 APK `0.2.4-n1` 当前源码构建、签名与覆盖安装：通过。**
 - **N1 本机回环连接、管理模块显示、页面可达性与 Tailscale Serve：通过。**
 - **N1 `0.2.19-n1` 双守候、手动发射信道、信道名与空信道显示：通过。**
+- **`0.2.27-n1` APRS/DTMF/CTCSS 合成信号、只读边界、来源标注、历史与五页签移动布局：通过。**
+- **N1 `0.2.27-n1` 识别器专项、页面可达性与 `monitor_clear` 冒烟：通过。**
+- **真实 APRS/DTMF/CTCSS 空中信号、弱信号误报率与多路径表现：待现场人工确认；不宣称支持 9600 baud APRS、DCS 或数字集群信令。**
 - **PTT/发射现场人工测试：使用者的既有反馈为通过；本次升级未重复触发真实发射。**
 - **PTT 变声：自动边界与生命周期检查通过；真实 N7500 RF 音色人工试听待复验。**
 - **N1 Python 3.10 大突发专项：待实机重跑。**

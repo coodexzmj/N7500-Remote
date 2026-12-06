@@ -17,11 +17,12 @@ from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, dec
 from audio import SbcDecoder, SbcEncoder, Recorder, RATE
 from transcribe import Transcriber
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
+from signal_monitor import SignalMonitor
 from tailscale_manager import TailscaleManager
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.26-n1'
+SERVER_VERSION = '0.2.27-n1'
 
 
 
@@ -78,6 +79,8 @@ class Radio:
         self.transcriber = Transcriber(Path(data_dir))
         self.backups = Path(data_dir) / 'backups'
         self.backups.mkdir(parents=True, exist_ok=True)
+        self.signal_monitor = SignalMonitor()
+        self._signal_revision = 0
         self.reset_parsers()
 
     def reset_parsers(self):
@@ -110,7 +113,8 @@ class Radio:
                     rx_channel=rx_channel, rx_side=rx_side,
                     operation=self.last_operation,
                     channel_count=self.info.get('channel_count', len(self.channels)),
-                    channels=list(self.channels.values()))
+                    channels=list(self.channels.values()),
+                    monitor=self.signal_monitor.snapshot())
 
     async def set_tx_enabled(self, enabled):
         enabled = bool(enabled)
@@ -616,6 +620,7 @@ class Radio:
                 self.last_rx = time.monotonic()
                 try:
                     for pcm in self.decoder.decode(msg[1:]):
+                        self.signal_monitor.feed(pcm, self.recording_source('rx'))
                         self.record('rx', pcm)
                         await self.queue_playback(pcm)
                 except Exception:
@@ -648,6 +653,7 @@ class Radio:
     async def finish_rx(self):
         try:
             for pcm in self.decoder.finish():
+                self.signal_monitor.feed(pcm, self.recording_source('rx'))
                 self.record('rx', pcm)
                 await self.queue_playback(pcm)
             if self.playback_buffer:
@@ -661,6 +667,9 @@ class Radio:
         except Exception:
             LOG.warning('RX decoder flush failed', exc_info=True)
         finally:
+            # Analysis is queued, never awaited here: the receive path must
+            # keep playing and recording even when the monitor is busy.
+            self.signal_monitor.finish(self.recording_source('rx'))
             self.last_rx = 0
             self.recorder.close('rx')
             self.decoder = SbcDecoder()
@@ -687,6 +696,10 @@ class Radio:
         while True:
             await asyncio.sleep(.2)
             now = time.monotonic()
+            monitor_revision = self.signal_monitor.revision()
+            if monitor_revision != self._signal_revision:
+                self._signal_revision = monitor_revision
+                await self.broadcast(self.snapshot())
             if self.last_rx and now-self.last_rx > 2:
                 await self.finish_rx()
             if self.owner is not None:
@@ -1027,6 +1040,11 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             if not radio.recording:
                                 radio.recorder.close()
                             await radio.broadcast(radio.snapshot())
+                        elif action == 'monitor_clear':
+                            radio.signal_monitor.clear()
+                            await radio.broadcast(radio.snapshot())
+                            with contextlib.suppress(ConnectionError):
+                                await ws.send_json(dict(type='ok', message='APRS / 信令识别历史已清空'))
                         elif action == 'diagnostics':
                             raw_settings=await radio.read_settings()
                             raw_status=await radio.rpc(20)
