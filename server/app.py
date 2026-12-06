@@ -21,7 +21,7 @@ from tailscale_manager import TailscaleManager
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.25-n1'
+SERVER_VERSION = '0.2.26-n1'
 
 
 
@@ -1081,6 +1081,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
 
     async def files(request):
         authenticated(request)
+        radio.transcriber.start_warmup()
         return web.json_response(radio.recorder.files(), headers={'Cache-Control': 'no-store'})
 
     async def download(request):

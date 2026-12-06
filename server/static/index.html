@@ -120,9 +120,10 @@ a:hover{text-decoration:underline}
 :root[data-theme="dark"] .ptt-card{background:linear-gradient(165deg,var(--surface-solid),rgba(28,28,30,.68))}
  .ptt-head-row{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .ptt-title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.ptt-title-row .secondary{min-height:36px;padding:8px 12px;font-size:12px;white-space:nowrap}
-.ptt-vfo-group{display:inline-flex;align-items:center;gap:6px;padding:4px;border:1px solid var(--separator);border-radius:13px;background:var(--surface-2)}
-.ptt-vfo-group label{display:inline-flex;align-items:center;gap:5px;min-height:29px;padding:4px 8px;border-radius:10px;font-size:11.5px;font-weight:650;color:var(--secondary);cursor:pointer}
+.ptt-head-actions{display:flex;align-items:center;gap:6px;min-width:0}
+.ptt-head-actions .secondary{min-height:34px;padding:7px 10px;font-size:11.5px;white-space:nowrap}
+.ptt-vfo-group{display:inline-flex;align-items:center;gap:4px;padding:3px;border:1px solid var(--separator);border-radius:13px;background:var(--surface-2);min-width:0}
+.ptt-vfo-group label{display:inline-flex;align-items:center;gap:4px;min-height:27px;padding:3px 6px;border-radius:10px;font-size:10.5px;font-weight:650;color:var(--secondary);cursor:pointer;white-space:nowrap}
 .ptt-vfo-group label:has(input:checked){background:var(--bg-elevated);color:var(--label);box-shadow:0 1px 0 rgba(255,255,255,.5) inset}
 .ptt-vfo-group input{width:15px;height:15px;accent-color:var(--tint)}
 .ptt-action-grid{display:grid;grid-template-columns:minmax(0,4fr) minmax(88px,1fr);gap:10px;align-items:stretch}
@@ -512,9 +513,9 @@ body::before{display:none}
 .live-channel-head strong{min-width:0;font-size:12px;letter-spacing:-.015em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .live-channel-head span{font-size:9.5px;color:var(--secondary);flex:none}
 .live-frequency-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:5px}
-.live-frequency-grid>div{padding:5px 6px;border-radius:10px;background:var(--surface-3)}
-.live-frequency-grid span{display:block;font-size:8px;font-weight:700;letter-spacing:.05em;color:var(--secondary)}
-.live-frequency-grid strong{display:block;margin-top:2px;font-size:11.5px;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live-frequency-grid>div{display:flex;align-items:baseline;gap:4px;min-width:0;padding:4px 6px;border-radius:10px;background:var(--surface-3)}
+.live-frequency-grid span{display:inline;flex:none;font-size:8px;font-weight:700;letter-spacing:.05em;color:var(--secondary)}
+.live-frequency-grid strong{display:inline;min-width:0;margin:0;font-size:10.5px;font-variant-numeric:tabular-nums;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .live-meter-row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:5px;font-size:9.5px;color:var(--secondary)}
 .live-meter-row strong{color:var(--label);font-size:10px;font-variant-numeric:tabular-nums}
 .live-channel .meter{height:5px;margin-top:3px;background:var(--surface-3)}
@@ -536,11 +537,12 @@ body::before{display:none}
 .live-channel.disabled .live-meter-row strong{color:var(--secondary)}
 .live-channel.receiving{border-color:rgba(48,209,88,.55);box-shadow:0 0 0 2px rgba(48,209,88,.14)}
 .live-channel.receiving .live-role,.live-channel.receiving .live-meter-row strong{color:#248a3d}
+.live-channel.single-watch-active{border-style:solid;border-color:rgba(0,122,255,.58);background:rgba(10,132,255,.16);box-shadow:0 0 0 2px rgba(10,132,255,.13)}
 @media (max-width:760px){
   .live-channel-grid{grid-template-columns:1fr}
   .live-frequency-grid{grid-template-columns:1fr 1fr}
-  .live-channel-actions{grid-template-columns:1fr}
-  .live-channel-actions .secondary{width:100%}
+  .live-channel-actions{grid-template-columns:minmax(0,1fr) auto}
+  .live-channel-actions .secondary{width:auto}
 }
 .meter{height:7px;background:var(--surface-2)}
 .ptt-card{
@@ -652,7 +654,12 @@ dialog{border-radius:26px}
 }
 /* Mobile one-screen channel editor and compact Live/PTT layout. */
 @media (max-width:680px){
-  .control-panel .hero-grid,.control-panel .control-grid{gap:8px}
+  .control-panel .hero-grid,.control-panel .control-grid{gap:2px}
+  .control-panel .ptt-head-row{gap:6px}
+  .control-panel .ptt-head-actions{width:100%;justify-content:flex-start;gap:4px}
+  .control-panel .ptt-head-actions .secondary{min-height:31px;padding:5px 7px;font-size:10.5px}
+  .control-panel .ptt-vfo-group{gap:2px;padding:2px}
+  .control-panel .ptt-vfo-group label{min-height:27px;padding:3px 5px;font-size:10px}
   .status-hero{padding:12px;border-radius:20px}
   .live-toolbar{gap:6px;margin-top:8px}
   .live-toolbar .secondary{min-height:30px;padding:5px 8px;font-size:10.5px}
@@ -762,7 +769,7 @@ dialog{border-radius:26px}
           <button class="secondary" id="dualWatch" type="button">开启双守候</button>
           <button class="secondary" id="rxMute" type="button">静音接收</button>
         </div>
-        <p class="channel-lock-note" id="dualWatchNote" role="status">双守候关闭：发射跟随当前主信道。</p>
+        <p class="channel-lock-note" id="dualWatchNote" role="status" hidden></p>
         <div class="live-channel-grid" id="liveChannelGrid">
           <article class="live-channel" id="liveTxCard" role="button" tabindex="0" aria-label="A 路守候信道，双守候关闭时可切换为当前单守线路">
             <div class="live-channel-top">
@@ -822,17 +829,19 @@ dialog{border-radius:26px}
               <div class="card-kicker">Transmit</div>
               <h2 class="card-title">远程讲话</h2>
             </div>
-            <button class="secondary" id="preparePtt" type="button" disabled>准备发射</button>
           </div>
-          <div class="ptt-vfo-group" role="radiogroup" aria-label="PTT 主发射选择">
-            <label for="liveTxRadio0">
-              <input type="radio" id="liveTxRadio0" name="liveTxChannel" value="A" checked>
-              <span>主发射 A</span>
-            </label>
-            <label for="liveTxRadio1">
-              <input type="radio" id="liveTxRadio1" name="liveTxChannel" value="B">
-              <span>备发射 B</span>
-            </label>
+          <div class="ptt-head-actions">
+            <button class="secondary" id="preparePtt" type="button" disabled>准备发射</button>
+            <div class="ptt-vfo-group" role="radiogroup" aria-label="PTT 主发射选择">
+              <label for="liveTxRadio0">
+                <input type="radio" id="liveTxRadio0" name="liveTxChannel" value="A" checked>
+                <span>主发射 A</span>
+              </label>
+              <label for="liveTxRadio1">
+                <input type="radio" id="liveTxRadio1" name="liveTxChannel" value="B">
+                <span>备发射 B</span>
+              </label>
+            </div>
           </div>
         </div>
         <div class="live-status-pills" style="justify-content:flex-start;margin:10px 0 14px">
@@ -1817,7 +1826,7 @@ function liveChannelLabel(channel){
 }
 function liveChannelFrequency(channel,field){
   if(!channel||channel.empty)return '— MHz';
-  return (field==='tx'?channel.tx:channel.rx).toFixed(6)+' MHz';
+  return (field==='tx'?channel.tx:channel.rx).toFixed(3)+' MHz';
 }
 function syncLiveChannelSelect(id,channels,preferred,side){
   const select=$(id);if(!select)return;
@@ -1826,7 +1835,7 @@ function syncLiveChannelSelect(id,channels,preferred,side){
     select.replaceChildren();
     for(const c of [...channels].sort((a,b)=>a.id-b.id)){
       const option=document.createElement('option');option.value=c.id;
-      option.textContent=c.empty?(c.id+1)+' · 空信道':(c.id+1)+' · '+(c.name||'未命名')+' · '+c.rx.toFixed(6);
+      option.textContent=c.empty?(c.id+1)+' · 空信道':(c.id+1)+' · '+(c.name||'未命名')+' · '+c.rx.toFixed(3);
       select.append(option);
     }
     select.dataset.signature=signature;
@@ -1874,13 +1883,11 @@ function render(s){
   const dualWatchButton=$('dualWatch');
   if(dualWatchButton)dualWatchButton.textContent=dualWatch?'关闭双守候':'开启双守候';
   const dualWatchNote=$('dualWatchNote');
-  if(dualWatchNote)dualWatchNote.textContent=dualWatch
-    ?sameWatchChannel
-      ?'A/B 当前配置为同一信道，无法区分接收侧；请把两路设置为不同信道。'
-      :'双守候开启：固件同时守候 A/B。单选只决定 PTT 主发射；“正在接收”不代表发射已切换。'
-    :(singleWatchSide==='B'
-      ?'双守候关闭：B 路为当前单守线路；点击 A 路可切回。'
-      :'双守候关闭：A 路为当前单守线路；点击 B 路可切换。');
+  if(dualWatchNote){
+    const showWarning=dualWatch&&sameWatchChannel;
+    dualWatchNote.hidden=!showWarning;
+    dualWatchNote.textContent=showWarning?'A/B 当前配置为同一信道，无法区分接收侧；请把两路设置为不同信道。':'';
+  }
   setPill('channelBadge',channels.length?'已读取 '+channels.length+' 个信道':'等待载入',channels.length?'good':'plain');
   const inRx=!!r.is_in_rx;
   const receivingA=(dualWatch&&!sameWatchChannel&&inRx&&rxSide==='A')||(!dualWatch&&inRx&&singleWatchSide==='A');
@@ -1893,6 +1900,7 @@ function render(s){
     const card=$(id),active=dualWatch||singleWatchSide===side;
     card.classList.toggle('watch-active',active);
     card.classList.toggle('primary-watch',active);
+    card.classList.toggle('single-watch-active',!dualWatch&&active);
     card.classList.toggle('disabled',!dualWatch&&!active);
     card.setAttribute('aria-disabled',dualWatch?'true':'false');
     card.tabIndex=dualWatch?-1:0;
@@ -1922,7 +1930,8 @@ function render(s){
   setPill('liveRecording',s.recording?'录音开启':'录音关闭',s.recording?'good':'plain');
   $('ptt').disabled=!s.ready||!s.tx_enabled;
   setPill('pttPermission',s.tx_enabled?'可手动发射':'只读',s.tx_enabled?'warn':'plain');
-  $('txhint').textContent=!s.tx_enabled?'真实发射开关未启用':s.ready?'使用当前网页设备的麦克风':'等待电台就绪';
+  $('txhint').hidden=!!s.tx_enabled&&!!s.ready;
+  $('txhint').textContent=!s.tx_enabled?'真实发射开关未启用':s.ready?'':'等待电台就绪';
   setHeaderTx(!!s.tx_enabled,!!r.is_in_tx);
   setHeaderListen(listening);
   const receiving=!!r.is_in_rx,transmitting=!!r.is_in_tx;
@@ -1937,7 +1946,7 @@ function render(s){
   if($('channel').dataset.signature!==signature){
     $('channel').replaceChildren();
     for(const c of [...channels].sort((a,b)=>a.id-b.id)){const o=document.createElement('option');o.value=c.id;
-      o.textContent=c.empty?(c.id+1)+' · 空信道（可写入）':(c.id+1)+' · '+(c.name||'未命名')+' · '+c.rx.toFixed(6);
+      o.textContent=c.empty?(c.id+1)+' · 空信道（可写入）':(c.id+1)+' · '+(c.name||'未命名')+' · '+c.rx.toFixed(3);
       $('channel').append(o);}
     const keep=selected!==''&&channels.some(c=>String(c.id)===selected);
     const fallback=channels.find(c=>c.id===s.active_channel)||channels[0];
@@ -2277,7 +2286,7 @@ $('tsCopy').onclick=async()=>{
 };
 
 const RECORDING_DIRECTIONS={rx:{title:'电台接收',badge:'RX'},tx:{title:'远程讲话',badge:'TX'}};
-const RECORDING_BYTES_PER_SECOND=64000,RECORDING_MIN_DISPLAY_BYTES=44+RECORDING_BYTES_PER_SECOND;
+const RECORDING_BYTES_PER_SECOND=64000,RECORDING_MIN_DISPLAY_BYTES=44+RECORDING_BYTES_PER_SECOND,RECORDING_AUTO_TRANSCRIPT_MAX_SECONDS=30;
 function recordingClockPart(value){return String(value).padStart(2,'0');}
 function recordingLocalDateKey(date){return date.getFullYear()+'-'+recordingClockPart(date.getMonth()+1)+'-'+recordingClockPart(date.getDate());}
 function recordingSourceLabel(source){
@@ -2339,7 +2348,7 @@ function startRecordingPlayback(meta,row){
   if(player)player.replaceWith(audio);else row.querySelector('.voice-bubble')?.append(audio);
   audio.play().catch(()=>{});
 }
-async function transcribeRecording(meta,row){
+async function transcribeRecording(meta,row,automatic=false){
   const button=row.querySelector('.voice-transcribe');
   if(!button||button.disabled)return;
   if(button.dataset.state==='done'){
@@ -2350,17 +2359,52 @@ async function transcribeRecording(meta,row){
   }
   let box=row.querySelector('.voice-transcript');
   if(!box){box=document.createElement('div');box.className='voice-transcript empty';row.querySelector('.voice-bubble')?.append(box);}
-  button.disabled=true;button.dataset.state='busy';button.textContent='识别中…';
-  box.className='voice-transcript empty';box.dataset.text='';box.textContent='正在识别这段录音…';
+  button.disabled=true;button.dataset.state='busy';button.textContent=automatic?'准备文字…':'识别中…';
+  box.className='voice-transcript empty';box.dataset.text='';box.textContent=automatic?'最近录音正在后台准备文字…':'正在识别这段录音…';
   try{
     const result=await apiJSON(recordingUrl(meta.name)+'/transcribe',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
     const text=(result.text||'').trim();
-    button.dataset.state='done';button.textContent='复制文字';
+    button.dataset.state='done';button.textContent='复制文字';button.disabled=false;
     box.className='voice-transcript'+(text?'':' empty');box.dataset.text=text;box.textContent=text||'这段录音没有识别到清晰语音';
   }catch(error){
     button.disabled=false;button.dataset.state='';button.textContent='转文字';
+    if(automatic){box.remove();return;}
     box.className='voice-transcript error';box.textContent='转文字失败：'+error.message;
   }
+}
+let transcriptPrepareBusy=false;
+const transcriptPrepareQueue=[],transcriptPreparePending=new Set();
+async function runTranscriptPrepareQueue(){
+  if(transcriptPrepareBusy)return;
+  transcriptPrepareBusy=true;
+  try{
+    while(transcriptPrepareQueue.length&&!$('panel-recording')?.hidden){
+      const name=transcriptPrepareQueue.shift();transcriptPreparePending.delete(name);
+      const meta=recordingFilesByName.get(name),row=recordingMessageNodes.get(name);
+      if(!meta||!row||row.hidden)continue;
+      const button=row.querySelector('.voice-transcribe');
+      if(!button||button.dataset.state==='done'||button.disabled)continue;
+      await transcribeRecording(meta,row,true);
+    }
+  }finally{
+    transcriptPrepareBusy=false;
+    if(transcriptPrepareQueue.length&&!$('panel-recording')?.hidden)runTranscriptPrepareQueue();
+  }
+}
+function prepareRecentTranscripts(){
+  if($('panel-recording')?.hidden||!recordingInitialized)return;
+  const maxBytes=44+RECORDING_BYTES_PER_SECOND*RECORDING_AUTO_TRANSCRIPT_MAX_SECONDS;
+  const names=recordingOrder.filter(name=>{
+    const meta=recordingFilesByName.get(name);
+    return meta&&meta.size<=maxBytes;
+  }).slice(-2).reverse();
+  for(const name of names){
+    if(transcriptPreparePending.has(name))continue;
+    const row=recordingMessageNodes.get(name),button=row?.querySelector('.voice-transcribe');
+    if(!button||button.dataset.state==='done'||button.disabled)continue;
+    transcriptPreparePending.add(name);transcriptPrepareQueue.push(name);
+  }
+  runTranscriptPrepareQueue();
 }
 function createRecordingMessage(meta){
   const direction=RECORDING_DIRECTIONS[meta.direction],row=document.createElement('article'),avatar=document.createElement('div'),bubble=document.createElement('div');
@@ -2505,6 +2549,7 @@ async function loadFiles(){
   recordingLoadBusy=true;
   try{
     const files=await apiJSON('/recordings');lastRecordingError='';renderRecordingFiles(files);
+    if(!$('panel-recording').hidden)prepareRecentTranscripts();
   }catch(error){
     const text='录音列表加载失败：'+error.message;if(text!==lastRecordingError){lastRecordingError=text;systemMessage(text,true);}
   }finally{
@@ -2562,6 +2607,7 @@ fetch('/recordings').then(response=>{if(response.ok)connect();}).catch(()=>{});
     if (focus) active?.focus();
     if (route) history.replaceState(null, '', '#' + name);
     if (name === 'recording') scheduleRecordingToBottom();
+    if (name === 'recording') prepareRecentTranscripts();
     if (scrollTarget) setTimeout(() => document.getElementById(scrollTarget)?.scrollIntoView({ block: 'start' }), 0);
   }
 

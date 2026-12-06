@@ -1,16 +1,50 @@
 # 验证记录
 
 验证日期：2026-12-06
-发布版本：`0.2.25-n1`（服务端/网页 `0.2.25-n1`，安卓 APK `0.2.4-n1`）
+发布版本：`0.2.26-n1`（服务端/网页 `0.2.26-n1`，安卓 APK `0.2.4-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.2.26 语音识别提速与准确率升级
+
+本版把 SenseVoice 引擎升级、模型预热、结果缓存、最近短录音后台准备和 3 线程默认配置合并为一次测试与部署；未改变蓝牙 SPP、WSS 鉴权、PTT 所有权、录音文件保留或 Tailscale 联通逻辑。
+
+```text
+PASS: 54 Python regression tests in 8.732s
+PASS: Node worklet, page syntax, transcription controls, automatic recent preparation and cache-state checks
+PASS: Python syntax compilation
+PASS: N1 login and LAN root return HTTP 200
+PASS: Tailscale Serve root returns HTTP 200
+PASS: N1 /api/system reports 0.2.26-n1
+PASS: N1 gateway connected and ready; Tailscale online
+PASS: N1 SenseVoice known sample first run 5.103s and cached run 0.016s with identical text
+```
+
+SenseVoice 线程实测使用 N1 四核 Cortex-A53、约 1.86 GB 内存的同一段约 8.2 秒录音：
+
+| 线程 | 识别耗时 | 进程 RSS |
+|---|---:|---:|
+| 1 | 12.489 秒 | 367.8 MB |
+| 2 | 6.719 秒 | 368.8 MB |
+| 3 | 5.019 秒 | 387.5 MB |
+| 4 | 4.259 秒 | 503.3 MB |
+
+- 生产默认采用 3 线程：速度约为单线程的 2.49 倍，同时给网页、音频和蓝牙网关保留 CPU；4 线程更快，但会占满 N1 四核，因此仅作为高负载可选项。
+- 预热后生产基准：首次 8 秒录音约 5.041 秒，第二次约 4.978 秒，缓存命中约 0.002 秒；60 秒录音约 39.565 秒，进程 RSS 约 679 MB，Swap 使用 0。
+- 参数对比中 `zh + ITN` 保持已知呼号和字母数字结果；自动语种在短发射片段出现过韩文误判，因此生产固定中文，不使用自动语种。
+- 识别超过 28 秒的录音会在安静位置分段，避免整段一次性送入模型造成长阻塞；这不是逐字实时字幕，长录音耗时仍随音频时长增加。
+- 最近 2 条、30 秒以内录音会在进入录音页后顺序准备，不下载 WAV、不并发抢占 N1；离开录音页后不再启动新的后台任务。
+- N1 正式冒烟使用临时复制到录音目录的已知样本，首次识别输出“好的好的，那你小心搬家吧，等信号好了再通联吧。这里是BG for k高。”，第二次缓存结果完全一致；测试 WAV 与临时转写缓存均已删除，未清空真实录音，未调用 PTT。
+- N1 部署前备份位于 `/data/n7500-server/backups/pre-0.2.26-n1-20261206-153402`；本轮覆盖 `app.py`、`transcribe.py`、`requirements.txt`、`static/index.html`，不覆盖 `static/local-webview.html`。
+- 部署只执行 N1 停止/启动脚本，未重启 tailscaled，未 force-stop APK，未重建或重装 APK，未触发真实 RF 发射。
+- SenseVoice 正式模型位于 `/data/n7500-server/rootfs/opt/n7500/data/sensevoice/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17/`；模型文件不进入 Git，Vosk 继续保留为回退。
 
 ## 0.2.25 单守 A/B 切换与录音来源
 
 本版把单守 A/B 卡片切换、录音来源标注、信道页下拉修复和手机界面调整合并为一次部署；未改变蓝牙 SPP、WSS 鉴权、PTT 所有权、录音懒加载或 Tailscale 联通逻辑。
 
 ```text
-PASS: 53 Python regression tests in 8.795s
+PASS: 54 Python regression tests in 8.732s
 PASS: Node worklet, single-watch A/B card switching, recording source labels and channel-picker UI checks
 PASS: Python syntax compilation
 PASS: Local browser channel-picker interaction: dropdown opens, value changes and editor fields refresh immediately
@@ -37,7 +71,7 @@ PASS: N1 gateway connected and ready; Tailscale online
 
 ```text
 python -m unittest -v test_radio.py
-Ran 53 tests in 8.795s
+Ran 54 tests in 8.774s
 OK
 ```
 

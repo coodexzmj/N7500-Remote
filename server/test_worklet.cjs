@@ -117,7 +117,7 @@ assert.match(uiScript, /for\(const \[id,side\] of \[\['liveTxCard','A'\],\['live
 assert.match(html, /@media \(orientation:landscape\) and \(max-height:520px\)\{[\s\S]*?\.hero-grid,\.control-grid\{grid-template-columns:minmax\(0,1\.35fr\) minmax\(300px,\.65fr\)\}/, 'iPhone landscape must use a left/right console layout');
 assert.ok(html.indexOf('id="preparePtt"')>html.indexOf('远程讲话</h2>')&&html.indexOf('id="preparePtt"')<html.indexOf('id="pttPrepare"'), 'manual PTT preparation must sit beside the transmit title');
 assert.match(uiScript, /\$\('secret'\)\.value='';[\s\S]*?\$\('tab-control'\)\.click\(\);[\s\S]*?connect\(\);/, 'login must open the control tab first');
-assert.match(uiScript, /RECORDING_MIN_DISPLAY_BYTES=44\+RECORDING_BYTES_PER_SECOND;/, 'recording display must define a one-second minimum');
+assert.match(uiScript, /RECORDING_MIN_DISPLAY_BYTES=44\+RECORDING_BYTES_PER_SECOND(?=,|;)/, 'recording display must define a one-second minimum');
 assert.match(uiScript, /file\.size>=RECORDING_MIN_DISPLAY_BYTES/, 'recording bubbles must hide files shorter than one second');
 assert.match(html, /id="rxMute"[^>]*>静音接收<\/button>/, 'Live radio must expose receive mute');
 for(const id of ['liveTxRadio0','liveTxRadio1','liveTxChannelSelect','liveRxChannelSelect','liveTxRssi','liveRxRssi','liveRecording'])assert(html.includes(`id="${id}"`),`Live radio must expose ${id}`);
@@ -179,6 +179,8 @@ assert.match(html, /\.voice-transcript\{/, 'recording bubbles must style transcr
 assert.ok(recordingBubbleBlock.includes("transcribe.onclick=()=>transcribeRecording(meta,row)"), 'each recording bubble must expose speech-to-text');
 assert.match(uiScript, /apiJSON\(recordingUrl\(meta\.name\)\+'\/transcribe'/, 'transcription must call the authenticated recording API');
 assert.match(uiScript, /box\.textContent=text\|\|'这段录音没有识别到清晰语音'/, 'empty transcription must use a clear empty-state message');
+assert.match(uiScript, /RECORDING_AUTO_TRANSCRIPT_MAX_SECONDS=30[\s\S]*?recordingOrder\.filter[\s\S]*?\.slice\(-2\)[\s\S]*?runTranscriptPrepareQueue\(\)/, 'opening the recording tab must quietly prepare the two newest short transcriptions');
+assert.match(uiScript, /button\.dataset\.state='done';button\.textContent='复制文字';button\.disabled=false;/, 'completed transcription must re-enable the copy button');
 const recordingPlayBlock=uiScript.slice(uiScript.indexOf('function startRecordingPlayback'),uiScript.indexOf('function createRecordingMessage'));
 assert.match(html, /\.voice-play\{/, 'recording bubbles must style a lightweight play button');
 assert.ok(recordingBubbleBlock.includes('play.onclick=()=>startRecordingPlayback(meta,row)'), 'each recording bubble must defer audio loading to a play tap');

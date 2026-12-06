@@ -1,17 +1,34 @@
 # 交接文档
 
 更新日期：2026-12-06
-当前版本：`v0.2.25-n1`（服务端/网页 `0.2.25-n1`，安卓 APK `0.2.4-n1` / versionCode 6）
+当前版本：`v0.2.26-n1`（服务端/网页 `0.2.26-n1`，安卓 APK `0.2.4-n1` / versionCode 6）
 
 ## 当前状态
 
-- N1 已完成 `0.2.25-n1` 部署，网页服务运行中；局域网与 Tailscale 远程页 `/` 均返回 200，`/api/system` 回读版本为 `0.2.25-n1`。
-- 本版把“单守 A/B 卡片切换”“录音来源标注”“信道与频率下拉修复”和手机界面调整合并为一次测试与部署，没有拆成多个小版本上线。
-- 安卓 APK 未改动，不需要重建、签名或覆盖安装；本轮只覆盖 N1 服务端与远程网页文件，不覆盖 `static/local-webview.html`。
-- 蓝牙网关复验 connected / ready；Tailscale 在线并保留 Serve。本轮只重启 N1 网页服务，未 force-stop APK，未重启 tailscaled，未触发真实 RF 发射。
-- 自动回归：Python `53/53` 通过，Node 音频/页面检查通过，语法编译通过；本地浏览器已复验信道下拉可选择且编辑区立即刷新。
+- N1 已完成 `0.2.26-n1` 部署，网页服务运行中；局域网与 Tailscale 远程页 `/` 均返回 200，`/api/system` 回读版本为 `0.2.26-n1`。
+- 本版把“SenseVoice 识别升级”“模型预热”“结果缓存”“最近短录音后台准备”和线程配置合并为一次测试与部署，没有拆成多个小版本上线。
+- 安卓 APK 未改动，不需要重建、签名或覆盖安装；本轮只覆盖 N1 的 `app.py`、`transcribe.py`、`requirements.txt` 和远程页 `static/index.html`，不覆盖 `static/local-webview.html`。
+- 蓝牙网关复验 connected / ready；Tailscale online 并保留 Serve。本轮只重启 N1 网页服务，未 force-stop APK，未重启 tailscaled，未触发真实 RF 发射。
+- 自动回归：Python `54/54` 通过，Node 音频/页面检查通过，语法编译通过；N1 已知 8 秒样本首次识别约 5.103 秒，同一录音缓存约 0.016 秒，文本一致。
 
-## 本版要点
+## 0.2.26-n1 本版要点
+
+### 识别引擎与准确率
+
+- `server/transcribe.py` 现在优先使用 SenseVoice，Vosk 仅作为模型缺失时的回退；旧 Vosk 缓存不会与 SenseVoice 结果混用。
+- 生产固定 `language=zh`、`use_itn=True`。不要改回自动语种：已知短发射片段曾误判成韩文；固定中文的参数对比没有降低已知呼号和字母数字结果。
+- 超过 28 秒的录音会在相对安静位置分段识别并拼接，降低整段一次性解码带来的长阻塞；这仍是离线录音转写，不是逐字实时字幕。
+- `requirements.txt` 增加 `sherpa-onnx==2.0.2`。正式模型不在仓库中，N1 模型路径见下方部署信息。
+
+### 速度与资源
+
+- SenseVoice 默认 3 线程。实测同一段约 8.2 秒录音：1/2/3/4 线程分别约 `12.489 / 6.719 / 5.019 / 4.259` 秒；3 线程兼顾速度与 N1 剩余 CPU，4 线程会占满四核。
+- `/recordings` 请求会触发后台模型预热，不阻塞录音列表返回；首次点击转写通常已可复用已加载模型。
+- 识别结果写入 `data/transcripts/`，缓存带引擎名。同一录音再次转写直接返回缓存，生产实测约 0.016 秒。
+- 进入录音页后，仅顺序准备最近 2 条、30 秒以内的录音；不下载 WAV、不并发抢占 N1，离开录音页后不再启动新的后台任务。长录音仍手动转写。
+- 页面自动转写失败时会恢复“转文字”按钮，不会永久停在“准备文字…”；成功完成后按钮恢复为“复制文字”。
+
+## 0.2.25-n1 单守 A/B 与录音来源（历史）
 
 ### 单守 A/B 切换
 
@@ -45,7 +62,25 @@
 - Live Radio 底部的 `N1 内网服务器`、`网页服务 0.2.24-n1`、`接收常开 · 静音不影响录音` 三行已移除。
 - 录音列表显示录音来源；1 秒以下录音继续不显示，气泡仍保持懒加载。
 
-## 验证结果
+## 0.2.26-n1 验证结果
+
+本机回归与 N1 实机冒烟结果：
+
+```text
+PASS: Python 54/54 in 8.732s
+PASS: Node worklet, page syntax, transcription controls and automatic recent preparation
+PASS: Python syntax compilation
+PASS: N1 login and LAN root return HTTP 200
+PASS: Tailscale Serve root returns HTTP 200
+PASS: N1 /api/system reports 0.2.26-n1
+PASS: N1 gateway connected and ready; Tailscale online
+PASS: N1 known sample first run 5.103s and cached run 0.016s with identical text
+```
+
+- 线程与生产基准、参数对比、60 秒录音结果详见 `VALIDATION.md` 的 `0.2.26` 章节。
+- N1 正式冒烟使用临时复制的已知样本，未清空真实录音，未调用 PTT；临时 WAV 和对应转写缓存已在测试后删除。
+- 本次只验证录音转写链路，没有宣称实时字幕、长录音即时完成或真实无线电语音全部准确。
+## 0.2.25-n1 验证结果（历史）
 
 本机自动回归：
 
@@ -71,23 +106,28 @@ node test_worklet.cjs
 - 服务目录：`/data/n7500-server/rootfs/opt/n7500/app/server`
 - 局域网入口：`http://192.168.0.42:8081`
 - Tailscale Serve：`https://n7500-n1.tail7f8d52.ts.net`
-- 部署备份：`/data/n7500-server/backups/pre-0.2.25-n1-20261206-141947`
-- 本轮覆盖：`app.py`、`audio.py`、`static/index.html`。
-- 不覆盖：`static/local-webview.html`。本机 WebView 页保持旧版功能，未同步新增单守 A/B 卡片切换和录音来源显示。
-- Vosk 模型：`/data/n7500-server/rootfs/opt/n7500/data/vosk/vosk-model-small-cn-0.22`。
+- 部署备份：`/data/n7500-server/backups/pre-0.2.26-n1-20261206-153402`
+- 备份内容：`app.py`、`transcribe.py`、`requirements.txt`、`static/index.html` 和 `SHA256SUMS`。
+- 本轮覆盖：`app.py`、`transcribe.py`、`requirements.txt`、`static/index.html`。
+- 不覆盖：`static/local-webview.html`。本机 WebView 页保持现状，本轮未同步语音识别后台准备与远程页相关改动。
+- 服务 venv 已安装 `sherpa-onnx==2.0.2`。
+- SenseVoice 模型：`/data/n7500-server/rootfs/opt/n7500/data/sensevoice/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17/`，目录内包含 `model.int8.onnx` 与 `tokens.txt`。模型文件不进入 Git。
+- Vosk 回退模型：`/data/n7500-server/rootfs/opt/n7500/data/vosk/vosk-model-small-cn-0.22`。
+- N1 当前启动脚本用固定环境启动，默认 `ASR_ENGINE=auto`、`SENSEVOICE_THREADS=3`、`SENSEVOICE_LANGUAGE=zh` 已足够；如果以后要让 `.env` 可调这些变量，必须同步修改 `/data/n7500-server/start.sh` 的显式传递，否则改了也不会生效。
 - 部署只执行 `/data/n7500-server/stop.sh` 和 `/data/n7500-server/start.sh`。
 
 ## 回滚方式
 
-如需回到部署前运行状态，从备份目录复制同名文件覆盖服务目录；不要覆盖 `protocol.py`、`transcribe.py`、`requirements.txt` 或 `static/local-webview.html`。
+如需回到 `0.2.25-n1` 运行状态，从备份目录复制下列同名文件覆盖服务目录；不要覆盖 `audio.py`、`protocol.py` 或 `static/local-webview.html`。回滚后已安装的 `sherpa-onnx` 包可以保留，旧版 `transcribe.py` 不会调用它。
 
 ```text
-/data/n7500-server/backups/pre-0.2.25-n1-20261206-141947/app.py
-/data/n7500-server/backups/pre-0.2.25-n1-20261206-141947/audio.py
-/data/n7500-server/backups/pre-0.2.25-n1-20261206-141947/static/index.html
+/data/n7500-server/backups/pre-0.2.26-n1-20261206-153402/app.py
+/data/n7500-server/backups/pre-0.2.26-n1-20261206-153402/transcribe.py
+/data/n7500-server/backups/pre-0.2.26-n1-20261206-153402/requirements.txt
+/data/n7500-server/backups/pre-0.2.26-n1-20261206-153402/static/index.html
 ```
 
-覆盖后只执行 `/data/n7500-server/stop.sh` 和 `/data/n7500-server/start.sh`。不要卸载或重装 APK，不要重启 tailscaled。
+覆盖后只执行 `/data/n7500-server/stop.sh` 和 `/data/n7500-server/start.sh`，再检查 `/api/system` 版本与录音页。不要卸载或重装 APK，不要重启 tailscaled。
 
 ## 后续变更流程
 
@@ -117,5 +157,7 @@ node test_worklet.cjs
 - 下一次接手时先看 `README.md`、`CHANGELOG.md`、`VALIDATION.md` 和本文。
 - 不要把 `work/`、APK/AAB、JKS/证书、`.env`、WAV、截图或诊断文件提交进仓库。
 - 保持 0.2.17 录音懒加载和 0.2.18 自然变声链路，不要在录音页增加新的轮询或 WAV 预加载。
+- 语音识别优先 SenseVoice，但不要删除 Vosk 回退；生产固定中文和 ITN。默认 3 线程，4 线程会占满 N1 四核，未经负载测试不要改默认值。
+- 录音页后台准备只处理最近 2 条、30 秒以内录音，保持顺序执行；不要改成并发转写或自动下载 WAV，否则会重新引入 N1 和浏览器卡顿。
 - 不要自动触发真实 RF 发射；真实音色、双守候接收效果、单守 A/B 实际接收效果和 iPhone PTT 延迟由用户手动确认。
 - GitHub 发布说明以新增功能为主，界面调整一句带过；每个版本在 `CHANGELOG.md` 中明确标注新增功能。

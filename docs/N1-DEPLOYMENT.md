@@ -52,6 +52,39 @@ sudo chown -R n7500:n7500 /opt/n7500
 ```bash
 sudo -u n7500 python3 -m venv /opt/n7500/.venv
 sudo -u n7500 /opt/n7500/.venv/bin/pip install --no-cache-dir -r /opt/n7500/requirements.txt
+
+### 安装 SenseVoice 语音识别模型
+
+`requirements.txt` 已包含 `sherpa-onnx==2.0.2`。pip 安装 Python 组件后，还需要把 SenseVoice 模型包解压到数据目录；模型文件较大，**不要提交到 Git，也不要上传到 GitHub Release**。
+
+推荐目录：
+
+```text
+/opt/n7500/data/sensevoice/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17/
+```
+
+目录内至少包含：
+
+```text
+model.int8.onnx
+tokens.txt
+```
+
+服务端会自动在 `DATA_DIR/sensevoice` 和 `DATA_DIR/sherpa-onnx-sense-voice` 下查找模型。自定义路径时可设置：
+
+```dotenv
+ASR_ENGINE=auto
+SENSEVOICE_MODEL_PATH=/opt/n7500/data/sensevoice/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17
+SENSEVOICE_THREADS=3
+SENSEVOICE_LANGUAGE=zh
+```
+
+- `ASR_ENGINE=auto`：优先 SenseVoice，模型不可用时回退 Vosk。
+- `SENSEVOICE_THREADS=3`：N1 推荐默认值；最高可设 4，但会占满四核，可能影响网页、音频和蓝牙网关。
+- `SENSEVOICE_LANGUAGE=zh`：生产固定中文，不要改成自动语种；短无线电片段可能被误判成其他语种。
+- Vosk 仍建议保留，路径为 `DATA_DIR/vosk/vosk-model-small-cn-0.22`，作为模型缺失时的回退。
+
+如果使用仓库提供的 N1 定制启动脚本，它可能用固定环境启动服务；此时要修改启动脚本，让上述变量实际传入进程，或者直接使用文档给出的 `ASR_ENGINE=auto`、`SENSEVOICE_THREADS=3`、`SENSEVOICE_LANGUAGE=zh` 默认值。
 ```
 
 ## 4. 编辑本机配置

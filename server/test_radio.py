@@ -245,6 +245,22 @@ class CodecTests(unittest.TestCase):
             transcriber=Transcriber(tmp)
             self.assertEqual(transcriber.model_path(),root.resolve())
 
+    def test_transcriber_prefers_sensevoice_model_and_rejects_old_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/'sensevoice'/'sensevoice-model'
+            root.mkdir(parents=True)
+            (root/'model.int8.onnx').write_bytes(b'model')
+            (root/'tokens.txt').write_text('tokens',encoding='utf-8')
+            transcriber=Transcriber(tmp)
+            self.assertEqual(transcriber.sensevoice_model_path(),root.resolve())
+            self.assertEqual(transcriber.engine_name(),'sensevoice')
+            path=Path(tmp)/'20260101T000000-rx-01234567.wav'
+            path.write_bytes(b'wav')
+            cache=transcriber.cache_path(path)
+            cache.write_text(json.dumps({'text':'旧缓存'},ensure_ascii=False),encoding='utf-8')
+            self.assertIsNone(transcriber._read_cache(path))
+            self.assertFalse(cache.exists())
+
     def test_wav_header_and_retention(self):
         with tempfile.TemporaryDirectory() as tmp:
             recorder=Recorder(tmp,quota_bytes=150)
@@ -902,7 +918,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.25-n1')
+        self.assertEqual(data['server']['version'], '0.2.26-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])
