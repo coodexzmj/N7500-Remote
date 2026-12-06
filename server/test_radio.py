@@ -14,7 +14,7 @@ from aiohttp.test_utils import TestServer
 from app import create_app, Radio
 from audio import SbcEncoder, SbcDecoder, Recorder, RATE
 from streaming import AudioSubscriber,VoiceEncoder
-from protocol import gaia, GaiaParser, AudioParser, audio_data, status_dict, decode_channel, empty_channel, patch_channel_frequencies, channel_power, patch_channel_power, patch_channel_settings, patch_channel_sub_audios, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, p, END
+from protocol import gaia, GaiaParser, AudioParser, audio_data, status_dict, decode_channel, empty_channel, patch_channel_frequencies, channel_power, patch_channel_power, patch_channel_settings, patch_channel_sub_audios, patch_channel_name, patch_dual_watch, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, p, END
 
 
 class CodecTests(unittest.TestCase):
@@ -61,9 +61,43 @@ class CodecTests(unittest.TestCase):
         original[9]=0x02
         original[1]=0xe5 # scan, call-mode, selected B, squelch 5
         updated=patch_active_channel(bytes(original),19)
-        self.assertEqual(settings_dict(updated),dict(channel_a=19,channel_b=43,selected_vfo=1,scan=False))
+        self.assertEqual(settings_dict(updated),dict(channel_a=19,channel_b=43,selected_vfo=1,dual_watch=True,scan=False))
         self.assertEqual(updated[1]&0x4f,original[1]&0x4f)
         self.assertEqual(updated[2:9]+updated[10:],original[2:9]+original[10:])
+
+    def test_dual_watch_patch_only_changes_double_channel_bits(self):
+        original=bytearray(range(22))
+        original[1]=0xe5
+        original=bytes(original)
+        enabled=patch_dual_watch(original,True)
+        disabled=patch_dual_watch(original,False)
+        self.assertEqual(enabled[1]&0x30,0x10)
+        self.assertEqual(disabled[1]&0x30,0)
+        for updated in (enabled,disabled):
+            self.assertEqual(updated[:1]+updated[2:],original[:1]+original[2:])
+            self.assertEqual(updated[1]&0xcf,original[1]&0xcf)
+        self.assertEqual(settings_dict(enabled)['dual_watch'],True)
+        self.assertEqual(settings_dict(disabled)['dual_watch'],False)
+        with self.assertRaises(ValueError):patch_dual_watch(bytes(9),True)
+
+    def test_channel_name_patch_writes_gb18030_and_rejects_overlong_names(self):
+        original=p.RfCh.from_bytes(bytes(25))
+        original.rx_freq=original.tx_freq=438.5
+        original.name_str='LOCAL'
+        raw=original.to_bytes()
+        named=patch_channel_name(raw,'中继A')
+        cleared=patch_channel_name(named,None)
+        self.assertEqual(named[:15]+named[25:],raw[:15]+raw[25:])
+        self.assertEqual(decode_channel(named).name_str,'中继A')
+        self.assertEqual(named[15:25],'中继A'.encode('gb18030').ljust(10,b'\0'))
+        self.assertEqual(decode_channel(cleared).name_str,'')
+        self.assertEqual(cleared[15:25],bytes(10))
+        combined=patch_channel_settings(raw,439.125,431.125,name='中继')
+        self.assertEqual(decode_channel(combined).name_str,'中继')
+        for value in ('一二三四五六','12345678901'):
+            with self.assertRaises(ValueError):patch_channel_name(raw,value)
+        with self.assertRaises(ValueError):patch_channel_name(raw,123)
+        with self.assertRaises(ValueError):patch_channel_name(bytes(24),'A')
 
     def test_legacy_chinese_channel_names_and_opaque_write(self):
         for encoding, name in [('gbk','友好中继'), ('utf-8','北京'), ('ascii','LOCAL')]:
@@ -546,7 +580,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         await ws.send_json(dict(type='tune',channel=0,rx=439.125,tx=431.125,
                                 power='low',rx_sub_audio='CTCSS103.5',tx_sub_audio='DCS754'))
         result=await self.receive(ws,'ok')
-        self.assertIn('频率、功率与亚音',result['message'])
+        self.assertIn('频率、名称、功率与亚音',result['message'])
         self.assertEqual((self.channel.rx_freq,self.channel.tx_freq),(439.125,431.125))
         self.assertEqual(channel_power(self.channel),'low')
         self.assertEqual(sub_audio_json(self.channel.rx_sub_audio),103.5)
@@ -569,7 +603,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         await ws.send_json(dict(type='tune',channel=0,rx=438.75,tx=438.75,
                                 rx_sub_audio=None,tx_sub_audio=''))
         result=await self.receive(ws,'ok')
-        self.assertIn('频率、功率与亚音',result['message'])
+        self.assertIn('频率、名称、功率与亚音',result['message'])
         self.assertEqual(channel_power(self.channel),'high')
         self.assertIsNone(self.channel.rx_sub_audio)
         self.assertIsNone(self.channel.tx_sub_audio)
@@ -786,7 +820,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.18-n1')
+        self.assertEqual(data['server']['version'], '0.2.19-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])
@@ -797,6 +831,83 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(data['tailscale']['login_url'])
         self.assertEqual(self.app['radio'].owner, None)
         self.assertEqual(self.app['radio'].tx_samples, 0)
+
+    async def test_dual_watch_keeps_manual_tx_channel_and_supports_channel_name(self):
+        self.forced_status=4;self.monitor_locked=True
+        await self.login();await self.fake_gateway()
+        radio=self.app['radio'];radio.info['channel_count']=2
+        ws=await self.control()
+        await self.receive(ws,'status')
+
+        await ws.send_json({'type':'dual_watch','enabled':True})
+        ok=await self.receive(ws,'ok')
+        self.assertIn('双守候已开启',ok['message'])
+        self.assertEqual((self.settings[1]&0x30)>>4,1)
+        self.assertEqual(radio.settings['dual_watch'],True)
+        self.assertEqual((radio.tx_channel,radio.active_channel(),radio.snapshot()['rx_channel']),(0,0,4))
+        self.assertEqual(len(list(radio.backups.glob('*-settings-dual-watch.json'))),1)
+
+        await ws.send_json({'type':'select_tx_channel','channel':1})
+        ok=await self.receive(ws,'ok')
+        self.assertIn('发射信道已手动切换',ok['message'])
+        self.assertEqual((radio.tx_channel,radio.active_channel(),radio.snapshot()['rx_channel']),(1,1,4))
+        self.assertEqual(settings_dict(bytes(self.settings))['channel_a'],1)
+
+        self.channel.name_str='OLD'
+        await ws.send_json({'type':'tune','channel':1,'rx':439.125,'tx':431.125,'name':'RELAY'})
+        ok=await self.receive(ws,'ok')
+        self.assertIn('频率、名称、功率与亚音',ok['message'])
+        self.assertEqual(self.channel.name_str,'RELAY')
+        self.assertEqual(radio.channels[1]['name'],'RELAY')
+        self.assertFalse(radio.channels[1]['empty'])
+        self.assertEqual(radio.tx_channel,1)
+        await ws.close()
+
+    async def test_dual_watch_ptt_reapplies_manual_tx_channel(self):
+        self.forced_status=4;self.monitor_locked=True;self.disabled_channels={0}
+        await self.login();await self.fake_gateway()
+        radio=self.app['radio'];radio.info['channel_count']=2;radio.tx_enabled=True
+        ws=await self.control()
+        await self.receive(ws,'status')
+        await ws.send_json({'type':'dual_watch','enabled':True})
+        await self.receive(ws,'ok')
+        await ws.send_json({'type':'select_tx_channel','channel':1})
+        await self.receive(ws,'ok')
+        self.assertEqual(radio.tx_channel,1)
+        self.settings[0]=0x00
+        self.settings[9]=0x00
+        await ws.send_json({'type':'ptt_start'})
+        ptt=await self.receive(ws,'ptt')
+        self.assertTrue(ptt['active'])
+        self.assertIn('arm',self.received)
+        self.assertEqual(settings_dict(bytes(self.settings))['channel_a'],1)
+        self.assertEqual(radio.tx_channel,1)
+        await ws.send_json({'type':'ptt_stop'})
+        stopped=await self.receive(ws,'ptt')
+        self.assertFalse(stopped['active'])
+        self.assertEqual(self.channel_writes,0)
+        await ws.close()
+
+    async def test_channel_pages_expose_dual_watch_and_channel_name(self):
+        remote=await (await self.client.get(self.server.make_url('/'))).text()
+        local=await (await self.client.get(self.server.make_url('/local-webview'))).text()
+        for page in (remote,local):
+            self.assertIn('id="dualWatch"',page)
+            self.assertIn('id="dualWatchNote"',page)
+            self.assertIn('空信道',page)
+            self.assertIn('手动切换发射信道',page)
+            self.assertIn('select_tx_channel',page)
+        self.assertIn('id="channelname"',remote)
+        self.assertIn('id="channelName"',local)
+        self.assertIn('id="channelNameSave"',local)
+        self.assertIn('function fillChannelName',local)
+        self.assertIn("type:'tune',channel:id,rx:c.rx,tx:c.tx,name:name",local)
+        for page in (remote,local):
+            self.assertIn('function channelNameBytes',page)
+            self.assertIn('channelNameBytes(name)>10',page)
+        self.assertNotIn('new TextEncoder(',remote)
+        self.assertNotIn('new TextEncoder(',local)
+        self.assertNotIn('=>',local)
 
     async def test_local_webview_is_standalone_android_compatible_page(self):
         response = await self.client.get(self.server.make_url('/local-webview'))
@@ -876,7 +987,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('第 4 信道已从电台删除', ok['message'])
         self.assertEqual(self.channel_writes, 1)
         cleared = radio.channels[3]
-        self.assertEqual((cleared['id'], cleared['rx'], cleared['tx'], cleared['name']), (3, 0, 0, ''))
+        self.assertEqual((cleared['id'], cleared['rx'], cleared['tx'], cleared['name'], cleared['empty']), (3, 0, 0, '', True))
         self.assertEqual((cleared['power'], cleared['rx_sub_audio'], cleared['tx_sub_audio']), ('high', None, None))
 
         backups = list(radio.backups.glob('*-clear-ch3.json'))

@@ -218,21 +218,52 @@ def patch_channel_sub_audios(original, rx=UNSET, tx=UNSET):
     return bytes(result)
 
 
-def patch_channel_settings(original, rx, tx, power=UNSET, rx_sub_audio=UNSET, tx_sub_audio=UNSET):
+def patch_channel_name(original, name):
+    """Patch the fixed 10-byte channel name and preserve every other field."""
+    if len(original) not in (25, 27):
+        raise ValueError('Unsupported channel block length')
+    if name is None:
+        name = ''
+    if not isinstance(name, str):
+        raise ValueError('Channel name must be text')
+    encoded = name.encode('gb18030')
+    if len(encoded) > 10:
+        raise ValueError('Channel name is longer than the 10-byte radio limit')
+    result = bytearray(original)
+    result[15:25] = encoded.ljust(10, b'\0')
+    return bytes(result)
+
+
+def patch_channel_settings(original, rx, tx, power=UNSET, rx_sub_audio=UNSET,
+                           tx_sub_audio=UNSET, name=UNSET):
     """Apply a combined channel edit in memory without preserving stale intermediate copies."""
     result = bytearray(patch_channel_frequencies(original, rx, tx))
     if power is not UNSET:
         result[:] = patch_channel_power(bytes(result), power)
     result[:] = patch_channel_sub_audios(bytes(result), rx=rx_sub_audio, tx=tx_sub_audio)
+    if name is not UNSET:
+        result[:] = patch_channel_name(bytes(result), name)
+    return bytes(result)
+
+
+def patch_dual_watch(original, enabled):
+    """Enable A-side dual watch, or turn it off, while preserving other settings."""
+    if len(original) < 10:
+        raise ValueError('Unsupported settings block length')
+    result = bytearray(original)
+    value = 1 if enabled else 0
+    result[1] = (result[1] & 0xcf) | (value << 4)
     return bytes(result)
 
 
 def settings_dict(raw):
     if len(raw) < 10:
         raise ValueError('该固件的设置块过短，需实机适配')
+    double_channel = (raw[1] >> 4) & 3
     return dict(channel_a=(raw[0] >> 4) | (raw[9] & 0xf0),
                 channel_b=(raw[0] & 15) | ((raw[9] & 15) << 4),
-                selected_vfo=(raw[1] >> 4) & 3, scan=bool(raw[1] & 0x80))
+                selected_vfo=double_channel, dual_watch=bool(double_channel),
+                scan=bool(raw[1] & 0x80))
 
 
 def patch_active_channel(original, channel_id):
@@ -253,7 +284,7 @@ def status_dict(data):
     s = (p.StatusExt if len(data) == 4 else p.Status).from_bytes(data)
     upper = getattr(s, 'curr_channel_id_upper', 0)
     return dict(is_in_tx=s.is_in_tx, is_in_rx=s.is_in_rx, squelch_open=s.is_sq,
-                selected_vfo=int(s.double_channel),
+                selected_vfo=int(s.double_channel), dual_watch=bool(s.double_channel),
                 channel=s.curr_ch_id_lower | (upper << 4),
                 rssi_raw=round(s.rssi * 15 / 100) if hasattr(s, 'rssi') else None,
                 region=getattr(s, 'curr_region', None))

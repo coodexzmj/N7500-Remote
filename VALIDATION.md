@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-06
-发布版本：`0.2.18-n1`（服务端/网页 `0.2.18-n1`，安卓 APK `0.2.4-n1`）
+发布版本：`0.2.19-n1`（服务端/网页 `0.2.19-n1`，安卓 APK `0.2.4-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -17,7 +17,7 @@
 
 ```text
 python -m unittest -v test_radio.py
-Ran 42 tests in 6.934s
+Ran 47 tests in 7.615s
 OK
 ```
 
@@ -30,7 +30,9 @@ OK
 - 快速监听者完整接收音频突发，慢监听者不阻塞其他监听者或录音。
 - 鉴权、Origin、控制台私密录音和会话处理。
 - 控制台密钥 6～32 位边界、自定义、持久化和当前会话保持。
-- 设备信道删除、空信道编码、当前主信道/PTT/发射保护、删除前备份和写入后读回。
+- 设备信道删除、空信道编码、当前主信道/PTT/发射保护、删除前备份、写入后读回和空槽位状态。
+- 双守候设置位写入与读回、手动发射信道、接收侧漂移后发射信道不漂移、PTT 前重新应用手动信道。
+- GB18030 信道名写入、清空、超长拒绝、组合写入读回，以及远程页/N1 本机页控件、输入字节估算与 ES5 兼容。
 - 组合频率/功率/收发亚音写入、单次备份与逐项读回、功率/频率锁定和无 APRS 误切换。
 - PTT 单一持有者、断线、静音超时和释放。
 - Tailscale 登录/Serve API 的模拟状态；网页与安卓 APK 均可使用既有管理接口，后端联通逻辑保持不变。
@@ -41,7 +43,7 @@ Node 工作线程与网页检查：
 ```text
 PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer,
 backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards,
-natural ES5 TD-PSOLA presets, TX-only web voice effects, lazy recording playback and UI syntax
+natural ES5 TD-PSOLA presets, TX-only web voice effects, dual-watch and channel-name UI, lazy recording playback and UI syntax
 ```
 
 Python 语法编译：
@@ -50,6 +52,31 @@ Python 语法编译：
 python -m py_compile app.py audio.py protocol.py streaming.py tailscale_manager.py test_radio.py
 OK
 ```
+
+## 0.2.19 双守候、手动发射信道与信道名
+
+本版改变设置块的双守候位、信道名的组合写入和信道页显示；未改变蓝牙 SPP、WSS 鉴权、PTT 所有权、RX 播放、录音生成或 Tailscale 联通逻辑。
+
+```text
+PASS: 47 Python regression tests in 7.615s
+PASS: Node dual-watch and channel-name UI checks, including GB18030 front-end byte guards
+PASS: Python syntax compilation
+PASS: N1 /api/system reports 0.2.19-n1
+PASS: N1 /, /local-webview and /natural-voice.js return HTTP 200
+PASS: LAN and Tailscale Serve remote/local pages return HTTP 200 and expose new controls
+PASS: N1 dual-watch enable, manual TX channel switch and disable; receive-side drift guard covered by simulation
+PASS: N1 channel-name write/read-back and original-name restoration
+PASS: N1 clear-channel read-back marks the slot empty
+PASS: Final N1 static fix: LAN/Tailscale pages return 200, expose new controls, include channelNameBytes, and contain no new TextEncoder
+PASS: N1 gateway connected and ready after in-app service stop/start; Tailscale online with Serve enabled
+PASS: Headless Chrome recording tab: 570 bubbles, 0 audio elements, 0 WAV downloads, 0 console errors
+```
+
+- 实机验证使用第 2 信道作为原发射信道、第 1 信道作为临时切换目标；写入临时名 `N7500TEST` 后已恢复原信道名、原发射信道，并关闭双守候。
+- 空信道验证使用已为空的第 3 信道再次执行删除确认，读回频率/名称均为空且 `empty=true`；该操作没有造成有效信道数据丢失。
+- 录音页懒加载复验显示 570 条气泡默认 0 个音频元素、0 个 WAV 请求；远程页和本机页均无浏览器控制台错误。
+- 初始部署备份位于 `/data/n7500-server/backups/pre-0.2.19-n1-20261206-103526`；最终静态修正备份位于 `/data/n7500-server/backups/pre-0.2.19-n1-staticfix-20261206-104723`。部署中只重启 N1 网页服务；网页服务重启后安卓网关线程停留在旧状态，已用 APK 自带“停止网关并释放 PTT / 保存并启动网关”按钮只重启网关服务，未使用 force-stop，未重建或重装 APK。
+- 本轮实机验证没有触发真实 RF 发射，也没有验证真实无线电上双守候接收的实际守候效果；该项仍应由使用者手动确认。
 
 ## 0.2.18 自然变声音色与合并部署
 
@@ -366,6 +393,7 @@ test_slow_audio_listener_does_not_block_fast_listener_or_recording ... ok
 - **`0.2.7-n1` Apple 风格单页页签界面、深色模式、键盘导航与旧锚点兼容检查：通过（模拟状态与录音数据）。**
 - **安卓 APK `0.2.4-n1` 当前源码构建、签名与覆盖安装：通过。**
 - **N1 本机回环连接、管理模块显示、页面可达性与 Tailscale Serve：通过。**
+- **N1 `0.2.19-n1` 双守候、手动发射信道、信道名与空信道显示：通过。**
 - **PTT/发射现场人工测试：使用者的既有反馈为通过；本次升级未重复触发真实发射。**
 - **PTT 变声：自动边界与生命周期检查通过；真实 N7500 RF 音色人工试听待复验。**
 - **N1 Python 3.10 大突发专项：待实机重跑。**

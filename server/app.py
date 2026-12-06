@@ -13,14 +13,14 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web, WSMsgType
-from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, empty_channel, patch_channel_power, patch_channel_settings, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, END, p
+from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, empty_channel, patch_channel_power, patch_channel_settings, patch_dual_watch, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, END, p
 from audio import SbcDecoder, SbcEncoder, Recorder, RATE
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
 from tailscale_manager import TailscaleManager
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.18-n1'
+SERVER_VERSION = '0.2.19-n1'
 
 
 
@@ -60,6 +60,7 @@ class Radio:
         self.info = {}
         self.channels = {}
         self.settings = {}
+        self.tx_channel = None
         self.last_operation = {}
         self.pending = {}
         self.rpc_lock = asyncio.Lock()
@@ -90,7 +91,9 @@ class Radio:
         return dict(type='status', connected=self.gateway is not None, ready=self.ready,
                     tx_enabled=self.tx_enabled, remote_ptt=self.owner is not None,
                     recording=self.recording, error=self.error, radio=self.status,
-                    info=self.info, settings=self.settings, active_channel=self.active_channel(), operation=self.last_operation,
+                    info=self.info, settings=self.settings, active_channel=self.active_channel(),
+                    dual_watch=bool(self.settings.get('dual_watch')), tx_channel=self.tx_channel,
+                    rx_channel=self.status.get('channel'), operation=self.last_operation,
                     channel_count=self.info.get('channel_count', len(self.channels)),
                     channels=list(self.channels.values()))
 
@@ -101,11 +104,53 @@ class Radio:
         self.tx_enabled = enabled
         await self.broadcast(self.snapshot())
 
-    def active_channel(self):
+    def configured_channel(self):
         # N7500 reports the temporary APRS/dual-watch receive channel in HT
         # status; the selected voice channel remains in the A/B settings.
         key='channel_b' if self.settings.get('selected_vfo')==2 else 'channel_a'
         return self.settings.get(key,self.status.get('channel'))
+
+    def active_channel(self):
+        # In dual watch the receive side may drift between A and B. Keep the
+        # transmit side fixed until the operator explicitly changes it.
+        if self.settings.get('dual_watch') and self.tx_channel is not None:
+            return self.tx_channel
+        return self.configured_channel()
+
+    async def set_dual_watch(self, enabled):
+        enabled = bool(enabled)
+        async with self.operation_lock:
+            if not self.ready or self.owner is not None or self.status.get('is_in_tx'):
+                raise RuntimeError('请等待电台就绪并结束发射')
+            original = await self.read_settings()
+            current = self.active_channel()
+            if type(current) is not int:
+                raise RuntimeError('电台尚未回报可用信道')
+            payload = patch_active_channel(patch_dual_watch(original, enabled), current)
+            backup = dict(settings_hex=original.hex(), channel_id=current,
+                          enabled=enabled, time=time.time(), action='dual_watch')
+            (self.backups / f'{time.time_ns()}-settings-dual-watch.json').write_text(
+                json.dumps(backup), encoding='utf-8')
+            await self.rpc(11, payload)
+            deadline = time.monotonic() + 4
+            while True:
+                await self.read_settings()
+                self.status = status_dict(await self.rpc(20))
+                if enabled:
+                    self.tx_channel = current
+                else:
+                    self.tx_channel = None
+                if (self.settings.get('dual_watch') == enabled and
+                        self.settings.get('channel_a') == current and
+                        self.settings.get('selected_vfo') in (0, 1) and
+                        not self.settings.get('scan')):
+                    break
+                if time.monotonic() >= deadline:
+                    state = '开启' if enabled else '关闭'
+                    raise RuntimeError(f'电台未确认双守候{state}')
+                await asyncio.sleep(.15)
+            await self.read_channel(current)
+            await self.broadcast(self.snapshot())
 
     async def broadcast(self, msg):
         for client in list(self.clients):
@@ -165,12 +210,19 @@ class Radio:
                                          power_locked=channel.fixed_tx_power,
                                          frequency_locked=channel.fixed_freq,
                                          rx_sub_audio=sub_audio_json(channel.rx_sub_audio),
-                                         tx_sub_audio=sub_audio_json(channel.tx_sub_audio))
+                                         tx_sub_audio=sub_audio_json(channel.tx_sub_audio),
+                                         empty=(channel.rx_freq == 0 and channel.tx_freq == 0
+                                                and not channel.name_str))
         return channel, raw
 
     async def read_settings(self):
         raw=await self.rpc(10)
         self.settings=settings_dict(raw)
+        if self.settings.get('dual_watch'):
+            if self.tx_channel is None:
+                self.tx_channel=self.configured_channel()
+        else:
+            self.tx_channel=None
         return raw
 
     async def initialize(self):
@@ -217,7 +269,8 @@ class Radio:
             raise ValueError('频率须在 136–174 或 400–480 MHz 内，并符合你的设备频段')
         return round(value, 6)
 
-    async def tune(self, channel_id, rx, tx, power=UNSET, rx_sub_audio=UNSET, tx_sub_audio=UNSET):
+    async def tune(self, channel_id, rx, tx, power=UNSET, rx_sub_audio=UNSET,
+                   tx_sub_audio=UNSET, name=UNSET):
         async with self.operation_lock:
             if not self.ready or self.owner is not None or self.status.get('is_in_tx'):
                 raise RuntimeError('请等待电台就绪并结束发射')
@@ -229,6 +282,8 @@ class Radio:
                     raise ValueError('功率档位无效')
                 if power == 'medium' and not self.info.get('support_medium_power'):
                     raise ValueError('这台电台未回报中功率支持')
+            if name is not UNSET and name is not None and not isinstance(name, str):
+                raise ValueError('信道名称必须是文本')
             rx_sub_audio = encode_sub_audio(rx_sub_audio)
             tx_sub_audio = encode_sub_audio(tx_sub_audio)
             channel, original = await self.read_channel(channel_id)
@@ -243,7 +298,7 @@ class Radio:
             (self.backups / f'{time.time_ns()}-ch{channel_id}.json').write_text(json.dumps(backup), encoding='utf-8')
             payload = patch_channel_settings(
                 original, rx, tx, power=power,
-                rx_sub_audio=rx_sub_audio, tx_sub_audio=tx_sub_audio)
+                rx_sub_audio=rx_sub_audio, tx_sub_audio=tx_sub_audio, name=name)
             await self.rpc(14, payload)
             actual, _ = await self.read_channel(channel_id)
             if abs(actual.rx_freq-rx) > .000001 or abs(actual.tx_freq-tx) > .000001:
@@ -254,7 +309,11 @@ class Radio:
                 raise RuntimeError('写入后读回收亚音不一致，请检查电台')
             if tx_sub_audio is not UNSET and sub_audio_json(actual.tx_sub_audio) != sub_audio_json(tx_sub_audio):
                 raise RuntimeError('写入后读回发亚音不一致，请检查电台')
+            if name is not UNSET and actual.name_str != ('' if name is None else name):
+                raise RuntimeError('写入后读回信道名不一致，请检查电台')
             await self._activate_channel(channel_id)
+            if self.settings.get('dual_watch'):
+                self.tx_channel = channel_id
             await self.broadcast(self.snapshot())
 
     async def clear_channel(self, channel_id):
@@ -295,6 +354,21 @@ class Radio:
             if type(channel_id) is not int or not 0 <= channel_id < self.info['channel_count']:
                 raise ValueError('信道编号无效')
             await self._activate_channel(channel_id)
+            if self.settings.get('dual_watch'):
+                self.tx_channel = channel_id
+            await self.broadcast(self.snapshot())
+
+    async def select_tx_channel(self, channel_id):
+        async with self.operation_lock:
+            if not self.ready or self.owner is not None or self.status.get('is_in_tx'):
+                raise RuntimeError('请等待电台就绪并结束发射')
+            if type(channel_id) is not int or not 0 <= channel_id < self.info['channel_count']:
+                raise ValueError('信道编号无效')
+            await self.read_settings()
+            if not self.settings.get('dual_watch'):
+                raise RuntimeError('请先开启双守候，再手动切换发射信道')
+            await self._activate_channel(channel_id)
+            self.tx_channel = channel_id
             await self.broadcast(self.snapshot())
 
     async def set_power(self, channel_id, level):
@@ -352,6 +426,14 @@ class Radio:
             await self.read_settings()
             if self.status.get('is_in_tx'):
                 raise RuntimeError('电台已在本地发射，请先释放本地 PTT')
+            if self.settings.get('dual_watch'):
+                target = self.tx_channel
+                if target is None:
+                    target = self.active_channel()
+                    self.tx_channel = target
+                if self.configured_channel() != target or self.settings.get('selected_vfo') not in (0, 1):
+                    await self._activate_channel(target)
+                    self.tx_channel = target
             channel, _ = await self.read_channel(self.active_channel())
             if channel.tx_disable:
                 raise RuntimeError('当前信道禁用发射')
@@ -381,7 +463,7 @@ class Radio:
                 with contextlib.suppress(Exception):
                     await asyncio.wait_for(self.gateway.send_json(dict(type='disarm')), .5)
             self.recorder.close('tx')
-            if previous is not None and not previous.closed:
+            if previous is not None and not getattr(previous, 'closed', False):
                 with contextlib.suppress(Exception):
                     await previous.send_json(dict(type='ptt', active=False))
 
@@ -734,8 +816,10 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             await radio.stop_ptt(ws)
                         elif action == 'ping':
                             await ws.send_json(dict(type='pong',sent=data.get('sent')))
-                        elif action in ('tune','select','power','clear_channel'):
-                            channel_id=data['channel']
+                        elif action in ('tune','select','select_tx_channel','power',
+                                        'clear_channel','dual_watch'):
+                            channel_id=(data['channel'] if action!='dual_watch'
+                                        else radio.active_channel())
                             operation=dict(id=secrets.token_hex(8), action=action,
                                            channel=channel_id, state='running', message='正在等待电台确认…')
                             radio.last_operation=operation
@@ -750,13 +834,24 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                 await radio.set_power(channel_id,data['level'])
                                 label={'low':'低','medium':'中','high':'高'}[data['level']]
                                 result=f'主信道第 {channel_id+1} 信道已设为{label}功率（回读验证通过）'
+                            elif action=='dual_watch':
+                                enabled=data.get('enabled')
+                                if not isinstance(enabled,bool):
+                                    raise ValueError('双守候开关参数无效')
+                                await radio.set_dual_watch(enabled)
+                                result=(f'双守候已开启，发射信道固定为第 {channel_id+1} 信道'
+                                        if enabled else '双守候已关闭，电台恢复单信道模式')
                             elif action=='tune':
                                 await radio.tune(
                                     channel_id, data['rx'], data['tx'],
                                     power=data.get('power', UNSET),
                                     rx_sub_audio=data.get('rx_sub_audio', UNSET),
-                                    tx_sub_audio=data.get('tx_sub_audio', UNSET))
-                                result=f'已写入并切换到第 {channel_id+1} 信道（频率、功率与亚音读回验证通过）'
+                                    tx_sub_audio=data.get('tx_sub_audio', UNSET),
+                                    name=data.get('name', UNSET))
+                                result=f'已写入并切换到第 {channel_id+1} 信道（频率、名称、功率与亚音读回验证通过）'
+                            elif action=='select_tx_channel':
+                                await radio.select_tx_channel(channel_id)
+                                result=f'发射信道已手动切换到第 {channel_id+1} 信道，接收守候不受影响'
                             else:
                                 await radio.select_channel(channel_id)
                                 result=f'已切换到第 {channel_id+1} 信道（电台状态已确认）'
