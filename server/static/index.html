@@ -118,11 +118,15 @@ a:hover{text-decoration:underline}
 .radio-error{margin:7px 0 0}
 .ptt-card{display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(165deg,rgba(255,255,255,.86),rgba(255,255,255,.62));min-height:290px}
 :root[data-theme="dark"] .ptt-card{background:linear-gradient(165deg,var(--surface-solid),rgba(28,28,30,.68))}
-.ptt-voice{display:grid;gap:7px;margin:0 0 12px}
-.ptt-voice label{font-size:12px;font-weight:650;color:var(--secondary)}
-.ptt-voice select{min-height:44px}
-.ptt-warning{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--orange-bg);color:var(--orange);font-size:12px;line-height:1.45;margin-bottom:14px}
-.ptt-warning .icon{font-size:16px;line-height:1.1}
+.ptt-head-row{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ptt-vfo-group{display:inline-flex;align-items:center;gap:6px;padding:4px;border:1px solid var(--separator);border-radius:13px;background:var(--surface-2)}
+.ptt-vfo-group label{display:inline-flex;align-items:center;gap:5px;min-height:29px;padding:4px 8px;border-radius:10px;font-size:11.5px;font-weight:650;color:var(--secondary);cursor:pointer}
+.ptt-vfo-group label:has(input:checked){background:var(--bg-elevated);color:var(--label);box-shadow:0 1px 0 rgba(255,255,255,.5) inset}
+.ptt-vfo-group input{width:15px;height:15px;accent-color:var(--tint)}
+.ptt-action-grid{display:grid;grid-template-columns:minmax(0,4fr) minmax(88px,1fr);gap:10px;align-items:stretch}
+.ptt-voice-inline{min-width:0;display:grid;grid-template-rows:auto minmax(46px,1fr);gap:5px}
+.ptt-voice-inline label{font-size:11.5px;font-weight:650;color:var(--secondary);white-space:nowrap}
+.ptt-voice-inline select{width:100%;min-height:46px;padding:8px;font-size:11.5px}
 .ptt-button{
   width:100%;min-height:94px;border-radius:20px;padding:16px;font-size:19px;font-weight:700;letter-spacing:-.01em;
   color:#fff;background:linear-gradient(180deg,#ff4b43,#d70015);border:1px solid transparent;touch-action:none;user-select:none;-webkit-user-select:none;
@@ -414,29 +418,29 @@ body{
 body::before{display:none}
 .shell{width:min(1180px,calc(100% - 36px));padding:calc(16px + env(safe-area-inset-top)) 0 calc(42px + env(safe-area-inset-bottom))}
 .theme-toggle{
-  position:fixed;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));z-index:40;
+  position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));top:auto;right:calc(14px + env(safe-area-inset-right));z-index:40;
   width:42px;height:42px;display:grid;place-items:center;border:1px solid var(--separator);border-radius:50%;
   background:var(--surface);color:var(--label);backdrop-filter:blur(20px) saturate(160%);
   -webkit-backdrop-filter:blur(20px) saturate(160%);box-shadow:var(--shadow-soft);font-size:18px;line-height:1;
 }
 .theme-toggle:active{transform:scale(.94)}
-@media (max-width:680px){.theme-toggle{width:39px;height:39px;top:calc(9px + env(safe-area-inset-top));right:calc(9px + env(safe-area-inset-right))}}
+@media (max-width:680px){.theme-toggle{width:39px;height:39px;bottom:calc(11px + env(safe-area-inset-bottom));top:auto;right:calc(10px + env(safe-area-inset-right))}}
 
 .live-status-pills{gap:7px}
 .status-pill{min-height:31px;padding:5px 10px;background:var(--surface-2);font-size:11.5px;letter-spacing:.005em}
 .status-pill.good,.status-dot.good,.status.good{box-shadow:0 0 0 1px rgba(52,199,89,.06) inset}
 
 .app-tabbar{
-  position:sticky;top:12px;z-index:18;width:min(560px,100%);margin:0 auto 22px;
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:4px;
+  position:sticky;top:12px;z-index:18;width:min(760px,100%);margin:0 auto 22px;
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:4px;
   border:1px solid var(--separator);border-radius:19px;
   background:var(--surface);backdrop-filter:blur(28px) saturate(175%);
   -webkit-backdrop-filter:blur(28px) saturate(175%);
   box-shadow:0 1px 0 rgba(255,255,255,.45) inset,0 12px 32px -26px rgba(24,28,38,.4);
 }
 .app-tab{
-  display:flex;align-items:center;justify-content:center;gap:7px;
-  min-width:0;min-height:44px;padding:8px 12px;border-radius:14px;
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  min-width:0;min-height:44px;padding:8px 9px;border-radius:14px;white-space:nowrap;
   background:transparent;color:var(--secondary);font-size:13px;font-weight:650;letter-spacing:-.005em;
   transition:background .18s ease,color .18s ease,box-shadow .18s ease,transform .12s ease;
 }
@@ -521,7 +525,6 @@ body::before{display:none}
   min-height:312px;padding:26px;
   background:var(--surface-solid);
 }
-.ptt-warning{margin-bottom:16px;padding:12px 13px;border-radius:14px;font-size:11.5px;line-height:1.55}
 .ptt-button{
   min-height:104px;border:1px solid rgba(215,0,21,.15);border-radius:22px;
   color:#fff;background:linear-gradient(180deg,#ff4b43,#d70015);
@@ -597,7 +600,8 @@ dialog{border-radius:26px}
   footer{padding-left:5px;padding-right:5px}
 }
 @media (max-width:390px){
-  .app-tab span{font-size:11.5px}
+  .app-tab span{font-size:11px}
+  .theme-toggle{width:37px;height:37px}
   .card{padding:18px}
   .freq{font-size:40px}
 }
@@ -699,10 +703,7 @@ dialog{border-radius:26px}
         <div class="live-channel-grid" id="liveChannelGrid">
           <article class="live-channel" id="liveTxCard" aria-label="A 路守候信道">
             <div class="live-channel-top">
-              <label class="live-tx-radio" for="liveTxRadio0">
-                <input type="radio" id="liveTxRadio0" name="liveTxChannel" value="A" checked>
-                <span>PTT 主发射</span>
-              </label>
+              <span></span>
               <span class="live-role">A 路</span>
             </div>
             <div class="live-channel-head">
@@ -724,10 +725,7 @@ dialog{border-radius:26px}
           </article>
           <article class="live-channel" id="liveRxCard" aria-label="B 路守候信道">
             <div class="live-channel-top">
-              <label class="live-tx-radio" for="liveTxRadio1">
-                <input type="radio" id="liveTxRadio1" name="liveTxChannel" value="B">
-                <span>PTT 主发射</span>
-              </label>
+              <span></span>
               <span class="live-role">B 路</span>
             </div>
             <div class="live-channel-head">
@@ -754,7 +752,7 @@ dialog{border-radius:26px}
         <p id="radioerror" class="error radio-error" role="alert"></p>
         <div class="hero-details">
           <span>N1 内网服务器</span>
-          <span>网页服务 0.2.22-n1</span>
+          <span>网页服务 0.2.23-n1</span>
           <span>接收常开 · 静音不影响录音</span>
         </div>
       </div>
@@ -762,41 +760,52 @@ dialog{border-radius:26px}
 
     <article class="card ptt-card">
       <div>
-        <div class="eyebrow-row">
+        <div class="ptt-head-row">
           <div>
             <div class="card-kicker">Transmit</div>
             <h2 class="card-title">远程讲话</h2>
           </div>
-          <div class="live-status-pills">
-            <span class="status-pill plain" id="pttPrepare"><span class="dot"></span><span>等待准备</span></span>
-            <span class="status-pill plain" id="pttPermission"><span class="dot"></span><span>只读</span></span>
+          <div class="ptt-vfo-group" role="radiogroup" aria-label="PTT 主发射选择">
+            <label for="liveTxRadio0">
+              <input type="radio" id="liveTxRadio0" name="liveTxChannel" value="A" checked>
+              <span>主发射 A</span>
+            </label>
+            <label for="liveTxRadio1">
+              <input type="radio" id="liveTxRadio1" name="liveTxChannel" value="B">
+              <span>备发射 B</span>
+            </label>
           </div>
         </div>
-        <div class="ptt-warning"><span class="icon" aria-hidden="true">⚠︎</span><span>按下 PTT 会让电台真实发射。请先确认频率、天线、功率与执照要求，并由你本人手动测试。</span></div>
-        <div class="ptt-voice">
-          <label for="voiceEffect">变声效果 · 下次发射生效</label>
-          <select id="voiceEffect" disabled>
-            <option value="original">原声</option>
-            <option value="sweetA">甜蜜女生 A · 自然清亮</option>
-            <option value="sweetB">甜蜜女生 B · 柔甜明亮</option>
-            <option value="sweetC">甜蜜女生 C · 年轻甜妹</option>
-            <option value="sweetD">甜蜜女生 D · 声腔微收</option>
-            <option value="loliA">萝莉音 A · 软甜萝莉</option>
-            <option value="loliB">萝莉音 B · 清脆萝莉</option>
-            <option value="matureA">御姐音 A · 温柔御姐</option>
-            <option value="matureB">御姐音 B · 气质御姐</option>
-            <option value="deepA">低沉男声 A · 自然沉稳</option>
-            <option value="deepB">低沉男声 B · 厚重成熟</option>
-            <option value="deepC">低沉男声 C · 电台低音</option>
-            <option value="deepD">低沉男声 D · 声腔微放</option>
-            <option value="robot">机器人</option>
-          </select>
+        <div class="live-status-pills" style="justify-content:flex-start;margin:10px 0 14px">
+          <span class="status-pill plain" id="pttPrepare"><span class="dot"></span><span>等待准备</span></span>
+          <span class="status-pill plain" id="pttPermission"><span class="dot"></span><span>只读</span></span>
         </div>
         <div class="action-row" style="margin-top:0;margin-bottom:12px">
           <button class="secondary" id="preparePtt" type="button" disabled>准备发射</button>
           <span class="ptt-hint" id="pttPrepareHint" style="margin:0">等待电台状态后自动准备</span>
         </div>
-        <button class="ptt-button" id="ptt" type="button" disabled>按住讲话 · PTT</button>
+        <div class="ptt-action-grid">
+          <button class="ptt-button" id="ptt" type="button" disabled>按住讲话 · PTT</button>
+          <div class="ptt-voice-inline">
+            <label for="voiceEffect">变声</label>
+            <select id="voiceEffect" disabled>
+              <option value="original">原声</option>
+              <option value="sweetA">甜蜜女生 A · 自然清亮</option>
+              <option value="sweetB">甜蜜女生 B · 柔甜明亮</option>
+              <option value="sweetC">甜蜜女生 C · 年轻甜妹</option>
+              <option value="sweetD">甜蜜女生 D · 声腔微收</option>
+              <option value="loliA">萝莉音 A · 软甜萝莉</option>
+              <option value="loliB">萝莉音 B · 清脆萝莉</option>
+              <option value="matureA">御姐音 A · 温柔御姐</option>
+              <option value="matureB">御姐音 B · 气质御姐</option>
+              <option value="deepA">低沉男声 A · 自然沉稳</option>
+              <option value="deepB">低沉男声 B · 厚重成熟</option>
+              <option value="deepC">低沉男声 C · 电台低音</option>
+              <option value="deepD">低沉男声 D · 声腔微放</option>
+              <option value="robot">机器人</option>
+            </select>
+          </div>
+        </div>
         <p class="ptt-hint" id="txhint">等待服务器与电台就绪</p>
       </div>
       <p class="message ptt-message" id="message" role="status"></p>
@@ -1929,6 +1938,20 @@ $('listen').onclick=async()=>{
 $('rxMute').onclick=()=>{
   rxMuted=!rxMuted;updateRxMute();
   message(rxMuted?'接收已静音：场强与录音仍会继续更新。':'接收已取消静音。');
+};
+$('dualWatch').onclick=()=>{
+  try{
+    if(commandPending)return;
+    if(!radioState?.ready)throw Error('请等待电台就绪后再切换双守候');
+    if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能切换双守候，请先结束发射');
+    const enabled=!!radioState.dual_watch;
+    commandBusy(true);
+    commandMessage(enabled?'正在关闭双守候…':'正在开启双守候，A/B 槽位保持不变…');
+    send({type:'dual_watch',enabled:!enabled});
+  }catch(error){
+    commandBusy(false);
+    commandMessage(error.message,true);
+  }
 };
 function switchLiveChannel(side){
   try{

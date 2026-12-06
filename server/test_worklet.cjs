@@ -105,7 +105,13 @@ assert.doesNotMatch(html, /从网页删除|网页列表|已移除|恢复显示|�
 assert.doesNotMatch(html, /class="header-status"|\.header-status/, 'the former topbar status row and its styles must stay removed');
 assert.match(html, /<article class="card status-hero">[\s\S]*?id="headerServer"[\s\S]*?id="headerTx"[\s\S]*?id="headerListen"/, 'Live radio must contain online, transmit and listening statuses in order');
 assert.match(html, /id="headerListen"><span class="dot"><\/span><span>接收准备中<\/span>/, 'listening status must start with a reconnect-ready label');
-assert.match(html, /id="dualWatch"[^>]*>开启双守候<\/button>/, 'Live radio must expose dual watch inside its own frame');
+assert.match(uiScript, /\$\('dualWatch'\)\.onclick=\(\)=>\{[\s\S]*?send\(\{type:'dual_watch',enabled:!enabled\}\);/, 'the remote dual-watch button must send the toggle command');
+assert.match(html, /\.theme-toggle\{[\s\S]*?bottom:calc\(14px \+ env\(safe-area-inset-bottom\)\);[\s\S]*?top:auto;/, 'the day/night button must be fixed at the bottom');
+assert.match(html, /\.app-tabbar\{[\s\S]*?grid-template-columns:repeat\(4,minmax\(0,1fr\)\);/, 'all four tabs must fit one row');
+assert.match(html, /\.app-tab\{[\s\S]*?white-space:nowrap;/, 'tab labels must not wrap on phones');
+assert.ok(html.indexOf('id="liveTxRadio0"')>html.indexOf('class="card ptt-card"'), 'the A/B transmit selector must live in the PTT card');
+assert.match(html, /\.ptt-action-grid\{display:grid;grid-template-columns:minmax\(0,4fr\) minmax\(88px,1fr\);[\s\S]*?\}/, 'PTT and voice effect must share a row at roughly 4:1');
+assert.ok(!html.includes('按下 PTT 会让电台真实发射'), 'the old PTT warning sentence must be removed');
 assert.match(html, /id="rxMute"[^>]*>静音接收<\/button>/, 'Live radio must expose receive mute');
 for(const id of ['liveTxRadio0','liveTxRadio1','liveTxChannelSelect','liveRxChannelSelect','liveTxRssi','liveRxRssi','liveRecording'])assert(html.includes(`id="${id}"`),`Live radio must expose ${id}`);
 assert.match(html, /aria-label="A 路守候信道"[\s\S]*?aria-label="B 路守候信道"/, 'Live radio must show A/B firmware watch cards in order');
