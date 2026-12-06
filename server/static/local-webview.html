@@ -345,6 +345,9 @@ if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.expor
   var NATURAL_HISTORY=16384,NATURAL_BLOCK=4096,NATURAL_CROSSFADE=256;
   var rxContext=null,rxSocket=null,rxNext=0,rxNodes=[],rxCodec='pcm',rxRate=32000;
   var channelSignature='',lastTouch=0,channelNameDirty=false;
+  var lastDualWatch=false,channelSelectManual=false,channelSelectServer='';
+  var slotAManual=false,slotBManual=false,slotAServer='',slotBServer='';
+  function hasOption(select,value){for(var i=0;i<select.options.length;i++){if(select.options[i].value===value)return true;}return false;}
   function $(id){return document.getElementById(id);}
   function text(id,value){var el=$(id);if(el)el.textContent=value;}
   function pill(id,value,kind){var el=$(id);if(!el)return;el.className='pill '+(kind||'');el.innerHTML='<span class="dot"></span>';el.appendChild(document.createTextNode(value));}
@@ -422,12 +425,16 @@ if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.expor
     var rxId=typeof data.rx_channel==='number'?data.rx_channel:radio.channel;
     var pttId=selectedVfo===2?channelB:channelA;
     var current=findChannel(channels,pttId);if(!current&&channels.length)current=channels[0];
-    var receivedA=dualWatch&&rxId===channelA,receivedB=dualWatch&&rxId===channelB;
+    var rxSide=typeof data.rx_side==='string'?data.rx_side:'';
+    var sameWatchChannel=dualWatch&&channelA===channelB;
+    var inRx=!!radio.is_in_rx;
+    var receivedA=dualWatch&&!sameWatchChannel&&inRx&&rxSide==='A';
+    var receivedB=dualWatch&&!sameWatchChannel&&inRx&&rxSide==='B';
     var mode=radio.is_in_tx?'电台正在发射':radio.is_in_rx?'正在接收':data.ready?'待机':'等待电台';
     text('modeText',mode);pill('radioPill',data.ready?'电台在线':data.connected?'正在初始化':'网关离线',data.ready?'good':data.connected?'warn':'bad');
     if(current){$('frequencyText').innerHTML=current.rx.toFixed(6)+' <small>MHz · RX</small>';text('txFrequencyText','TX '+current.tx.toFixed(6)+' MHz · '+(current.name||'未命名'));}
     else{$('frequencyText').innerHTML='— <small>MHz · RX</small>';text('txFrequencyText','TX — MHz');}
-    text('currentChannel',dualWatch?('PTT '+(selectedVfo===2?'B':'A')+' · '+channelLabel(current)+(receivedA?' · 正在接收 A':receivedB?' · 正在接收 B':' · 等待信号')):channelLabel(current));
+    text('currentChannel',dualWatch?('PTT '+(selectedVfo===2?'B':'A')+' · '+channelLabel(current)+(sameWatchChannel?' · A/B 同信道':receivedA?' · 正在接收 A':receivedB?' · 正在接收 B':' · 等待信号')):channelLabel(current));
     var rssi=typeof radio.rssi_raw==='number'?radio.rssi_raw:0;$('rssiBar').style.width=String(rssi/15*100)+'%';text('rssiText',typeof radio.rssi_raw==='number'?'RSSI '+radio.rssi_raw+' / 15':'RSSI 不可用');text('firmwareText',info.firmware?'固件 '+info.firmware:'');
     var pttEnabled=!!data.ready&&!!data.tx_enabled&&!data.remote_ptt;
     $('pttButton').disabled=!pttEnabled;pill('txPill',data.tx_enabled?'可手动发射':'只读',data.tx_enabled?'warn':'plain');
@@ -443,9 +450,18 @@ if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.expor
       for(var k=0;k<selects.length;k++){var select=selects[k];while(select.options.length)select.remove(0);
         for(var j=0;j<channels.length;j++){var c=channels[j],option=document.createElement('option');option.value=String(c.id);option.textContent=c.empty?(c.id+1)+' · 空信道（可写入）':(c.id+1)+' · '+(c.name||'未命名')+' · '+c.rx.toFixed(6);select.appendChild(option);}
       }
+      if(channelSelectManual&&!hasOption($('channelSelect'),$('channelSelect').value))channelSelectManual=false;
+      if(slotAManual&&!hasOption($('slotASelect'),$('slotASelect').value))slotAManual=false;
+      if(slotBManual&&!hasOption($('slotBSelect'),$('slotBSelect').value))slotBManual=false;
       channelSignature=signature;
     }
-    $('channelSelect').value=String(pttId);$('slotASelect').value=String(channelA);if(channelB!==null)$('slotBSelect').value=String(channelB);
+    if(lastDualWatch!==dualWatch){lastDualWatch=dualWatch;channelSelectManual=false;slotAManual=false;slotBManual=false;}
+    if(channelSelectServer!==String(pttId)){channelSelectServer=String(pttId);channelSelectManual=false;}
+    if(slotAServer!==String(channelA)){slotAServer=String(channelA);slotAManual=false;}
+    if(slotBServer!==String(channelB)){slotBServer=String(channelB);slotBManual=false;}
+    if(!channelSelectManual)$('channelSelect').value=String(pttId);
+    if(!slotAManual)$('slotASelect').value=String(channelA);
+    if(channelB!==null&&!slotBManual)$('slotBSelect').value=String(channelB);
     var channelDisabled=!channels.length||!data.ready||data.remote_ptt;
     var slotDisabled=channelDisabled||!dualWatch;
     $('channelSelect').disabled=channelDisabled;$('slotASelect').disabled=slotDisabled;$('slotBSelect').disabled=slotDisabled;
@@ -613,7 +629,9 @@ if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.expor
   }
   $('pttVfoA').onchange=function(){if(this.checked)switchPttVfo('A');};
   $('pttVfoB').onchange=function(){if(this.checked)switchPttVfo('B');};
-  $('channelSelect').onchange=function(){fillChannelName();};
+  $('channelSelect').onchange=function(){channelSelectManual=true;fillChannelName();};
+  $('slotASelect').onchange=function(){slotAManual=true;};
+  $('slotBSelect').onchange=function(){slotBManual=true;};
 
   $('channelName').oninput=function(){channelNameDirty=true;};
   $('channelNameSave').onclick=function(){

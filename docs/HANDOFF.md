@@ -1,17 +1,16 @@
 # 交接文档
 
 更新日期：2026-12-06
-当前版本：`v0.2.21-n1`（服务端/网页 `0.2.21-n1`，安卓 APK `0.2.4-n1` / versionCode 6）
+当前版本：`v0.2.22-n1`（服务端/网页 `0.2.22-n1`，安卓 APK `0.2.4-n1` / versionCode 6）
 
 ## 当前状态
 
-- N1 已完成 `0.2.21-n1` 部署，网页服务运行中，`/api/system` 回读版本为 `0.2.21-n1`。
-- 本版把录音语音转文字、原版 HT 语义双守候、手动日/夜切换、PTT 状态色和界面调整合并为一次部署，没有拆成多个小版本上线。
+- N1 已完成 `0.2.22-n1` 部署，网页服务运行中，`/api/system` 回读版本为 `0.2.22-n1`。
+- 本版把“双守候接收侧识别”和“A/B/信道下拉被状态刷新拉回”两个修复合并为一次部署，没有拆成多个小版本上线。
 - 安卓 APK 未改动，不需要重建、签名或覆盖安装；本轮只覆盖 N1 服务端与网页文件。
 - 蓝牙网关复验 connected / ready；本轮只重启 N1 网页服务，未 force-stop APK，未重启 tailscaled，未触发真实 RF 发射。
 - 远程页 `/` 与本机页 `/local-webview` 均返回 200；Tailscale 在线并保留 Serve。
 - 自动回归：Python `51/51` 通过，Node 音频/页面检查通过，语法编译通过。
-- 语音识别引擎已在 N1 完成一次既有录音实测；本地已知样本“这是一个语音转文字测试”识别一致。
 
 ## 本版要点
 
@@ -28,14 +27,16 @@
 - `doubleChannel` 语义：`0=关闭双守`，`1=双守且选中 A`，`2=双守且选中 B`；判断双守开启使用 `doubleChannel != 0`。
 - `scan` 独立于双守；开启双守、切换 selected VFO 或修改 A/B 槽位都会确认清扫描。
 - `currChId` 是当前接收信道，不等于主发射信道；B 正在接收不代表 PTT 已切到 B。
+- 0.2.22 起服务端状态新增 `rx_side`：根据固件接收信道与 A/B 槽位比较得到 `A`、`B`、`A/B` 或空；A/B 配置同一信道时无法区分，页面会明确提示。
+- 页面判断“正在接收”必须同时满足 `is_in_rx=true` 和明确的 `rx_side=A/B`；空闲时 `currChId` 指向某一路不再触发高亮或场强显示。
 - PTT 走固件当前 selected VFO；`select_tx_vfo` 只改 `doubleChannel`，不改 A/B 槽位。
 - A/B 是独立信道槽位；`set_watch_channel` 只改对应槽位，不改 selected VFO。
-- 开启双守时保留原 `1/2` 选择，原为 `0` 或异常则设为 `1`；关闭双守设为 `0`。
+- 远程页与 N1 本机页的下拉选择有手动选择保护：用户刚选择后被普通状态刷新保留，服务端槽位实际变化、信道列表变化或双守开关变化才清除。
 - 双守开启时 A 槽位信道不可删，B 槽位正在使用的信道也不可删。
 
 ### 界面与操作
 
-- Live Radio 显示 A/B 双信道卡，每张卡包含信道名、RX/TX 频率、场强和信道选择。
+- Live Radio 显示 A/B 双信道卡，每张卡包含信道名、RX/TX 频率、场强和信道选择；顶部显示接收侧状态，真正接收的一路高亮。
 - PTT 单选集中在 Live Radio；A/B 槽位切换与 PTT VFO 选择是两个独立动作。
 - 远程页提供手动日/夜切换并本地保存；PTT 待机红色、发射中绿色。
 - 页面顶部标题行已移除；具体视觉调整不在交接里展开。
@@ -58,7 +59,7 @@ node test_worklet.cjs
 - Node：自然音色、TX-only 边界、iPhone PTT 预热生命周期、原版 HT 双守候界面、日/夜切换、PTT 状态色、语音转文字控件、录音懒加载和页面语法检查通过。
 - Python 语法编译通过。
 - 本地已知语音样本“这是一个语音转文字测试”识别输出一致；首次约 1.8 秒，缓存约 0.2 秒。
-- N1 冒烟：`/` 与 `/local-webview` 200；`/api/system` 版本 `0.2.21-n1`；网关 connected / ready；语音识别引擎完成一次既有录音实测；未触发真实 RF 发射。
+- N1 冒烟：`/` 与 `/local-webview` 200；`/api/system` 版本 `0.2.22-n1`；网关 connected / ready；未触发真实 RF 发射。
 
 ## N1 部署信息
 
@@ -67,22 +68,20 @@ node test_worklet.cjs
 - 服务目录：`/data/n7500-server/rootfs/opt/n7500/app/server`
 - 局域网入口：`http://192.168.0.42:8081`
 - Tailscale Serve：`https://n7500-n1.tail7f8d52.ts.net`
-- 部署备份：`/data/n7500-server/backups/pre-0.2.21-n1-20261206-1230`
-- 本轮覆盖：`app.py`、`protocol.py`、`transcribe.py`、`requirements.txt`、`static/index.html`、`static/local-webview.html`。
+- 部署备份：`/data/n7500-server/backups/pre-0.2.22-n1-20261206-125346`
+- 本轮覆盖：`app.py`、`static/index.html`、`static/local-webview.html`。
 - Vosk 模型：`/data/n7500-server/rootfs/opt/n7500/data/vosk/vosk-model-small-cn-0.22`。
 - N1 rootfs 为 Ubuntu 22.04 arm64；本轮在 chroot 内安装 `libatomic1`，解决 Vosk 动态库加载失败。
 - 部署只执行 `/data/n7500-server/stop.sh` 和 `/data/n7500-server/start.sh`。
 
 ## 回滚方式
 
-如需回到部署前运行状态，从备份目录复制同名文件覆盖服务目录；备份中没有 `transcribe.py`，因此不要新增该文件。Vosk 模型和 `libatomic1` 可保留，不影响旧版运行。
+如需回到部署前运行状态，从备份目录复制同名文件覆盖服务目录；本轮备份不包含 `protocol.py`、`transcribe.py`、`requirements.txt`，也不要覆盖它们。Vosk 模型和 `libatomic1` 可保留，不影响旧版运行。
 
 ```text
-/data/n7500-server/backups/pre-0.2.21-n1-20261206-1230/app.py
-/data/n7500-server/backups/pre-0.2.21-n1-20261206-1230/protocol.py
-/data/n7500-server/backups/pre-0.2.21-n1-20261206-1230/requirements.txt
-/data/n7500-server/backups/pre-0.2.21-n1-20261206-1230/static/index.html
-/data/n7500-server/backups/pre-0.2.21-n1-20261206-1230/static/local-webview.html
+/data/n7500-server/backups/pre-0.2.22-n1-20261206-125346/app.py
+/data/n7500-server/backups/pre-0.2.22-n1-20261206-125346/static/index.html
+/data/n7500-server/backups/pre-0.2.22-n1-20261206-125346/static/local-webview.html
 ```
 
 覆盖后只执行 `/data/n7500-server/stop.sh` 和 `/data/n7500-server/start.sh`。不要卸载或重装 APK，不要重启 tailscaled。

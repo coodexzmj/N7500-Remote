@@ -883,7 +883,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.21-n1')
+        self.assertEqual(data['server']['version'], '0.2.22-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])
@@ -919,6 +919,11 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('B 路守候信道已切换',ok['message'])
         self.assertEqual(settings_dict(bytes(self.settings)),dict(channel_a=1,channel_b=1,selected_vfo=1,dual_watch=True,scan=False))
         self.assertEqual(radio.active_channel(),1)
+        self.forced_status=1
+        radio.status=status_dict(await radio.rpc(20))
+        self.assertEqual(radio.snapshot()['rx_side'],'A/B')
+        self.forced_status=4
+        radio.status=status_dict(await radio.rpc(20))
         self.assertEqual(self.channel_writes,0)
         self.assertEqual(len(list(radio.backups.glob('*-settings-watch-channel.json'))),2)
 
@@ -978,6 +983,15 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         expected=dict(channel_a=1,channel_b=2,selected_vfo=2,dual_watch=True,scan=False)
         self.assertEqual(settings_dict(bytes(self.settings)),expected)
         self.assertEqual((radio.active_channel(),radio.snapshot()['rx_channel']),(2,4))
+        self.forced_status=1
+        radio.status=status_dict(await radio.rpc(20))
+        self.assertEqual(radio.snapshot()['rx_side'],'A')
+        self.forced_status=2
+        radio.status=status_dict(await radio.rpc(20))
+        self.assertEqual(radio.snapshot()['rx_side'],'B')
+        self.forced_status=4
+        radio.status=status_dict(await radio.rpc(20))
+        self.assertIsNone(radio.snapshot()['rx_side'])
 
         await ws.send_json({'type':'set_watch_channel','side':'A','channel':0})
         ok=await self.receive(ws,'ok')
@@ -1004,6 +1018,11 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("type:'set_watch_channel',side",remote)
         self.assertIn('等待信号',remote)
         self.assertIn('正在接收',remote)
+        self.assertIn('id="liveRxSide"',remote)
+        self.assertIn('rx_side',remote)
+        self.assertIn('liveSlotSelections',remote)
+        self.assertIn("syncLiveChannelSelect('liveTxChannelSelect',channels,channelA,'A')",remote)
+        self.assertIn("syncLiveChannelSelect('liveRxChannelSelect',channels,channelB??rxReported,'B')",remote)
         self.assertIn('id="rxMute"',remote)
         self.assertIn('id="tab-channels"',remote)
         self.assertIn('id="panel-channels"',remote)
@@ -1015,6 +1034,11 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('A 路守候信道',local)
         self.assertIn('B 路守候信道',local)
         self.assertNotIn('select_tx_channel',local)
+        self.assertIn('function hasOption',local)
+        self.assertIn('channelSelectManual',local)
+        self.assertIn('slotAManual',local)
+        self.assertIn('slotBManual',local)
+        self.assertIn('rx_side',local)
         self.assertIn('id="channelName"',local)
         self.assertIn('id="channelNameSave"',local)
         self.assertIn('function fillChannelName',local)

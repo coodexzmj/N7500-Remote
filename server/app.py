@@ -21,7 +21,7 @@ from tailscale_manager import TailscaleManager
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.21-n1'
+SERVER_VERSION = '0.2.22-n1'
 
 
 
@@ -90,12 +90,24 @@ class Radio:
 
     def snapshot(self):
         active = self.active_channel()
+        rx_channel = self.status.get('channel')
+        rx_side = None
+        if self.settings.get('dual_watch') and type(rx_channel) is int:
+            channel_a = self.settings.get('channel_a')
+            channel_b = self.settings.get('channel_b')
+            if rx_channel == channel_a and rx_channel == channel_b:
+                rx_side = 'A/B'
+            elif rx_channel == channel_a:
+                rx_side = 'A'
+            elif rx_channel == channel_b:
+                rx_side = 'B'
         return dict(type='status', connected=self.gateway is not None, ready=self.ready,
                     tx_enabled=self.tx_enabled, remote_ptt=self.owner is not None,
                     recording=self.recording, error=self.error, radio=self.status,
                     info=self.info, settings=self.settings, active_channel=active,
                     dual_watch=bool(self.settings.get('dual_watch')), tx_channel=active,
-                    rx_channel=self.status.get('channel'), operation=self.last_operation,
+                    rx_channel=rx_channel, rx_side=rx_side,
+                    operation=self.last_operation,
                     channel_count=self.info.get('channel_count', len(self.channels)),
                     channels=list(self.channels.values()))
 

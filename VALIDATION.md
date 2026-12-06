@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-06
-发布版本：`0.2.21-n1`（服务端/网页 `0.2.21-n1`，安卓 APK `0.2.4-n1`）
+发布版本：`0.2.22-n1`（服务端/网页 `0.2.22-n1`，安卓 APK `0.2.4-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -17,7 +17,7 @@
 
 ```text
 python -m unittest -v test_radio.py
-Ran 51 tests in 8.300s
+Ran 51 tests in 8.226s
 OK
 ```
 
@@ -33,6 +33,8 @@ OK
 - 控制台密钥 6～32 位边界、自定义、持久化和当前会话保持。
 - 设备信道删除、空信道编码、当前主信道/PTT/发射保护、删除前备份、写入后读回和空槽位状态。
 - 双守候设置位写入与读回、手动发射信道、接收守候 B 信道独立切换、接收侧漂移后发射信道不漂移、PTT 前重新应用手动信道。
+- 双守候接收侧判定：A/B 同信道返回 `A/B`，A/B 接收分别返回 `A`/`B`，未知信道返回空；页面高亮必须依赖 `is_in_rx` 与 `rx_side`。
+- 远程页与 N1 本机页的信道/A/B 下拉会保留手动选择，服务端槽位变化后才清除。
 - 控制连接后自动收听、Live Radio 静音时播放增益关闭而接收链路与录音刷新保留。
 - GB18030 信道名写入、清空、超长拒绝、组合写入读回，以及远程页/N1 本机页控件、输入字节估算与 ES5 兼容。
 - 组合频率/功率/收发亚音写入、单次备份与逐项读回、功率/频率锁定和无 APRS 误切换。
@@ -45,15 +47,33 @@ Node 工作线程与网页检查：
 ```text
 PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer,
 backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards,
-natural ES5 TD-PSOLA presets, TX-only web voice effects, dual-watch and channel-name UI, lazy recording playback and UI syntax
+natural ES5 TD-PSOLA presets, TX-only web voice effects, dual-watch receive-side,
+channel-picker retention, lazy recording playback and UI syntax
 ```
 
 Python 语法编译：
 
 ```text
-python -m py_compile app.py audio.py protocol.py streaming.py tailscale_manager.py test_radio.py
+python -m py_compile app.py protocol.py audio.py streaming.py tailscale_manager.py transcribe.py test_radio.py
 OK
 ```
+
+## 0.2.22 双守接收侧与信道选择修复
+
+本版把两个双守候相关修复合并为一次部署；未改变蓝牙 SPP、WSS 鉴权、PTT 所有权、录音生成或 Tailscale 联通逻辑。
+
+```text
+PASS: 51 Python regression tests in 8.226s
+PASS: Node worklet, dual-watch receive-side and channel-picker retention checks
+PASS: Python syntax compilation
+PASS: N1 /api/system reports 0.2.22-n1
+PASS: N1 / and /local-webview return HTTP 200
+PASS: N1 gateway connected and ready
+```
+
+- N1 部署前备份位于 `/data/n7500-server/backups/pre-0.2.22-n1-20261206-125346`；本轮只覆盖 `app.py`、`static/index.html`、`static/local-webview.html`。
+- 部署只重启 N1 网页服务，不重启 tailscaled，不 force-stop APK，不重建或重装 APK，不触发真实 RF 发射。
+- 双守候实际信号到来时 A/B 哪一路高亮，仍需使用者在现场手动确认；本版修复的是依据固件状态判定的显示逻辑。
 
 ## 0.2.21 语音转文字与原版 HT 双守候
 

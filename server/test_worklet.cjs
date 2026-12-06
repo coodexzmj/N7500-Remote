@@ -115,6 +115,13 @@ assert.match(uiScript, /function updateRxMute\(\)\{[\s\S]*?playbackGain\.gain\.v
 assert.match(uiScript, /function scheduleDirectRx\(payload\)\{[\s\S]*?if\(rxMuted\|\|!isAppleMobile\(\)\|\|!context\|\|context\.state!=='running'\)return false/, 'iPhone direct playback must skip audio while muted but keep diagnostics live');
 assert.ok(uiScript.includes("send({type:'select_tx_vfo',vfo})"), 'PTT must select the firmware A/B VFO without touching channel slots');
 assert.ok(uiScript.includes("send({type:'set_watch_channel',side,channel:channelId})"), 'A/B channel pickers must change only the requested firmware watch slot');
+assert.ok(html.includes('id="liveRxSide"'), 'Live radio must expose an unambiguous receive-side indicator');
+assert.match(uiScript, /const inRx=!!r\.is_in_rx;\s*const receivingA=dualWatch&&!sameWatchChannel&&inRx&&rxSide==='A';\s*const receivingB=dualWatch&&!sameWatchChannel&&inRx&&rxSide==='B';/, 'field strength and receiving state must require is_in_rx and the firmware rx side');
+assert.match(uiScript, /const sameWatchChannel=dualWatch&&channelA===channelB;/, 'identical A/B channels must be reported as ambiguous instead of lighting both cards');
+assert.ok(uiScript.includes('const liveSlotSelections={A:\'\',B:\'\'}'), 'remote A/B pickers must remember an operator selection');
+assert.match(uiScript, /if\(manual&&channels\.some\(c=>String\(c\.id\)===manual\)\)value=manual;/, 'status refresh must not overwrite a pending remote A/B picker selection');
+assert.ok(uiScript.includes("syncLiveChannelSelect('liveTxChannelSelect',channels,channelA,'A')"), 'remote A picker must track the A slot');
+assert.ok(uiScript.includes("syncLiveChannelSelect('liveRxChannelSelect',channels,channelB??rxReported,'B')"), 'remote B picker must track the B slot');
 assert.doesNotMatch(html, /安卓网关源码|发布说明|控制密钥说明|GitHub Releases/, 'the login page must stay free of gateway source, release and key-explanation clutter');
 assert.match(uiScript, /function setHeaderListen[\s\S]*?setPill\('headerListen'/, 'listening status must use the existing pill renderer');
 assert.ok(uiScript.indexOf('function setHeaderListen') < uiScript.indexOf('setHeaderListen(true)'), 'the listening status helper must be defined before its first source call');
@@ -176,6 +183,10 @@ assert.match(localHtml, /空信道（可写入）/, 'local APK channel picker mu
 assert.match(localHtml, /PTT 主发射 VFO/, 'local APK page must expose explicit A/B PTT VFO selection');
 assert.match(localHtml, /sendControl\(\{type:'select_tx_vfo',vfo:vfo\}\)/, 'local APK PTT must select the firmware A/B VFO');
 assert.match(localHtml, /sendControl\(\{type:'set_watch_channel',side:side,channel:id\}\)/, 'local APK A/B slot writes must change only the requested firmware watch slot');
+assert.match(localHtml, /var receivedA=dualWatch&&!sameWatchChannel&&inRx&&rxSide==='A';\s*var receivedB=dualWatch&&!sameWatchChannel&&inRx&&rxSide==='B';/, 'local APK receive labels must use is_in_rx and the firmware rx side');
+assert.ok(localHtml.includes("channelSelectManual=false,channelSelectServer=''"), 'local APK channel picker must preserve a pending operator selection');
+assert.match(localHtml, /var slotAManual=false,slotBManual=false,slotAServer='',slotBServer='';/, 'local APK A/B pickers must preserve pending operator selections');
+assert.match(localHtml, /if\(!slotAManual\)\$\('slotASelect'\)\.value=String\(channelA\);\s*if\(channelB!==null&&!slotBManual\)\$\('slotBSelect'\)\.value=String\(channelB\);/, 'local APK status refresh must not overwrite pending A/B selections');
 assert.doesNotMatch(localHtml, /select_tx_channel/, 'local APK page must not keep the old shadow transmit-channel action');
 assert.match(localHtml, /sendControl\(\{type:'tune',channel:id,rx:c\.rx,tx:c\.tx,name:name\}\)/, 'local APK channel-name writes must preserve the selected frequencies');
 assert.match(uiScript, /function channelNameBytes\(value\)\{\s*let bytes=0;\s*for\(const char of value\)\{\s*const code=char\.codePointAt\(0\);\s*bytes\+=code<=0x7f\?1:code>0xffff\?4:2;\s*\}\s*return bytes;\s*\}/, 'remote page must estimate channel-name bytes as GB18030 rather than UTF-8');
@@ -202,4 +213,4 @@ assert.match(html, /id="tsServeBtn"[^>]*>启用 Tailscale 网页访问<\/button>
 assert.match(uiScript, /apiJSON\('\/api\/tailscale\/login'/,'web login button must reuse the existing Tailscale login API');
 assert.match(uiScript, /apiJSON\('\/api\/tailscale\/serve'/,'web Serve button must reuse the existing Tailscale Serve API');
 assert.match(uiScript, /tailscaleLoginUrl='';[\s\S]*?if\(ts\.online\)tailscaleLoginUrl='';[\s\S]*?else if\(ts\.login_url\)tailscaleLoginUrl=ts\.login_url;/,'pending Tailscale login URL must remain in page memory only');
-console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, iPhone PTT prewarm and persistent-mic lifecycle, natural ES5 TD-PSOLA presets, TX-only web voice effects, dual-watch and channel-name UI, recording-tab latest scroll, single-page recording refresh policy, lazy recording playback, day/night switching, PTT state colors, speech-to-text controls, web Tailscale controls and UI syntax');
+console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, iPhone PTT prewarm and persistent-mic lifecycle, natural ES5 TD-PSOLA presets, TX-only web voice effects, dual-watch receive-side and channel-picker UI, recording-tab latest scroll, single-page recording refresh policy, lazy recording playback, day/night switching, PTT state colors, speech-to-text controls, web Tailscale controls and UI syntax');

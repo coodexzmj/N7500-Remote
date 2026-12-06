@@ -506,6 +506,8 @@ body::before{display:none}
 .live-channel-actions select{min-height:40px;font-size:12px}
 .live-channel-actions .secondary{min-height:40px;padding:8px 11px;font-size:12px;white-space:nowrap}
 .live-channel.disabled{opacity:.62}
+.live-channel.receiving{border-color:rgba(48,209,88,.55);box-shadow:0 0 0 3px rgba(48,209,88,.14)}
+.live-channel.receiving .live-role,.live-channel.receiving .live-meter-row strong{color:#248a3d}
 .meter-row{margin-top:25px}
 @media (max-width:760px){
   .live-channel-grid{grid-template-columns:1fr}
@@ -686,6 +688,7 @@ dialog{border-radius:26px}
             <span class="status-pill plain" id="headerTx"><span class="dot"></span><span>发射状态</span></span>
             <span class="status-pill plain" id="headerListen"><span class="dot"></span><span>接收准备中</span></span>
             <span class="status-pill plain" id="liveRecording"><span class="dot"></span><span>录音状态</span></span>
+            <span class="status-pill plain" id="liveRxSide"><span class="dot"></span><span>接收侧待机</span></span>
           </div>
         </div>
         <div class="live-toolbar">
@@ -751,7 +754,7 @@ dialog{border-radius:26px}
         <p id="radioerror" class="error radio-error" role="alert"></p>
         <div class="hero-details">
           <span>N1 内网服务器</span>
-          <span>网页服务 0.2.21-n1</span>
+          <span>网页服务 0.2.22-n1</span>
           <span>接收常开 · 静音不影响录音</span>
         </div>
       </div>
@@ -1113,6 +1116,9 @@ let recordingFilesByName=new Map(),recordingOrder=[],recordingMessageNodes=new M
 const RECORDING_INITIAL_LIMIT=30,RECORDING_LOAD_STEP=20;
 let recordingInitialized=false,recordingLoadBusy=false,recordingFileSignature='',lastRecordingError='',recordingVisibleLimit=RECORDING_INITIAL_LIMIT,recordingTopLoadArmed=false;
 let recordingRefreshTimer=null,recordingRefreshPending=false,recordingActivityInitialized=false,recordingWasReceiving=false,recordingWasTransmitting=false;
+let liveDualWatch=false;
+const liveSlotSelections={A:'',B:''},liveSlotServerValues={A:'',B:''};
+function clearLiveSlotSelections(){for(const side of ['A','B'])liveSlotSelections[side]='';}
 
 function message(text,error=false){$('message').textContent=text;$('message').className='message ptt-message'+(error?' error':'');}
 function send(data){if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));else throw Error('控制连接未建立');}
@@ -1146,7 +1152,6 @@ function commandBusy(value){
   const rxControlsDisabled=disabled||!s.dual_watch||!((s.channels||[]).length);
   for(const id of ['liveRxChannelSelect','liveRxChannelApply'])$(id).disabled=rxControlsDisabled;
   $('liveRxCard').classList.toggle('disabled',!s.dual_watch);
-  $('liveRxState').textContent=s.dual_watch?'接收守候':'双守候关闭';
   const deleteButton=$('channelDelete');
   if(deleteButton)deleteButton.disabled=disabled||!target||selected===s.active_channel||!Number.isFinite(target.rx)||target.rx<=0;
   syncChannelFormLocks(target,disabled);
@@ -1746,7 +1751,7 @@ function liveChannelFrequency(channel,field){
   if(!channel||channel.empty)return '— MHz';
   return (field==='tx'?channel.tx:channel.rx).toFixed(6)+' MHz';
 }
-function syncLiveChannelSelect(id,channels,preferred){
+function syncLiveChannelSelect(id,channels,preferred,side){
   const select=$(id);if(!select)return;
   const signature=[...channels].sort((a,b)=>a.id-b.id).map(c=>c.id+':'+c.name+':'+c.empty+':'+c.rx+':'+c.tx).join('|');
   if(select.dataset.signature!==signature){
@@ -1758,8 +1763,16 @@ function syncLiveChannelSelect(id,channels,preferred){
     }
     select.dataset.signature=signature;
   }
+  const preferredValue=Number.isInteger(preferred)?String(preferred):'';
+  if(liveSlotServerValues[side]!==preferredValue){
+    liveSlotServerValues[side]=preferredValue;
+    liveSlotSelections[side]='';
+  }
+  let value=preferredValue;
+  const manual=liveSlotSelections[side];
+  if(manual&&channels.some(c=>String(c.id)===manual))value=manual;
   const fallback=channels.find(c=>c.id===preferred)||channels[0];
-  select.value=fallback?String(fallback.id):'';
+  select.value=value||(fallback?String(fallback.id):'');
 }
 function setLiveChannelCard(prefix,channel,role){
   $(prefix+'Name').textContent=liveChannelLabel(channel);
@@ -1773,10 +1786,16 @@ function render(s){
   setPill('headerServer',s.ready?'电台在线':s.connected?'正在初始化':'网关离线',s.ready?'good':s.connected?'warn':'bad');
   $('radioerror').textContent=s.error||'';
   const dualWatch=!!s.dual_watch;
+  if(liveDualWatch!==dualWatch){
+    liveDualWatch=dualWatch;
+    clearLiveSlotSelections();
+  }
   const selectedVfo=Number(settings.selected_vfo??0);
   const channelA=Number.isInteger(settings.channel_a)?settings.channel_a:s.active_channel;
   const channelB=Number.isInteger(settings.channel_b)?settings.channel_b:null;
   const rxReported=Number.isInteger(s.rx_channel)?s.rx_channel:r.channel;
+  const rxSide=typeof s.rx_side==='string'?s.rx_side:'';
+  const sameWatchChannel=dualWatch&&channelA===channelB;
   const current=channels.find(c=>c.id===channelA);
   const received=channels.find(c=>c.id===channelB);
   ensurePowerOptions(!!info.support_medium_power,current?.power);
@@ -1784,32 +1803,40 @@ function render(s){
   if(dualWatchButton)dualWatchButton.textContent=dualWatch?'关闭双守候':'开启双守候';
   const dualWatchNote=$('dualWatchNote');
   if(dualWatchNote)dualWatchNote.textContent=dualWatch
-    ?'双守候开启：固件同时守候 A/B。单选只决定 PTT 主发射；“正在接收”不代表发射已切换。'
+    ?sameWatchChannel
+      ?'A/B 当前配置为同一信道，无法区分接收侧；请把两路设置为不同信道。'
+      :'双守候开启：固件同时守候 A/B。单选只决定 PTT 主发射；“正在接收”不代表发射已切换。'
     :'双守候关闭：A 路为当前信道，B 路停止守候。';
   setPill('channelBadge',channels.length?'已读取 '+channels.length+' 个信道':'等待载入',channels.length?'good':'plain');
-  const receivingA=dualWatch&&rxReported===channelA;
-  const receivingB=dualWatch&&rxReported===channelB;
+  const inRx=!!r.is_in_rx;
+  const receivingA=dualWatch&&!sameWatchChannel&&inRx&&rxSide==='A';
+  const receivingB=dualWatch&&!sameWatchChannel&&inRx&&rxSide==='B';
   setLiveChannelCard('liveTx',current,(dualWatch?'A 路'+(selectedVfo===2?'':' · PTT 主发射'):'A 路 · 当前信道')+(receivingA?' · 正在接收':''));
   setLiveChannelCard('liveRx',received,(dualWatch?'B 路'+(selectedVfo===2?' · PTT 主发射':''):'双守候关闭')+(receivingB?' · 正在接收':''));
-  syncLiveChannelSelect('liveTxChannelSelect',channels,channelA);
-  syncLiveChannelSelect('liveRxChannelSelect',channels,channelB??rxReported);
+  syncLiveChannelSelect('liveTxChannelSelect',channels,channelA,'A');
+  syncLiveChannelSelect('liveRxChannelSelect',channels,channelB??rxReported,'B');
   $('liveTxCard').classList.toggle('disabled',!dualWatch);
   $('liveRxCard').classList.toggle('disabled',!dualWatch);
+  $('liveTxCard').classList.toggle('receiving',receivingA);
+  $('liveRxCard').classList.toggle('receiving',receivingB);
   for(const element of [$('liveTxChannelSelect'),$('liveTxChannelApply'),$('liveTxRadio0'),$('liveTxRadio1'),$('liveRxChannelSelect'),$('liveRxChannelApply')]){
     element.disabled=!dualWatch;
   }
   $('liveTxRadio0').checked=dualWatch?selectedVfo!==2:true;
   $('liveTxRadio1').checked=dualWatch&&selectedVfo===2;
+  const rxSideText=!dualWatch?'接收侧关闭':sameWatchChannel?'A/B 同信道':!inRx?'等待接收'
+    :rxSide==='A'?'正在接收 A':rxSide==='B'?'正在接收 B':'接收侧未知';
+  setPill('liveRxSide',rxSideText,inRx&&(receivingA||receivingB)?'good':sameWatchChannel?'warn':'plain');
   const rssiText=r.rssi_raw==null?'RSSI 不可用':'RSSI '+r.rssi_raw+' / 15';
   const rssiWidth=(r.rssi_raw??0)/15*100+'%';
-  const activeRssiSide=!!r.is_in_rx&&(receivingA||receivingB);
+  const activeRssiSide=inRx&&(receivingA||receivingB);
   for(const prefix of ['liveTx','liveRx']){
     const receiving=prefix==='liveTx'?receivingA:receivingB;
     $(prefix+'Rssi').textContent=activeRssiSide&&receiving?rssiText:'等待信号';
     $(prefix+'RssiMeter').style.width=activeRssiSide&&receiving?rssiWidth:'0%';
   }
   const receivedCard=receivingA?current:receivingB?received:null;
-  const modeText=r.is_in_tx?'电台正在发射':r.is_in_rx&&receivedCard?'正在接收 · '+(receivedCard.name||'第 '+((receivedCard.id??0)+1)+' 信道'):s.ready?'待机':'等待电台';
+  const modeText=r.is_in_tx?'电台正在发射':inRx&&receivedCard?'正在接收 · '+(receivedCard.name||'第 '+((receivedCard.id??0)+1)+' 信道'):inRx&&sameWatchChannel?'正在接收 · A/B 同信道':s.ready?'待机':'等待电台';
   const modeDot=document.createElement('span');modeDot.className='status-dot '+(r.is_in_tx?'bad':s.ready?'good':'plain');
   $('mode').replaceChildren(modeDot,document.createTextNode(modeText));
   setPill('liveRecording',s.recording?'录音开启':'录音关闭',s.recording?'good':'plain');
@@ -1915,6 +1942,11 @@ function switchLiveChannel(side){
     commandBusy(true);commandMessage('正在把 '+side+' 路守候信道切换到第 '+(channelId+1)+' 信道，PTT VFO 不变…');
     send({type:'set_watch_channel',side,channel:channelId});
   }catch(error){commandBusy(false);commandMessage(error.message,true);}
+}
+for(const side of ['A','B']){
+  $(side==='A'?'liveTxChannelSelect':'liveRxChannelSelect').addEventListener('change',event=>{
+    liveSlotSelections[side]=String(event.target.value||'');
+  });
 }
 $('liveTxChannelApply').onclick=()=>switchLiveChannel('A');
 $('liveRxChannelApply').onclick=()=>switchLiveChannel('B');
