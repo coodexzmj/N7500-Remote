@@ -786,7 +786,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.16-n1')
+        self.assertEqual(data['server']['version'], '0.2.17-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])
@@ -811,6 +811,20 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('remote_ptu', html)
         self.assertNotIn('pTTPlaceholder', html)
         self.assertNotIn('AudioWorklet', html)
+
+    async def test_recording_bubbles_defer_audio_download_until_play(self):
+        response = await self.client.get(self.server.make_url('/'))
+        self.assertEqual(response.status, 200)
+        html = await response.text()
+        self.assertIn("play.className='voice-play'", html)
+        self.assertIn('.voice-play{', html)
+        self.assertIn('function startRecordingPlayback', html)
+        self.assertIn('play.onclick=()=>startRecordingPlayback(meta,row)', html)
+        self.assertIn("audio.preload='auto';audio.src=recordingUrl(meta.name)", html)
+        self.assertNotIn("audio.preload='metadata'", html)
+        bubble_block = html[html.index('function createRecordingMessage'):html.index('function ensureRecordingDay')]
+        self.assertNotIn("createElement('audio')", bubble_block)
+        self.assertNotIn('audio.src=', bubble_block)
 
     async def test_clear_channel_backs_up_writes_empty_and_reads_back(self):
         await self.login(); await self.fake_gateway()

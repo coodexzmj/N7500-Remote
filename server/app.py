@@ -20,7 +20,7 @@ from tailscale_manager import TailscaleManager
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.16-n1'
+SERVER_VERSION = '0.2.17-n1'
 
 
 

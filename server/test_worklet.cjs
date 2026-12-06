@@ -103,6 +103,14 @@ assert.deepEqual(recordingRefreshCallLines,[
   'if(recordingWasTransmitting&&!transmitting)scheduleRecordingRefresh();',
   'if(!active){held=false;cleanupMic();if(wasActive)scheduleRecordingRefresh();}'
 ], 'recording refresh may only be triggered after RX or TX completes');
+const recordingBubbleBlock=uiScript.slice(uiScript.indexOf('function createRecordingMessage'),uiScript.indexOf('function ensureRecordingDay'));
+const recordingPlayBlock=uiScript.slice(uiScript.indexOf('function startRecordingPlayback'),uiScript.indexOf('function createRecordingMessage'));
+assert.match(html, /\.voice-play\{/, 'recording bubbles must style a lightweight play button');
+assert.ok(recordingBubbleBlock.includes('play.onclick=()=>startRecordingPlayback(meta,row)'), 'each recording bubble must defer audio loading to a play tap');
+assert.ok(!recordingBubbleBlock.includes("createElement('audio')")&&!recordingBubbleBlock.includes('audio.src='), 'recording bubbles must not create audio elements or download WAV files before play');
+assert.match(recordingPlayBlock, /audio\.preload='auto';audio\.src=recordingUrl\(meta\.name\)/, 'audio source must be assigned only when playback is requested');
+assert.match(recordingPlayBlock, /addEventListener\('play'[\s\S]*?activeRecordingAudio!==audio[\s\S]*?pause\(\)/, 'starting one recording must pause the previous one');
+assert.match(uiScript, /if\(!show\)for\(const audio of row\.querySelectorAll\('audio'\)\)if\(!audio\.paused\)audio\.pause\(\);/, 'pagination must still pause audio in hidden rows');
 const localHtml=fs.readFileSync(path.join(__dirname,'static/local-webview.html'),'utf8');
 assert.match(html, /id="voiceEffect" disabled>[\s\S]*?<option value="original">原声<\/option>[\s\S]*?<option value="deep">低沉<\/option>[\s\S]*?<option value="robot">机器人<\/option>[\s\S]*?<option value="high">高亢<\/option>[\s\S]*?<\/select>/, 'web PTT must expose original plus three voice effects');
 assert.ok(pressBlock.indexOf("lockedVoiceEffect=$('voiceEffect').value")<pressBlock.indexOf('await mediaDevices.getUserMedia'), 'web PTT must lock the voice choice before microphone capture');
@@ -126,4 +134,4 @@ assert.match(html, /id="tsServeBtn"[^>]*>启用 Tailscale 网页访问<\/button>
 assert.match(uiScript, /apiJSON\('\/api\/tailscale\/login'/,'web login button must reuse the existing Tailscale login API');
 assert.match(uiScript, /apiJSON\('\/api\/tailscale\/serve'/,'web Serve button must reuse the existing Tailscale Serve API');
 assert.match(uiScript, /tailscaleLoginUrl='';[\s\S]*?if\(ts\.online\)tailscaleLoginUrl='';[\s\S]*?else if\(ts\.login_url\)tailscaleLoginUrl=ts\.login_url;/,'pending Tailscale login URL must remain in page memory only');
-console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards, TX-only web voice effects, recording-tab latest scroll, single-page recording refresh policy, web Tailscale controls and UI syntax');
+console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards, TX-only web voice effects, recording-tab latest scroll, single-page recording refresh policy, lazy recording playback, web Tailscale controls and UI syntax');

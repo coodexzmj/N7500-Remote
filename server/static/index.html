@@ -242,6 +242,12 @@ a:hover{text-decoration:underline}
 .voice-identity strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:700}
 .voice-time{flex:0 0 auto;color:var(--tertiary);font-size:9.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .voice-bubble audio{display:block;width:100%;min-width:0;height:36px;margin:0 0 5px;accent-color:var(--tint)}
+.voice-player{margin:0 0 5px}
+.voice-play{display:flex;align-items:center;gap:9px;width:100%;min-height:40px;padding:0 11px;border:1px solid var(--separator);border-radius:12px;background:var(--surface-2);color:var(--label);font-size:11.5px;font-weight:700;cursor:pointer;transition:background .15s ease,transform .08s ease}
+.voice-play:hover{background:var(--surface-3)}
+.voice-play:active{transform:scale(.985)}
+.voice-play-icon{width:20px;height:20px;flex:0 0 auto;display:grid;place-items:center;border-radius:50%;background:var(--tint);color:#fff;font-size:8px}
+.voice-play-text{flex:1 1 auto;min-width:0;text-align:left}
 .voice-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;color:var(--tertiary);font-size:9.5px;line-height:1.4}
 .voice-meta{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
 .voice-download{flex:0 0 auto;padding:3px 7px;border-radius:7px;background:var(--surface-2);color:var(--tint);font-size:9.5px;font-weight:700;text-decoration:none}
@@ -702,7 +708,7 @@ dialog{border-radius:26px}
         <p id="radioerror" class="error radio-error" role="alert"></p>
         <div class="hero-details">
           <span>N1 内网服务器</span>
-          <span>网页服务 0.2.16-n1</span>
+          <span>网页服务 0.2.17-n1</span>
           <span>32 信道 · 自动录音</span>
         </div>
       </div>
@@ -1810,6 +1816,20 @@ function recordingDuration(bytes){
   const total=Math.max(0,Math.round((Number(bytes)-44)/RECORDING_BYTES_PER_SECOND)),hours=Math.floor(total/3600),minutes=Math.floor(total%3600/60),seconds=total%60;
   return hours?hours+':'+recordingClockPart(minutes)+':'+recordingClockPart(seconds):minutes+':'+recordingClockPart(seconds);
 }
+let activeRecordingAudio=null;
+function startRecordingPlayback(meta,row){
+  let audio=row.querySelector('audio');
+  if(audio){if(audio.paused)audio.play().catch(()=>{});else audio.pause();return;}
+  const player=row.querySelector('.voice-player');
+  audio=document.createElement('audio');audio.controls=true;audio.preload='auto';audio.src=recordingUrl(meta.name);
+  audio.setAttribute('aria-label',(RECORDING_DIRECTIONS[meta.direction]?.title||'录音')+' '+recordingTime(meta.timestamp));
+  audio.setAttribute('controlslist','nodownload');
+  audio.addEventListener('play',()=>{if(activeRecordingAudio&&activeRecordingAudio!==audio)activeRecordingAudio.pause();activeRecordingAudio=audio;});
+  audio.addEventListener('ended',()=>{if(activeRecordingAudio===audio)activeRecordingAudio=null;});
+  audio.addEventListener('error',()=>{message('录音加载失败，请重试',true);if(player&&audio.parentNode)audio.replaceWith(player);});
+  if(player)player.replaceWith(audio);else row.querySelector('.voice-bubble')?.append(audio);
+  audio.play().catch(()=>{});
+}
 function createRecordingMessage(meta){
   const direction=RECORDING_DIRECTIONS[meta.direction],row=document.createElement('article'),avatar=document.createElement('div'),bubble=document.createElement('div');
   row.className='voice-message '+(meta.direction==='tx'?'outgoing':'incoming');
@@ -1822,13 +1842,17 @@ function createRecordingMessage(meta){
   title.textContent=direction?.title||'录音文件';
   if(meta.timestamp===null)time.textContent='时间未知';else{time.dateTime=new Date(meta.timestamp).toISOString();time.textContent=recordingTime(meta.timestamp);}
   time.className='voice-time';identity.append(badge,title);head.append(identity,time);
-  const audio=document.createElement('audio');audio.controls=true;audio.preload='metadata';audio.src=recordingUrl(meta.name);
-  audio.setAttribute('aria-label',(direction?.title||'录音')+' '+recordingTime(meta.timestamp)+'，'+fileSize(meta.size));audio.setAttribute('controlslist','nodownload');
+  const player=document.createElement('div'),play=document.createElement('button'),playIcon=document.createElement('span'),playText=document.createElement('span');
+  player.className='voice-player';play.type='button';play.className='voice-play';
+  playIcon.className='voice-play-icon';playIcon.setAttribute('aria-hidden','true');playIcon.textContent='▶';
+  playText.className='voice-play-text';playText.textContent='播放录音';
+  play.setAttribute('aria-label','播放'+(direction?.title||'录音')+' '+recordingTime(meta.timestamp)+'，'+fileSize(meta.size));
+  play.append(playIcon,playText);player.append(play);play.onclick=()=>startRecordingPlayback(meta,row);
   const footer=document.createElement('div'),detail=document.createElement('span'),download=document.createElement('a');
   footer.className='voice-footer';detail.className='voice-meta';detail.textContent='WAV · '+fileSize(meta.size)+' · '+recordingDuration(meta.size);
   download.className='voice-download';download.href=recordingUrl(meta.name);download.download=meta.name;download.textContent='下载 WAV';
   download.setAttribute('aria-label','下载'+recordingTime(meta.timestamp)+'的WAV录音');footer.append(detail,download);
-  bubble.append(head,audio,footer);row.append(avatar,bubble);
+  bubble.append(head,player,footer);row.append(avatar,bubble);
   return row;
 }
 function ensureRecordingDay(meta){

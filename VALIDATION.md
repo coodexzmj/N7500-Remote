@@ -1,7 +1,7 @@
 # 验证记录
 
 验证日期：2026-12-06
-发布版本：`0.2.16-n1`（服务端/网页 `0.2.16-n1`，安卓 APK `0.2.4-n1`）
+发布版本：`0.2.17-n1`（服务端/网页 `0.2.17-n1`，安卓 APK `0.2.4-n1`）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
@@ -17,7 +17,7 @@
 
 ```text
 python -m unittest -v test_radio.py
-Ran 41 tests in 6.959s
+Ran 42 tests in 6.842s
 OK
 ```
 
@@ -34,14 +34,14 @@ OK
 - 组合频率/功率/收发亚音写入、单次备份与逐项读回、功率/频率锁定和无 APRS 误切换。
 - PTT 单一持有者、断线、静音超时和释放。
 - Tailscale 登录/Serve API 的模拟状态；网页与安卓 APK 均可使用既有管理接口，后端联通逻辑保持不变。
-- 录音列表仍通过既有 `/recordings` 接口读取，网页只改变展示方式，未修改录音生成、WAV 格式、配额清理或录音开关消息。
+- 录音列表仍通过既有 `/recordings` 接口读取；气泡默认不创建音频元素，点击播放才加载 WAV，未修改录音生成、WAV 格式、配额清理或录音开关消息。
 
 Node 工作线程与网页检查：
 
 ```text
 PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer,
 backlog catch-up, short bursts, receive diagnostics, first-PTT iOS session guards,
-TX-only web voice effects and UI syntax
+TX-only web voice effects, lazy recording playback and UI syntax
 ```
 
 Python 语法编译：
@@ -50,6 +50,20 @@ Python 语法编译：
 python -m py_compile app.py audio.py protocol.py streaming.py tailscale_manager.py test_radio.py
 OK
 ```
+
+## 0.2.17 录音气泡按需加载
+
+本版只改远程网页录音页的气泡渲染与播放加载时机；未改变录音生成、WAV 格式、配额清理、`/recordings` 接口、刷新白名单或任何服务端与音频链路逻辑。
+
+```text
+PASS: 42 Python regression tests in 6.842s
+PASS: Node worklet / UI syntax and lazy recording playback guards
+PASS: Python syntax compilation
+```
+
+- 静态断言确认 `createRecordingMessage` 不再创建 `<audio>` 元素、不设置 `audio.src`，生成 30 条气泡时不会触发 WAV 元数据请求。
+- 播放按钮点击后才创建音频元素并设置 `preload='auto'` 与源地址；新播放自动暂停上一条，加载失败时恢复播放按钮。
+- 分页隐藏行仍会暂停其中的音频；录音刷新调用白名单保持不变。
 
 ## 0.2.16 PTT TX 变声
 
