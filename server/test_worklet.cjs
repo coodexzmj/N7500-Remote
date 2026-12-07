@@ -316,4 +316,11 @@ assert.match(html, /id="tsServeBtn"[^>]*>启用 Tailscale 网页访问<\/button>
 assert.match(uiScript, /apiJSON\('\/api\/tailscale\/login'/,'web login button must reuse the existing Tailscale login API');
 assert.match(uiScript, /apiJSON\('\/api\/tailscale\/serve'/,'web Serve button must reuse the existing Tailscale Serve API');
 assert.match(uiScript, /tailscaleLoginUrl='';[\s\S]*?if\(ts\.online\)tailscaleLoginUrl='';[\s\S]*?else if\(ts\.login_url\)tailscaleLoginUrl=ts\.login_url;/,'pending Tailscale login URL must remain in page memory only');
+assert.doesNotMatch(html, /monitor-source|A 路接收信道|B 路接收信道/, 'the APRS panel must not repeat the A/B receive-channel cards');
+assert.doesNotMatch(uiScript, /monitorSourceText/, 'APRS event rows must not append A/B channel source labels');
+assert.match(html, /body:has\(#panel-control:not\(\[hidden\]\)\)\{overflow:hidden\}/, 'the control console must not scroll on phones');
+assert.match(html, /@media \(max-width:420px\)\{[\s\S]*?\.ptt-states\{display:none\}/, 'narrow phones must fold the secondary pills to stay on one screen');
+assert.ok(html.includes('<span>信道</span>') && html.includes('<span>APRS</span>'), 'tab labels must stay short enough for a 360px bar');
+assert.ok(html.includes('deploy/n1-update.ps1') === false, 'the page must not reference deploy scripts');
+
 console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, iPhone PTT prewarm and persistent-mic lifecycle, natural ES5 TD-PSOLA presets, TX-only web voice effects, dual-watch receive-side and channel-picker UI, recording-tab latest scroll, single-page recording refresh policy, lazy recording playback, day/night switching, PTT state colors, speech-to-text controls, TTS and Morse tools, web Tailscale controls, receive-only APRS/signaling monitor and UI syntax');

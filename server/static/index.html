@@ -193,25 +193,12 @@ a:hover{text-decoration:underline}
 .monitor-kind.dtmf{background:rgba(255,159,10,.14);color:var(--orange)}
 .monitor-kind.ctcss{background:rgba(48,209,88,.14);color:var(--green)}
 .monitor-summary strong{display:block;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
-.monitor-source-line{display:block;margin:7px 0 0;color:var(--tertiary);font-size:10.5px;line-height:1.5;overflow-wrap:anywhere}
+.monitor-meta-line{display:block;margin:7px 0 0;color:var(--tertiary);font-size:10.5px;line-height:1.5;overflow-wrap:anywhere}
 .monitor-detail{margin:7px 0 0;color:var(--secondary);font-size:11.5px;line-height:1.55;white-space:pre-line;overflow-wrap:anywhere}
 .monitor-raw{margin-top:10px;border-top:1px solid var(--separator);padding-top:8px}
 .monitor-raw summary{cursor:pointer;color:var(--tint);font-size:10.5px;font-weight:650}
 .monitor-raw code{display:block;max-height:110px;overflow:auto;margin-top:7px;padding:8px;border-radius:9px;background:var(--surface-2);color:var(--secondary);font-size:9.5px;line-height:1.45;word-break:break-all}
 .monitor-raw[hidden]{display:none}
-.monitor-source-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.monitor-source-card{padding:15px;border:1px solid var(--card-border);border-radius:18px;background:var(--surface-solid);box-shadow:var(--shadow-soft);min-width:0}
-.monitor-source-card.active{border-color:rgba(10,132,255,.42);background:rgba(10,132,255,.09)}
-.monitor-source-card.disabled{opacity:.86;border-style:dashed;background:var(--surface-2)}
-.monitor-source-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.monitor-source-card-head strong{font-size:13px}
-.monitor-source-state{color:var(--tint);font-size:10px;font-weight:700}
-.monitor-source-card.disabled .monitor-source-state{color:var(--tertiary)}
-.monitor-source-name{display:block;margin-top:8px;font-size:12.5px;font-weight:700;overflow-wrap:anywhere}
-.monitor-source-facts{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
-.monitor-source-fact{padding:8px;border-radius:10px;background:var(--surface-2);min-width:0}
-.monitor-source-fact span{display:block;color:var(--tertiary);font-size:9px}
-.monitor-source-fact strong{display:block;margin-top:3px;font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .monitor-log-card{padding:18px}
 .monitor-log-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
 .monitor-log-head .secondary{min-height:34px;padding:6px 10px;font-size:10.5px}
@@ -227,9 +214,7 @@ a:hover{text-decoration:underline}
 .monitor-message{margin:0}
 @media (max-width:760px){
   .monitor-summary-grid{grid-template-columns:1fr}
-  .monitor-source-grid{grid-template-columns:1fr}
   .monitor-summary{padding:13px}
-  .monitor-source-card{padding:13px}
   .monitor-event-list{max-height:320px}
 }
 
@@ -798,7 +783,6 @@ dialog{border-radius:26px}
 .monitor-switch small{display:block;color:var(--secondary);font-size:9.5px;line-height:1.35}
 .monitor-frequency .input{min-height:36px;margin-top:3px;padding:6px 9px}
 .monitor-controls button{min-height:36px;padding:7px 12px}
-.monitor-source-card.disabled{opacity:.58;filter:grayscale(.65);border-style:dashed}
 .channels-panel .fields{grid-template-columns:repeat(3,minmax(0,1fr))}
 .channels-panel .field-group.full-field{grid-column:1/-1}
 .channels-panel .field-group label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -857,6 +841,48 @@ dialog{border-radius:26px}
 }
 body:has(#panel-channels:not([hidden])){overflow:hidden}
 body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
+/* Control console fits one screen: no page scroll, everything above the fold. */
+@media (min-height:640px){
+  body:has(#panel-control:not([hidden])){overflow:hidden}
+}
+@media (max-width:760px){
+  .control-panel .status-hero{padding:11px}
+  .live-channel-grid{gap:6px;margin-top:6px}
+  .live-channel{padding:7px}
+  .live-channel-head{margin-top:3px}
+  .live-frequency-grid{gap:4px;margin-top:4px}
+  .live-channel-actions{margin-top:5px;gap:4px}
+  .live-channel-actions select,.live-channel-actions .secondary{min-height:28px;font-size:10px}
+  .live-ptt-block{margin-top:8px}
+  .ptt-button{min-height:72px;border-radius:17px;font-size:17px}
+  .ptt-voice-inline select{min-height:40px;font-size:10.5px}
+  .ptt-hint{margin-top:6px}
+  .ptt-states{margin-top:6px}
+  .ptt-message{margin-top:6px}
+  .ptt-message:empty{display:none}
+  .live-toolbar{margin-top:7px}
+  .app-tabbar{margin-bottom:9px}
+}
+@media (max-height:660px){
+  .live-channel .meter{height:4px}
+  .ptt-button{min-height:64px}
+}
+/* Narrow phones: keep the console on one screen by folding the secondary pills. */
+@media (max-width:420px){
+  .ptt-states{display:none}
+  .ptt-button{min-height:64px}
+  .live-status-line .status-pill{min-height:22px;padding:2px 5px}
+  .live-channel-head{min-height:15px;margin-top:2px}
+  .live-channel .meter{height:4px}
+  .live-channel-grid{gap:5px;margin-top:5px}
+  .live-channel{padding:6px}
+  .live-channel-actions{margin-top:4px}
+  .live-channel-actions select,.live-channel-actions .secondary{min-height:26px}
+  .live-toolbar .secondary{min-height:28px}
+  .live-ptt-block{margin-top:6px}
+  .control-panel .status-hero{padding:10px}
+  .app-tabbar{margin-bottom:6px}
+}
 /* Desktop: keep the merged console compact, channels left and transmit right. */
 @media (min-width:980px){
   .control-panel .status-hero>div{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,.75fr);gap:14px 16px;align-items:start}
@@ -900,11 +926,11 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
     </button>
     <button class="app-tab" id="tab-channels" type="button" role="tab" data-tab="channels" aria-selected="false" aria-controls="panel-channels" tabindex="-1">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5v11l5-2.5v-6L4 6.5Z"/><path d="M9 8l11 4-11 4"/><path d="M6.5 6.5 9 8"/></svg>
-      <span>信道与频率</span>
+      <span>信道</span>
     </button>
     <button class="app-tab" id="tab-monitor" type="button" role="tab" data-tab="monitor" aria-selected="false" aria-controls="panel-monitor" tabindex="-1">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 18a10 10 0 0 1 14 0"/><path d="M8 15a6 6 0 0 1 8 0"/><path d="M11 12a2 2 0 0 1 2 0"/><circle cx="12" cy="19" r="1"/></svg>
-      <span>APRS/信令</span>
+      <span>APRS</span>
     </button>
     <button class="app-tab" id="tab-recording" type="button" role="tab" data-tab="recording" aria-selected="false" aria-controls="panel-recording" tabindex="-1">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 5.5h8a3.5 3.5 0 0 1 0 7H10l-3.5 3v-3H6.5a3.5 3.5 0 0 1 0-7Z"/><path d="M13.5 11.5h4a3 3 0 0 1 3 3v1.5a3 3 0 0 1-3 3h-1v2l-3-2h-1"/></svg>
@@ -1106,7 +1132,7 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
         </div>
         <span class="status-pill good" id="monitorBadge"><span class="dot"></span><span>监听接收音频</span></span>
       </div>
-      <p class="monitor-hero-copy">只分析已经收到的接收音频，不打开 PTT、不写电台设置，也不影响播放、录音、静音或语音识别。识别结果按 A/B 路和信道名称标注来源。</p>
+      <p class="monitor-hero-copy">只分析已经收到的接收音频，不打开 PTT、不写电台设置，也不影响播放、录音、静音或语音识别。</p>
       <div class="monitor-controls">
         <label class="monitor-switch" for="monitorEnabled">
           <span><strong>启用 APRS / 信令识别</strong><small>关闭后立即停止分析并清空本次识别历史</small></span>
@@ -1131,40 +1157,21 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
       <article class="monitor-summary">
         <div class="monitor-summary-head"><span class="monitor-kind aprs">APRS</span></div>
         <strong id="monitorAprsTitle">尚未收到 APRS</strong>
-        <span class="monitor-source-line" id="monitorAprsMeta">等待接收报文</span>
+        <span class="monitor-meta-line" id="monitorAprsMeta">等待接收报文</span>
         <p class="monitor-detail" id="monitorAprsDetail">APRS 报文通过 CRC 校验后才显示。</p>
         <details class="monitor-raw" id="monitorAprsRawBox" hidden><summary>原始 AX.25 报文</summary><code id="monitorAprsRaw"></code></details>
       </article>
       <article class="monitor-summary">
         <div class="monitor-summary-head"><span class="monitor-kind dtmf">DTMF</span></div>
         <strong id="monitorDtmfTitle">尚未收到 DTMF</strong>
-        <span class="monitor-source-line" id="monitorDtmfMeta">等待双音数字序列</span>
+        <span class="monitor-meta-line" id="monitorDtmfMeta">等待双音数字序列</span>
         <p class="monitor-detail" id="monitorDtmfDetail">连续按键会合并为同一数字序列。</p>
       </article>
       <article class="monitor-summary">
         <div class="monitor-summary-head"><span class="monitor-kind ctcss">CTCSS</span></div>
         <strong id="monitorCtcssTitle">尚未检测到 CTCSS</strong>
-        <span class="monitor-source-line" id="monitorCtcssMeta">等待标准亚音</span>
+        <span class="monitor-meta-line" id="monitorCtcssMeta">等待标准亚音</span>
         <p class="monitor-detail" id="monitorCtcssDetail">仅识别标准模拟亚音，不把 DCS 当作 CTCSS。</p>
-      </article>
-    </div>
-
-    <div class="monitor-source-grid" aria-label="当前接收信道">
-      <article class="monitor-source-card active" id="monitorSourceACard">
-        <div class="monitor-source-card-head"><strong>A 路接收信道</strong><span class="monitor-source-state" id="monitorSourceAState">守候中</span></div>
-        <span class="monitor-source-name" id="monitorSourceAName">等待信道载入</span>
-        <div class="monitor-source-facts">
-          <div class="monitor-source-fact"><span>接收频率</span><strong id="monitorSourceAFreq">— MHz</strong></div>
-          <div class="monitor-source-fact"><span>RX 亚音 / DCS</span><strong id="monitorSourceASub">未配置</strong></div>
-        </div>
-      </article>
-      <article class="monitor-source-card active" id="monitorSourceBCard">
-        <div class="monitor-source-card-head"><strong>B 路接收信道</strong><span class="monitor-source-state" id="monitorSourceBState">守候中</span></div>
-        <span class="monitor-source-name" id="monitorSourceBName">等待信道载入</span>
-        <div class="monitor-source-facts">
-          <div class="monitor-source-fact"><span>接收频率</span><strong id="monitorSourceBFreq">— MHz</strong></div>
-          <div class="monitor-source-fact"><span>RX 亚音 / DCS</span><strong id="monitorSourceBSub">未配置</strong></div>
-        </div>
       </article>
     </div>
 
@@ -2123,35 +2130,13 @@ function monitorConfidenceText(value){
   const number=Number(value);
   return Number.isFinite(number)?'置信度 '+Math.round(Math.max(0,Math.min(1,number))*100)+'%':'';
 }
-function monitorSourceText(event){
-  const source=event?.source||{};
-  const side=source.side&&source.side!=='unknown'?source.side:'来源未知';
-  const channel=source.channel_name||(Number.isInteger(source.channel_id)?'第 '+(source.channel_id+1)+' 信道':'信道未记录');
-  return side+' · '+channel;
-}
-function renderMonitorSource(side,s,channels,enabled=true){
-  const dual=!!s?.dual_watch;
-  const single=s?.single_watch_side==='B'?'B':'A';
-  const settings=s?.settings||{};
-  const channelA=Number.isInteger(settings.channel_a)?settings.channel_a:s?.active_channel;
-  const channelB=Number.isInteger(settings.channel_b)?settings.channel_b:null;
-  const channelId=dual||single===side?(side==='A'?channelA:channelB):(side==='A'?channelB:channelA);
-  const channel=channels.find(item=>item.id===channelId);
-  const active=dual||single===side;
-  const card=$('monitorSource'+side+'Card');
-  if(card){card.classList.toggle('active',enabled&&active);card.classList.toggle('disabled',!enabled||(!dual&&!active));}
-  $('monitorSource'+side+'Name').textContent=channel&&!channel.empty?'第 '+(channel.id+1)+' 信道 · '+(channel.name||'未命名'):'空信道';
-  $('monitorSource'+side+'Freq').textContent=channel&&!channel.empty?Number(channel.rx).toFixed(3)+' MHz':'— MHz';
-  $('monitorSource'+side+'Sub').textContent=channel&&channel.rx_sub_audio?String(channel.rx_sub_audio):'未配置';
-  $('monitorSource'+side+'State').textContent=!enabled?'监听已关闭':dual?'双守候':active?'当前单守':'备用，暂不接收';
-}
 function renderMonitorLatest(monitor){
   const latest=monitor?.latest||{};
   const aprs=latest.aprs;
   if(aprs){
     const data=aprs.data||{};
     $('monitorAprsTitle').textContent=(aprs.title||'APRS')+(data.source?' · '+data.source:'');
-    $('monitorAprsMeta').textContent=monitorTimeText(aprs.at)+' · '+monitorSourceText(aprs);
+    $('monitorAprsMeta').textContent=monitorTimeText(aprs.at);
     const lines=[];
     if(data.destination)lines.push('目标：'+data.destination);
     if(Array.isArray(data.path)&&data.path.length)lines.push('路径：'+data.path.join('、'));
@@ -2171,7 +2156,7 @@ function renderMonitorLatest(monitor){
   if(dtmf){
     const data=dtmf.data||{};
     $('monitorDtmfTitle').textContent='DTMF '+(data.digits||'');
-    $('monitorDtmfMeta').textContent=monitorTimeText(dtmf.at)+' · '+monitorSourceText(dtmf);
+    $('monitorDtmfMeta').textContent=monitorTimeText(dtmf.at);
     const duration=Number(data.end)-Number(data.start);
     $('monitorDtmfDetail').textContent=(Number.isFinite(duration)?'持续 '+duration.toFixed(2)+' 秒 · ':'')+monitorConfidenceText(dtmf.confidence);
   }else{
@@ -2183,7 +2168,7 @@ function renderMonitorLatest(monitor){
   if(ctcss){
     const data=ctcss.data||{};
     $('monitorCtcssTitle').textContent='CTCSS '+Number(data.tone||0).toFixed(1)+' Hz';
-    $('monitorCtcssMeta').textContent=monitorTimeText(ctcss.at)+' · '+monitorSourceText(ctcss);
+    $('monitorCtcssMeta').textContent=monitorTimeText(ctcss.at);
     $('monitorCtcssDetail').textContent=monitorConfidenceText(ctcss.confidence)+' · 仅作辅助判断';
   }else{
     $('monitorCtcssTitle').textContent='尚未检测到 CTCSS';
@@ -2209,9 +2194,8 @@ function renderMonitorEvents(monitor){
     const title=document.createElement('strong');title.textContent=event.title||event.summary||'识别事件';
     const summary=document.createElement('p');summary.textContent=event.summary||event.detail||'';
     const meta=document.createElement('div');meta.className='monitor-event-meta';
-    const source=document.createElement('span');source.textContent=monitorSourceText(event);
     const time=document.createElement('span');time.textContent=event.time||monitorTimeText(event.at);
-    meta.append(source,time);
+    meta.append(time);
     item.append(badge,meta,title,summary);
     fragment.append(item);
   }
@@ -2235,8 +2219,6 @@ function renderSignalMonitor(monitor,s){
     clear.disabled=monitorClearPending||ws?.readyState!==1||!(monitor.event_count>0);
     clear.textContent=monitorClearPending?'正在清空…':'清空识别历史';
   }
-  renderMonitorSource('A',s,s?.channels||[],enabled);
-  renderMonitorSource('B',s,s?.channels||[],enabled);
   const signature=[monitor.revision,monitor.available,monitor.enabled,monitor.event_count].join(':');
   if(signature!==monitorRenderSignature){
     monitorRenderSignature=signature;
