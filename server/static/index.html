@@ -93,7 +93,7 @@ a:hover{text-decoration:underline}
 .card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
 .card-title{font-size:17px;font-weight:700;letter-spacing:-.015em;margin:0}
 .card-kicker{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--tertiary);margin-bottom:5px}
-.hero-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,.65fr);gap:18px;margin-bottom:18px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin-bottom:18px}
 .content-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(400px,.75fr);gap:18px;align-items:start}
 .stack{display:grid;gap:18px;min-width:0}
 .status-hero{min-height:290px;display:flex;flex-direction:column;justify-content:space-between}
@@ -116,16 +116,6 @@ a:hover{text-decoration:underline}
 .meter>div{height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,#30d158,#ffcc00,#ff9f0a);transition:width .24s ease}
 .hero-details{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:18px;font-size:12px;color:var(--tertiary)}
 .radio-error{margin:7px 0 0}
-.ptt-card{display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(165deg,rgba(255,255,255,.86),rgba(255,255,255,.62));min-height:290px}
-:root[data-theme="dark"] .ptt-card{background:linear-gradient(165deg,var(--surface-solid),rgba(28,28,30,.68))}
- .ptt-head-row{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.ptt-title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.ptt-head-actions{display:flex;align-items:center;gap:6px;min-width:0}
-.ptt-head-actions .secondary{min-height:34px;padding:7px 10px;font-size:11.5px;white-space:nowrap}
-.ptt-vfo-group{display:inline-flex;align-items:center;gap:4px;padding:3px;border:1px solid var(--separator);border-radius:13px;background:var(--surface-2);min-width:0}
-.ptt-vfo-group label{display:inline-flex;align-items:center;gap:4px;min-height:27px;padding:3px 6px;border-radius:10px;font-size:10.5px;font-weight:650;color:var(--secondary);cursor:pointer;white-space:nowrap}
-.ptt-vfo-group label:has(input:checked){background:var(--bg-elevated);color:var(--label);box-shadow:0 1px 0 rgba(255,255,255,.5) inset}
-.ptt-vfo-group input{width:15px;height:15px;accent-color:var(--tint)}
 .ptt-action-grid{display:grid;grid-template-columns:minmax(0,4fr) minmax(88px,1fr);gap:10px;align-items:stretch}
 .ptt-voice-inline{min-width:0;display:grid;grid-template-rows:auto minmax(46px,1fr);gap:5px}
 .ptt-voice-inline label{font-size:11.5px;font-weight:650;color:var(--secondary);white-space:nowrap}
@@ -388,7 +378,7 @@ html{scroll-behavior:smooth}
   .device-grid{grid-template-columns:1fr 1fr}
   .tailscale-layout{grid-template-columns:1fr}
   .tailscale-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .status-hero,.ptt-card{min-height:auto}
+  .status-hero{min-height:auto}
 }
 @media (max-width:620px){
   .shell{width:min(100% - 24px,1240px);padding-top:calc(10px + env(safe-area-inset-top))}
@@ -530,7 +520,7 @@ body::before{display:none}
 .card-head{align-items:flex-start;gap:14px}
 .card-kicker{font-size:10px;font-weight:750;letter-spacing:.095em;color:var(--tint)}
 .card-title{font-size:22px;letter-spacing:-.03em;line-height:1.18}
-.hero-grid{grid-template-columns:minmax(0,1.45fr) minmax(320px,.8fr);gap:12px}
+.hero-grid{grid-template-columns:minmax(0,1fr);gap:12px}
 .control-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
 .control-grid-single{grid-template-columns:minmax(0,1fr)}
 .status-hero{
@@ -593,6 +583,26 @@ body::before{display:none}
 .live-channel.receiving{border-color:rgba(48,209,88,.55);box-shadow:0 0 0 2px rgba(48,209,88,.14)}
 .live-channel.receiving .live-role,.live-channel.receiving .live-meter-row strong{color:#248a3d}
 .live-channel.single-watch-active{border-style:solid;border-color:rgba(0,122,255,.58);background:rgba(10,132,255,.16);box-shadow:0 0 0 2px rgba(10,132,255,.13)}
+/* Transmit must read as red, and must win over the watch/receive colours. */
+.live-channel.transmitting,
+.live-channel.transmitting.receiving,
+.live-channel.transmitting.watch-active,
+.live-channel.transmitting.primary-watch,
+.live-channel.transmitting.single-watch-active{
+  border-style:solid;border-color:rgba(215,0,21,.78);background:rgba(215,0,21,.14);
+  box-shadow:0 0 0 2px rgba(215,0,21,.20),0 10px 26px rgba(215,0,21,.18);
+}
+.live-channel.transmitting .live-role,
+.live-channel.transmitting .live-channel-head strong,
+.live-channel.transmitting .live-channel-head span,
+.live-channel.transmitting .live-meter-row strong{color:#d70015}
+.live-channel.transmitting .live-role{font-weight:750}
+.live-pick{display:inline-flex;align-items:center;justify-content:center;min-width:26px;min-height:26px;margin:-5px -5px -5px 0;border-radius:8px;cursor:pointer;position:relative;z-index:2}
+.live-pick input{width:17px;height:17px;margin:0;accent-color:#d70015;cursor:pointer}
+.live-pick input:disabled{cursor:not-allowed;opacity:.55}
+.live-ptt-block{margin-top:10px}
+.ptt-states{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.ptt-states .status-pill{width:auto;min-width:0}
 @media (max-width:760px){
   .live-channel-grid{grid-template-columns:1fr}
   .live-frequency-grid{grid-template-columns:1fr 1fr}
@@ -600,10 +610,6 @@ body::before{display:none}
   .live-channel-actions .secondary{width:auto}
 }
 .meter{height:7px;background:var(--surface-2)}
-.ptt-card{
-  min-height:312px;padding:26px;
-  background:var(--surface-solid);
-}
 .ptt-button{
   min-height:104px;border:1px solid rgba(215,0,21,.15);border-radius:22px;
   color:#fff;background:linear-gradient(180deg,#ff4b43,#d70015);
@@ -654,7 +660,7 @@ dialog{border-radius:26px}
 @media (max-width:760px){
   .shell{width:min(100% - 28px,1180px)}
   .hero-grid,.control-grid{grid-template-columns:1fr}
-  .status-hero,.ptt-card{min-height:auto}
+  .status-hero{min-height:auto}
   .device-grid{grid-template-columns:1fr 1fr}
 }
 @media (max-width:680px){
@@ -669,7 +675,6 @@ dialog{border-radius:26px}
   .status-hero{padding:24px}
   .freq{margin-top:18px;font-size:clamp(42px,13vw,60px)}
   .freq small{display:inline;margin:0 0 0 5px}
-  .ptt-card{padding:22px}
   .ptt-button{min-height:92px}
   .audio-controls,.fields,.device-grid,.manage-grid,.tailscale-meta{grid-template-columns:1fr}
   .audio-diagnostics{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -685,10 +690,10 @@ dialog{border-radius:26px}
   .freq{font-size:40px}
 }
 @media (orientation:landscape) and (max-height:520px){
-  .hero-grid,.control-grid{grid-template-columns:minmax(0,1.35fr) minmax(300px,.65fr)}
+  .hero-grid,.control-grid{grid-template-columns:minmax(0,1fr)}
   .live-channel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .status-hero,.ptt-card{min-height:auto}
-  .status-hero,.ptt-card,.card{padding:18px}
+  .status-hero{min-height:auto}
+  .status-hero,.card{padding:18px}
   .live-status-row{align-items:center;gap:8px 12px}
   .status-hero .live-status-pills{width:100%;margin-left:0}
   .app-tabbar{width:100%;margin-bottom:12px}
@@ -710,16 +715,10 @@ dialog{border-radius:26px}
 /* Mobile one-screen channel editor and compact Live/PTT layout. */
 @media (max-width:680px){
   .control-panel .hero-grid,.control-panel .control-grid{gap:2px}
-  .control-panel .ptt-head-row{gap:6px}
-  .control-panel .ptt-head-actions{width:100%;justify-content:flex-start;gap:4px}
-  .control-panel .ptt-head-actions .secondary{min-height:31px;padding:5px 7px;font-size:10.5px}
-  .control-panel .ptt-vfo-group{gap:2px;padding:2px}
-  .control-panel .ptt-vfo-group label{min-height:27px;padding:3px 5px;font-size:10px}
   .status-hero{padding:12px;border-radius:20px}
   .live-toolbar{gap:6px;margin-top:8px}
   .live-toolbar .secondary{min-height:30px;padding:5px 8px;font-size:10.5px}
   .channel-lock-note{margin-top:4px;font-size:9.5px;line-height:1.35}
-  .ptt-card{padding:12px;border-radius:20px}
   .channels-panel{display:grid;min-height:calc(100dvh - 112px - env(safe-area-inset-top));align-content:start;overflow:hidden}
   .channels-panel .tab-panel,.channels-panel .control-grid,.channels-panel .stack{gap:0}
   #channelsSection{display:grid;grid-template-rows:auto auto auto auto 1fr auto auto;gap:5px;padding:10px;border-radius:18px;overflow:visible}
@@ -769,10 +768,10 @@ dialog{border-radius:26px}
 
 /* v0.2.28 layout and control refinements */
 .control-panel{grid-template-columns:minmax(0,1fr);gap:3px}
-.control-panel .hero-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-bottom:0;align-items:stretch}
+.control-panel .hero-grid{grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:0;align-items:stretch}
 #radioerror:empty{display:none}
 .hero-grid{align-items:stretch}
-.status-hero,.ptt-card{height:auto}
+.status-hero{height:auto}
 .live-status-pills{display:grid!important;grid-template-columns:1fr;gap:5px;width:100%;margin-left:0}
 .live-status-line{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;min-width:0}
 .live-status-line.status-line-sub{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -826,7 +825,7 @@ dialog{border-radius:26px}
  .app-tab{min-height:43px;padding:3px 2px;flex-direction:row;font-size:9.5px;gap:2px}
  .app-tab svg{width:14px;height:14px}
  .control-panel .hero-grid{grid-template-columns:minmax(0,1fr)!important;gap:3px!important}
- .control-panel .status-hero,.control-panel .ptt-card{padding:11px;border-radius:19px}
+
  .control-panel .live-status-line{gap:3px}
  .control-panel .live-status-line.status-line-sub{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
  .control-panel .live-status-line .status-pill{min-height:24px;padding:2px 4px;gap:4px;font-size:9px}
@@ -835,8 +834,6 @@ dialog{border-radius:26px}
  .live-status-line.status-line-sub{grid-template-columns:repeat(4,minmax(0,1fr))}
  .live-channel-grid{margin-top:4px;gap:4px}
  .live-channel{padding:7px}
- .ptt-head-row{gap:2px}
- .ptt-head-actions{gap:3px!important}
  .ptt-action-grid{margin-top:0;grid-template-columns:minmax(0,4fr) minmax(70px,1fr)}
  .ptt-voice-inline select{min-height:82px;font-size:9.5px}
  .ptt-button{min-height:82px!important;font-size:15px}
@@ -860,8 +857,15 @@ dialog{border-radius:26px}
 }
 body:has(#panel-channels:not([hidden])){overflow:hidden}
 body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
+/* Desktop: keep the merged console compact, channels left and transmit right. */
+@media (min-width:980px){
+  .control-panel .status-hero>div{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,.75fr);gap:14px 16px;align-items:start}
+  #liveStatusGrid,.live-toolbar,#dualWatchNote{grid-column:1/-1}
+  .live-channel-grid{margin-top:0}
+  .live-ptt-block{margin-top:0}
+}
 @media (orientation:landscape) and (max-height:520px){
- .hero-grid{grid-template-columns:minmax(0,1.25fr) minmax(320px,.75fr)!important;align-items:stretch}
+ .hero-grid{grid-template-columns:minmax(0,1fr)!important;align-items:stretch}
  .live-channel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .live-status-line{grid-template-columns:repeat(3,minmax(0,1fr))}
  .live-status-line.status-line-sub{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -937,8 +941,10 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
         <div class="live-channel-grid" id="liveChannelGrid">
           <article class="live-channel" id="liveTxCard" role="button" tabindex="0" aria-label="A 路守候信道，双守候关闭时可切换为当前单守线路">
             <div class="live-channel-top">
-              <span></span>
               <span class="live-role">A 路</span>
+              <label class="live-pick" for="liveTxRadio0" title="设为 PTT 发射线路">
+                <input type="radio" id="liveTxRadio0" name="liveTxChannel" value="A">
+              </label>
             </div>
             <div class="live-channel-head">
               <strong id="liveTxName">等待电台</strong>
@@ -959,8 +965,10 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
           </article>
           <article class="live-channel" id="liveRxCard" role="button" tabindex="0" aria-label="B 路守候信道，双守候关闭时可切换为当前单守线路">
             <div class="live-channel-top">
-              <span></span>
               <span class="live-role">B 路</span>
+              <label class="live-pick" for="liveTxRadio1" title="设为 PTT 发射线路">
+                <input type="radio" id="liveTxRadio1" name="liveTxChannel" value="B">
+              </label>
             </div>
             <div class="live-channel-head">
               <strong id="liveRxName">等待电台</strong>
@@ -980,83 +988,59 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
             </div>
           </article>
         </div>
+        <div class="live-ptt-block">
+          <div class="ptt-action-grid">
+            <button class="ptt-button" id="ptt" type="button" disabled>按住讲话 · PTT</button>
+            <div class="ptt-voice-inline">
+              <select id="voiceEffect" aria-label="选择变声效果" disabled>
+                <option value="original">原声</option>
+                <option value="sweetA">甜蜜女生 A · 自然清亮</option>
+                <option value="sweetB">甜蜜女生 B · 柔甜明亮</option>
+                <option value="sweetC">甜蜜女生 C · 年轻甜妹</option>
+                <option value="sweetD">甜蜜女生 D · 声腔微收</option>
+                <option value="loliA">萝莉音 A · 软甜萝莉</option>
+                <option value="loliB">萝莉音 B · 清脆萝莉</option>
+                <option value="matureA">御姐音 A · 温柔御姐</option>
+                <option value="matureB">御姐音 B · 气质御姐</option>
+                <option value="deepA">低沉男声 A · 自然沉稳</option>
+                <option value="deepB">低沉男声 B · 厚重成熟</option>
+                <option value="deepC">低沉男声 C · 电台低音</option>
+                <option value="deepD">低沉男声 D · 声腔微放</option>
+              </select>
+            </div>
+          </div>
+          <p class="ptt-hint" id="txhint">等待服务器与电台就绪</p>
+          <div class="ptt-states">
+            <span class="status-pill plain" id="pttPrepare"><span class="dot"></span><span>等待准备</span></span>
+            <span class="status-pill plain" id="pttPermission"><span class="dot"></span><span>只读</span></span>
+          </div>
+          <p class="message ptt-message" id="message" role="status"></p>
+          <section class="voice-tools" aria-label="文字转语音与摩尔斯试听" hidden>
+            <div class="voice-tools-head">
+              <div><span class="card-kicker">Text tools</span><strong>文字播报与摩尔斯</strong></div>
+              <span class="tool-safety">仅生成试听，不触发 PTT</span>
+            </div>
+            <div class="voice-tool-row">
+              <input class="input" id="ttsText" maxlength="240" placeholder="输入要试听的文字（最多 240 字）" autocomplete="off">
+              <select id="ttsVoice" aria-label="选择文字转语音模板">
+                <option value="xiaoxiao">晓晓 · 自然女声</option>
+                <option value="xiaoyi">晓伊 · 年轻女声</option>
+                <option value="yunxi">云希 · 清朗男声</option>
+                <option value="yunjian">云健 · 低沉男声</option>
+              </select>
+              <button class="secondary" id="ttsPreview" type="button">试听语音</button>
+            </div>
+            <div class="voice-tool-row">
+              <input class="input" id="morseText" maxlength="80" placeholder="输入英文字母、数字或常用符号" autocomplete="off" spellcheck="false">
+              <button class="secondary" id="morseEncode" type="button">转摩尔斯</button>
+              <button class="secondary" id="morsePlay" type="button" disabled>试听电码</button>
+            </div>
+            <div class="morse-output" id="morseOutput" aria-live="polite">输入内容后生成摩尔斯电码。</div>
+            <p class="message voice-tool-message" id="voiceToolMessage" role="status"></p>
+          </section>
+        </div>
       </div>
       <p id="radioerror" class="error radio-error" role="alert" style="margin:8px 0 0"></p>
-    </article>
-
-    <article class="card ptt-card">
-      <div>
-        <div class="ptt-head-row">
-          <div class="ptt-title-row">
-            <div>
-              <div class="card-kicker">Transmit</div>
-              <h2 class="card-title">远程讲话</h2>
-            </div>
-          </div>
-          <div class="ptt-head-actions">
-            <button class="secondary" id="preparePtt" type="button" disabled>准备发射</button>
-            <div class="ptt-vfo-group" role="radiogroup" aria-label="PTT 主发射选择">
-              <label for="liveTxRadio0">
-                <input type="radio" id="liveTxRadio0" name="liveTxChannel" value="A" checked>
-                <span id="liveTxRadio0Label">主发射 A</span>
-              </label>
-              <label for="liveTxRadio1">
-                <input type="radio" id="liveTxRadio1" name="liveTxChannel" value="B">
-                <span id="liveTxRadio1Label">备发射 B</span>
-              </label>
-            </div>
-          </div>
-        </div>
-        <div class="live-status-pills" style="justify-content:flex-start;margin:10px 0 14px">
-          <span class="status-pill plain" id="pttPrepare"><span class="dot"></span><span>等待准备</span></span>
-          <span class="status-pill plain" id="pttPermission"><span class="dot"></span><span>只读</span></span>
-        </div>
-                <div class="ptt-action-grid">
-          <button class="ptt-button" id="ptt" type="button" disabled>按住讲话 · PTT</button>
-          <div class="ptt-voice-inline">
-            <select id="voiceEffect" aria-label="选择变声效果" disabled>
-              <option value="original">原声</option>
-              <option value="sweetA">甜蜜女生 A · 自然清亮</option>
-              <option value="sweetB">甜蜜女生 B · 柔甜明亮</option>
-              <option value="sweetC">甜蜜女生 C · 年轻甜妹</option>
-              <option value="sweetD">甜蜜女生 D · 声腔微收</option>
-              <option value="loliA">萝莉音 A · 软甜萝莉</option>
-              <option value="loliB">萝莉音 B · 清脆萝莉</option>
-              <option value="matureA">御姐音 A · 温柔御姐</option>
-              <option value="matureB">御姐音 B · 气质御姐</option>
-              <option value="deepA">低沉男声 A · 自然沉稳</option>
-              <option value="deepB">低沉男声 B · 厚重成熟</option>
-              <option value="deepC">低沉男声 C · 电台低音</option>
-              <option value="deepD">低沉男声 D · 声腔微放</option>
-            </select>
-          </div>
-        </div>
-        <p class="ptt-hint" id="txhint">等待服务器与电台就绪</p>
-        <section class="voice-tools" aria-label="文字转语音与摩尔斯试听">
-          <div class="voice-tools-head">
-            <div><span class="card-kicker">Text tools</span><strong>文字播报与摩尔斯</strong></div>
-            <span class="tool-safety">仅生成试听，不触发 PTT</span>
-          </div>
-          <div class="voice-tool-row">
-            <input class="input" id="ttsText" maxlength="240" placeholder="输入要试听的文字（最多 240 字）" autocomplete="off">
-            <select id="ttsVoice" aria-label="选择文字转语音模板">
-              <option value="xiaoxiao">晓晓 · 自然女声</option>
-              <option value="xiaoyi">晓伊 · 年轻女声</option>
-              <option value="yunxi">云希 · 清朗男声</option>
-              <option value="yunjian">云健 · 低沉男声</option>
-            </select>
-            <button class="secondary" id="ttsPreview" type="button">试听语音</button>
-          </div>
-          <div class="voice-tool-row">
-            <input class="input" id="morseText" maxlength="80" placeholder="输入英文字母、数字或常用符号" autocomplete="off" spellcheck="false">
-            <button class="secondary" id="morseEncode" type="button">转摩尔斯</button>
-            <button class="secondary" id="morsePlay" type="button" disabled>试听电码</button>
-          </div>
-          <div class="morse-output" id="morseOutput" aria-live="polite">输入内容后生成摩尔斯电码。</div>
-          <p class="message voice-tool-message" id="voiceToolMessage" role="status"></p>
-        </section>
-      </div>
-      <p class="message ptt-message" id="message" role="status"></p>
     </article>
   </div>
   </section>
@@ -1486,8 +1470,11 @@ function commandBusy(value){
   const target=(s.channels||[]).find(c=>c.id===selected);
   const tuneButton=$('tune');if(tuneButton)tuneButton.disabled=disabled||!target||!!target.frequency_locked;
   const dualWatchButton=$('dualWatch');if(dualWatchButton)dualWatchButton.disabled=disabled;
-  for(const id of ['liveTxChannelSelect','liveTxChannelApply','liveTxRadio0','liveTxRadio1']){
+  for(const id of ['liveTxChannelSelect','liveTxChannelApply']){
     const el=$(id);if(el)el.disabled=disabled||!((s.channels||[]).length);
+  }
+  for(const id of ['liveTxRadio0','liveTxRadio1']){
+    const el=$(id);if(el)el.disabled=disabled;
   }
   const channelControlsDisabled=disabled||!((s.channels||[]).length);
   for(const id of ['liveRxChannelSelect','liveRxChannelApply'])$(id).disabled=channelControlsDisabled;
@@ -1589,7 +1576,7 @@ $('channel').addEventListener('change',()=>{
 function audioEngineLabel(){
   const state=context?.state;
   if(!state)return '未启动';
-  if(isAppleMobile()&&preparingPTT)return '正在准备发射';
+  if(isAppleMobile()&&preparingPTT)return '正在准备麦克风';
   if(isAppleMobile()&&awaitingCapture)return '正在申请麦克风';
   if(isAppleMobile()&&pttPrepared&&!held)return state==='running'?'发射已准备':'发射已备好';
   if(isAppleMobile()&&held&&state==='running')return '正在发射';
@@ -1966,16 +1953,12 @@ function discardPTTPreparation(){
   cleanupVoiceEffect();stopPreparedMic();
 }
 function updatePttPrepareUI(){
-  const button=$('preparePtt');
-  if(!button)return;
-  let label='等待准备',kind='plain',buttonText='准备发射';
-  if(preparingPTT){label='正在准备';kind='warn';buttonText='正在准备';}
-  else if(pttPrepared&&micActive()){label='已准备';kind='good';buttonText='重新准备';}
-  else if(pttPrepareError){label='未准备';kind='bad';buttonText='重新准备';}
-  else{label='未准备';kind='warn';buttonText='准备发射';}
+  let label='等待准备',kind='plain';
+  if(preparingPTT){label='正在准备麦克风';kind='warn';}
+  else if(pttPrepared&&micActive()){label='麦克风已准备';kind='good';}
+  else if(pttPrepareError){label='未准备';kind='bad';}
+  else{label='未准备';kind='warn';}
   setPill('pttPrepare',label,kind);
-  button.textContent=buttonText;
-  button.disabled=preparingPTT||held||starting||awaitingCapture||ws?.readyState!==1||!radioState?.ready||!radioState.tx_enabled;
 }
 async function preparePTTAudio({fromPress=false}={}){
   if(pttPrepared&&micActive()&&context&&node)return true;
@@ -2072,7 +2055,6 @@ async function press(e){
   }
 }
 $('voiceEffect').onchange=()=>{const label=$('voiceEffect').selectedOptions[0]?.text||'原声';message(label==='原声'?'原声将在下一次按住 PTT 时生效':'变声「'+label+'」将在下一次按住 PTT 时生效');};
-$('preparePtt').onclick=()=>preparePTTAudio();
 $('ptt').onpointerdown=press;
 ['pointerup','pointercancel','lostpointercapture'].forEach(event=>$('ptt').addEventListener(event,()=>release()));
 window.addEventListener('pointerup',()=>{if(held)release();});
@@ -2298,8 +2280,8 @@ function render(s){
   const receivingA=(dualWatch&&!sameWatchChannel&&inRx&&rxSide==='A')||(!dualWatch&&inRx&&singleWatchSide==='A');
   const receivingB=(dualWatch&&!sameWatchChannel&&inRx&&rxSide==='B')||(!dualWatch&&inRx&&singleWatchSide==='B');
   const txSide=(s.tx_side==='A'||s.tx_side==='B')?s.tx_side:(dualWatch?(selectedVfo===2?'B':'A'):singleWatchSide);
-  setLiveChannelCard('liveTx',current,(dualWatch?'A 路'+(txSide==='A'?' · PTT 主发射':''):(singleWatchSide==='A'?'A 路 · 当前单守 · PTT 主发射':'A 路 · 备用'))+(receivingA?' · 正在接收':''));
-  setLiveChannelCard('liveRx',received,(dualWatch?'B 路'+(txSide==='B'?' · PTT 主发射':''):(singleWatchSide==='B'?'B 路 · 当前单守 · PTT 主发射':'B 路 · 备用'))+(receivingB?' · 正在接收':''));
+  setLiveChannelCard('liveTx',current,(dualWatch?(txSide==='A'?'PTT 主发射':'守候'):(singleWatchSide==='A'?'当前单守 · PTT 主发射':'备用'))+(receivingA?' · 正在接收':''));
+  setLiveChannelCard('liveRx',received,(dualWatch?(txSide==='B'?'PTT 主发射':'守候'):(singleWatchSide==='B'?'当前单守 · PTT 主发射':'备用'))+(receivingB?' · 正在接收':''));
   syncLiveChannelSelect('liveTxChannelSelect',channels,displayChannelA,'A');
   syncLiveChannelSelect('liveRxChannelSelect',channels,displayChannelB??rxReported,'B');
   for(const [id,side] of [['liveTxCard','A'],['liveRxCard','B']]){
@@ -2313,17 +2295,17 @@ function render(s){
   }
   $('liveTxCard').classList.toggle('receiving',receivingA);
   $('liveRxCard').classList.toggle('receiving',receivingB);
+  const txHot=!!r.is_in_tx||(held&&!starting);
+  $('liveTxCard').classList.toggle('transmitting',txHot&&txSide==='A');
+  $('liveRxCard').classList.toggle('transmitting',txHot&&txSide==='B');
   const liveControlsDisabled=ws?.readyState!==1||!s.ready||!!s.remote_ptt||!!r.is_in_tx||commandPending||!channels.length;
   for(const element of [$('liveTxChannelSelect'),$('liveTxChannelApply'),$('liveTxRadio0'),$('liveTxRadio1'),$('liveRxChannelSelect'),$('liveRxChannelApply')]){
     element.disabled=liveControlsDisabled;
   }
   $('liveTxRadio0').checked=txSide!=='B';
   $('liveTxRadio1').checked=txSide==='B';
-  $('liveTxRadio0Label').textContent=dualWatch?'主发射 A':'守候 A';
-  $('liveTxRadio1Label').textContent=dualWatch?'备发射 B':'守候 B';
   for(const radio of [$('liveTxRadio0'),$('liveTxRadio1')]){
-    radio.disabled=liveControlsDisabled||!dualWatch;
-    radio.title=dualWatch?'选择 PTT 主发射 VFO':'单守模式下发射跟随当前守候线路，点击 A/B 卡片即可切换';
+    radio.title=dualWatch?'设为 PTT 发射线路':'点击即切换单守线路，发射跟随该线路';
   }
   const rxSideText=!dualWatch?(inRx?'正在接收 '+singleWatchSide:'单守 '+singleWatchSide):sameWatchChannel?'A/B 同信道':!inRx?'等待接收'
     :rxSide==='A'?'正在接收 A':rxSide==='B'?'正在接收 B':'接收侧未知';
@@ -2542,8 +2524,12 @@ for(const radio of [$('liveTxRadio0'),$('liveTxRadio1')]){
     if(!radio.checked||commandPending)return;
     const vfo=radio.value;
     try{
-      if(!radioState?.ready)throw Error('请等待电台就绪后再选择 PTT VFO');
-      commandBusy(true);commandMessage('正在把 PTT 主发射切换到 VFO '+vfo+'…');
+      if(!radioState?.ready)throw Error('请等待电台就绪后再选择发射线路');
+      if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能切换发射线路，请松开 PTT 后再试');
+      // Single watch has one firmware working slot: picking a line must move
+      // receive and transmit together, which is the card switch, not a VFO write.
+      if(!radioState.dual_watch){switchSingleWatchLine(vfo);return;}
+      commandBusy(true);commandMessage('正在把 PTT 主发射切换到 '+vfo+' 路…');
       send({type:'select_tx_vfo',vfo});
     }catch(error){commandBusy(false);commandMessage(error.message,true);}
   });
@@ -2812,7 +2798,7 @@ $('tsCopy').onclick=async()=>{
   catch(error){systemMessage('复制失败：'+error.message,true);}
 };
 
-const RECORDING_DIRECTIONS={rx:{title:'电台接收',badge:'RX'},tx:{title:'远程讲话',badge:'TX'}};
+const RECORDING_DIRECTIONS={rx:{title:'电台接收',badge:'RX'},tx:{title:'本机发射',badge:'TX'}};
 function recordingClockPart(value){return String(value).padStart(2,'0');}
 function recordingLocalDateKey(date){return date.getFullYear()+'-'+recordingClockPart(date.getMonth()+1)+'-'+recordingClockPart(date.getDate());}
 function recordingSourceLabel(source){
