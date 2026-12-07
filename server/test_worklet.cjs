@@ -26,8 +26,8 @@ for(const rate of [32000,48000]){
 
   const jitter=new Processor();jitter.port.onmessage({data:{type:'listen',active:true}});
   jitter.port.onmessage({data:{type:'rx',pcm:new Int16Array(32000).fill(10000).buffer}});
-  assert.equal(jitter.queued,2560,'a one-second burst keeps the latest 80ms instead of clearing all audio');
-  assert.equal(jitter.skippedMs,920);
+  assert.equal(jitter.queued,7680,'a one-second burst is trimmed to the 240ms safety buffer instead of clearing all audio');
+  assert.equal(jitter.skippedMs,760);
   jitter.port.onmessage({data:{type:'mode',mode:'realtime'}});
   assert.equal(jitter.queued,1280,'changing to low latency immediately catches up to 40ms');
   for(let i=0;i<rate/128;i++)jitter.process([],[[new Float32Array(128)]]);
@@ -51,8 +51,23 @@ for(const rate of [32000,48000]){
   assert(trim.playing,'a single 100ms packet must start playback without an underrun');
   trim.port.onmessage({data:{type:'rx',pcm:new Int16Array(32000).fill(9000).buffer}});
   assert(trim.playing,'catching up on a backlog must keep playing instead of muting again');
-  assert.equal(trim.queued,2560,'catch-up must trim the backlog down to the buffer target');
+  assert.equal(trim.queued,7680,'catch-up must trim the backlog down to the safety buffer');
   assert(trim.skippedMs>500,'catch-up must report the audio it skipped');
+
+  // Two transmissions back to back: the next one often arrives as a short burst
+  // right after the end marker. Its head must never be trimmed, otherwise the
+  // listener hears the first words played fast or cut away.
+  const next=new Processor();next.port.onmessage({data:{type:'listen',active:true}});
+  const runMs=ms=>{for(let i=0;i<Math.ceil(rate*ms/1000/128);i++)next.process([],[[new Float32Array(128)]]);};
+  for(let i=0;i<30;i++){next.port.onmessage({data:{type:'rx',pcm:new Int16Array(640).fill(9000).buffer}});runMs(20);}
+  next.port.onmessage({data:{type:'end'}});
+  runMs(150);
+  const beforeNext=next.playedSamples;
+  for(let i=0;i<10;i++)next.port.onmessage({data:{type:'rx',pcm:new Int16Array(640).fill(9000).buffer}});
+  assert.equal(next.skippedMs,0,'a 200ms burst at the start of the next transmission must be buffered, not trimmed');
+  runMs(200);
+  assert.equal(next.skippedMs,0,'the head of the next transmission must keep playing');
+  assert(next.playedSamples-beforeNext>0,'the next transmission must actually be heard');
 
   // The adaptive target must be able to shrink again, and must reset between
   // transmissions, otherwise every burst adds permanent delay.
@@ -200,7 +215,7 @@ assert.match(uiScript, /ws\.onopen=\(\)=>\{[\s\S]*?loadFiles\(\);[\s\S]*?\};/, '
 assert.ok(!uiScript.split('\n').some(line=>line.includes('setInterval')&&(line.includes('loadFiles')||line.includes('/recordings'))), 'recordings must not be polled on a timer');
 const recordingRefreshCallLines=uiScript.split('\n').map(line=>line.trim()).filter(line=>line.includes('scheduleRecordingRefresh')&&!line.startsWith('function ')&&!line.includes('recordingRefreshPending'));
 assert.deepEqual(recordingRefreshCallLines,[
-  "else if(data.type==='audio_end'){node.port.postMessage({type:'end'});scheduleRecordingRefresh();}",
+  "else if(data.type==='audio_end'){node.port.postMessage({type:'end'});flushDirectBacklog();scheduleRecordingRefresh();}",
   'if(recordingWasReceiving&&!receiving)scheduleRecordingRefresh();',
   'if(recordingWasTransmitting&&!transmitting)scheduleRecordingRefresh();',
   'if(!active){held=false;cleanupVoiceEffect();if(wasActive)scheduleRecordingRefresh();}'

@@ -1686,6 +1686,13 @@ function stopDirectPlayback(){
   }
   directPlaybackNodes.clear();rxPlayAt=0;
 }
+function flushDirectBacklog(){
+  // A finished transmission must not leak its buffered tail into the next one.
+  // Once the backlog passes this bound, the next utterance would be scheduled
+  // behind it and then cut by the 1.2 s guard mid-sentence.
+  if(!isAppleMobile()||!context||context.state!=='running')return;
+  if(rxPlayAt-context.currentTime>.25)stopDirectPlayback();
+}
 function scheduleDirectRx(payload){
   if(rxMuted||!isAppleMobile()||!context||context.state!=='running')return false;
   try{
@@ -1734,7 +1741,9 @@ function drawAudioInfo(){
     }else{badge='等待声音';kind='warn';detail='音频已连接，还没有收到电台音频';}
   }
   if(webRtt!==null)detail+=' · 网页往返 '+webRtt+' ms';
-  if(listening&&stats.ms)detail+=' · 缓冲 '+stats.ms+' ms';
+  if(listening&&isAppleMobile())detail+=' · 直推播放';
+  else if(listening&&stats.ms)detail+=' · 缓冲 '+stats.ms+' ms';
+  if(listening&&!isAppleMobile()&&stats.skippedMs)detail+=' · 跳过 '+stats.skippedMs+' ms';
   if(audioDeliveryError)detail+=' · '+audioDeliveryError;
   $('audioinfo').textContent=detail;
   setPill('audioBadge',badge,kind);
@@ -1814,7 +1823,7 @@ function connectAudio(resetStats=true){
       node.port.postMessage({type:'format',codec:data.codec,rate:data.rate});
       node.port.postMessage({type:'mode',mode:$('audiomode').value});
     }
-    else if(data.type==='audio_end'){node.port.postMessage({type:'end'});scheduleRecordingRefresh();}
+    else if(data.type==='audio_end'){node.port.postMessage({type:'end'});flushDirectBacklog();scheduleRecordingRefresh();}
   };
   socket.onclose=event=>{
     if(socket!==audioWS)return;
@@ -1836,7 +1845,7 @@ async function setupAudio({capture=false}={}){
   }
   if(!node&&!audioSetupPromise){
     audioSetupPromise=(async()=>{
-      await context.audioWorklet.addModule('/pcm-worklet.js?v=20261208-audio8');
+      await context.audioWorklet.addModule('/pcm-worklet.js?v=20261208-audio9');
       node=new AudioWorkletNode(context,'radio-pcm',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
       playbackGain=context.createGain();
       playbackGain.gain.value=rxMuted?0:(isAppleMobile()?0:1);

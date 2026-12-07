@@ -31,7 +31,7 @@ class RadioPCM extends AudioWorkletProcessor {
     this.rxPackets=0;this.rxSamples=0;this.playedSamples=0;
     this.levelEnergy=0;this.levelSamples=0;this.levelPeak=0;
   }
-  clear(){this.queue=[];this.queued=0;this.position=0;this.phase=0;this.left=0;this.right=0;this.playing=false;this.ended=false;this.gain=0;this.lastOutput=0;this.smoothSamples=0;this.targetMs=this.baseTargetMs;}
+  clear(){this.queue=[];this.queued=0;this.position=0;this.phase=0;this.left=0;this.right=0;this.playing=false;this.ended=false;this.gain=0;this.lastOutput=0;this.smoothSamples=0;this.lastTrimPlayed=0;this.targetMs=this.baseTargetMs;}
   next(){
     if(!this.queue.length)return null;
     const value=this.queue[0][this.position++]/32768;this.queued--;
@@ -39,15 +39,23 @@ class RadioPCM extends AudioWorkletProcessor {
     return value;
   }
   catchUp(force=false){
-    const limit=this.rxRate*(force?this.targetMs:this.mode==='smooth'?180:140)/1000;
+    // Trimming drops the oldest queued audio, so it must stay rare and small:
+    // the head of a burst is usually the beginning of the next utterance, and a
+    // hard trim there is exactly what listeners report as "fast forward".
+    const limit=this.rxRate*(force?this.targetMs:this.mode==='smooth'?240:140)/1000;
     if(this.queued<=limit)return;
-    const keep=Math.ceil(this.rxRate*this.targetMs/1000);let remove=this.queued-keep;
+    const keep=Math.ceil(this.rxRate*(force?this.targetMs:this.mode==='smooth'?240:140)/1000);
+    const hard=this.queued>this.rxRate*(this.mode==='smooth'?.4:.25);
+    if(!force&&!hard&&this.playedSamples-this.lastTrimPlayed<this.rxRate*.1)return;
+    let remove=this.queued-keep;
+    if(!force&&!hard)remove=Math.min(remove,Math.ceil(this.rxRate*.02));
     this.skippedMs+=remove*1000/this.rxRate;
     while(remove>0&&this.queue.length){
       const count=Math.min(remove,this.queue[0].length-this.position);
       this.position+=count;this.queued-=count;remove-=count;
       if(this.position===this.queue[0].length){this.queue.shift();this.position=0;}
     }
+    this.lastTrimPlayed=this.playedSamples;
     // Keep playing through a backlog trim: restarting would mute 80 ms again
     // and add a fade-in click on every catch-up.
     if(!this.playing){this.phase=0;this.gain=0;}
@@ -67,7 +75,7 @@ class RadioPCM extends AudioWorkletProcessor {
     const output=outputs[0]?.[0];
     if(output&&this.ended&&!this.playing&&!this.queued){this.targetMs=this.baseTargetMs;this.smoothSamples=0;}
     if(output)for(let i=0;i<output.length;i++){
-      if(!this.playing&&(this.queued>=this.rxRate*this.targetMs/1000||(this.ended&&this.queued>0))){this.left=this.next();const right=this.next();this.right=right===null?this.left:right;this.playing=true;this.phase=0;this.gain=0;}
+      if(!this.playing&&(this.queued>=this.rxRate*this.targetMs/1000||(this.ended&&this.queued>=this.rxRate*.005))){this.left=this.next();const right=this.next();this.right=right===null?this.left:right;this.playing=true;this.phase=0;this.gain=0;}
       if(!this.playing){this.lastOutput*=.98;output[i]=Math.abs(this.lastOutput)<.00001?0:this.lastOutput;continue;}
       this.gain=Math.min(1,this.gain+1/(sampleRate*.002));
       output[i]=(this.left+(this.right-this.left)*this.phase)*this.gain;this.lastOutput=output[i];this.playedSamples++;
