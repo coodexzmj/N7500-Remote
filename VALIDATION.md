@@ -1,9 +1,25 @@
 # 验证记录
 
 验证日期：2026-12-07
-发布版本：`0.2.30-n1`（服务端/网页 `0.2.30-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
+发布版本：`0.2.31-n1`（服务端/网页 `0.2.31-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.2.31 发射台并入 Live Radio
+
+```text
+PASS: 57 Python regression tests (test_radio)
+PASS: 11 Python regression tests (test_signal_monitor)
+PASS: Node worklet/page checks (merged console, line pickers, red TX state, hidden tools)
+PASS: headless Chrome 500px idle + transmitting and 1280px desktop rendering
+PASS: N1 /api/system reports 0.2.31-n1; gateway connected and ready; Tailscale online
+PASS: served page contains the merged transmit block and no 远程讲话 / 准备发射
+```
+
+- N1 部署前备份位于 `/data/n7500-server/backups/pre-0.2.31-n1-20261207-225133`；只覆盖 `app.py`、`static/index.html` 并只重启网页服务。
+- 部署后 SHA-256：`app.py` `DF589ECD2F329632C4ABA636CE4B9217C17C0378704C78082D56F39184A9DBA6`；`static/index.html` `3EB85344FB8CC902E2A0CFE0EA6A24D185FE73B38821D70558DEF56E9F1591A5`。
+- 渲染检查覆盖：手机宽度下 A/B 卡片右上角单选、PTT 与变声选择位于卡片内、发射时该线路卡片整体变红；桌面宽度下左信道右发射两列。
+- 现场待确认：真机按住 PTT 时红框出现与松开的恢复、单守下点选另一线路的切换手感。
 
 ## 0.2.30 修掉“后一段语音前半段快进”
 
