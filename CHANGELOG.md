@@ -13,6 +13,8 @@
 - **诊断：**接收信息里直接显示播放路径（直推播放 / 缓冲 x ms / 跳过 x ms），便于复验。
 - 页面对 `pcm-worklet.js` 的引用版本升到 `v=20261208-audio9`。
 - 回归：`test_radio` `57/57`、`test_signal_monitor` `11/11`、Node 页面/音频检查通过（新增“两段紧接 200 ms 突发不得裁剪”用例）。未触发真实 RF 发射。
+- 已部署至 N1（备份 `/data/n7500-server/backups/pre-0.2.30-n1-20261207-222428`，只重启网页服务）：`/api/system` 回读 `0.2.30-n1`，网关 connected/ready，Tailscale online，`ptt_active=false`，页面引用 `pcm-worklet.js?v=20261208-audio9`，三个文件 SHA-256 与源码一致。
+- 附带证据：0.2.29 上线后 N1 日志出现 5 次 `Single watch TX latch stale`（`radio=0 expected=1` 与 `radio=1 expected=0` 交替），说明真机固件在单守模式下确实不跟随 A/B 槽位交换，重同步路径每次都按预期触发。
 
 ## 0.2.29-n1 · 单守发射联动与接收听感修复
 

@@ -1,9 +1,26 @@
 # 验证记录
 
 验证日期：2026-12-07
-发布版本：`0.2.29-n1`（服务端/网页 `0.2.29-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
+发布版本：`0.2.30-n1`（服务端/网页 `0.2.30-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.2.30 修掉“后一段语音前半段快进”
+
+```text
+PASS: 57 Python regression tests (test_radio)
+PASS: 11 Python regression tests (test_signal_monitor)
+PASS: Node worklet/page checks, including the back-to-back transmission case
+PASS: N1 /api/system reports 0.2.30-n1; gateway connected and ready; Tailscale online
+PASS: N1 served page references pcm-worklet.js?v=20261208-audio9 and flushDirectBacklog
+PASS: deployed file SHA-256 matches the source tree
+```
+
+- 定位：播放端 `catchUp` 在队列超过 180 ms 时一次裁到 80 ms，丢弃的是队列头部，也就是紧接的下一段语音开头；段边界新包成批到达，因此每次都发生在第二段最前。
+- 录音不是原因：录音与播放拿的是同一份解码 PCM，录音直接写 WAV、不经过播放缓冲；回放 N1 录音即可对照。
+- N1 部署前备份位于 `/data/n7500-server/backups/pre-0.2.30-n1-20261207-222428`；只覆盖 `app.py`、`static/index.html`、`static/pcm-worklet.js` 并只重启网页服务。
+- 部署后 SHA-256：`app.py` `2039783C5D006F173451D049AAB9E180EF8D171F3218F0543B6E456DDCD1DBF6`；`static/index.html` `9EDF59C4D215E3CC15C7ACDE1AA5C16988461120CA61D81B90494D4FC4DD82E3`；`static/pcm-worklet.js` `530D901FB3146E5156263FFD394AF00BBDC5F15EE5C9820C1C704931D060560E`。
+- 0.2.29 上线后的 N1 日志记录到 5 次 `Single watch TX latch stale`，证实真机固件在单守模式下不跟随 A/B 槽位交换；单守发射仍需现场用空中信号确认最终效果。
 
 ## 0.2.29 单守发射联动与接收听感修复
 

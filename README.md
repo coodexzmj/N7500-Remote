@@ -180,7 +180,7 @@ Windows 使用 `gradlew.bat assembleDebug`。调试 APK 输出在 `android/app/b
 
 本发布前的本机与 N1 实机回归结果：
 
-- Python 3.13（含 audioop-lts）：`0.2.29-n1` 的 `57/57` + 信令 `11/11` 自动测试通过；Node 页面/音频工作线程检查通过；Python 语法编译通过。N1 已部署 `0.2.29-n1`，`/api/system` 回读版本一致，网关 connected / ready，Tailscale online，`tx_enabled=true` / `ptt_active=false`，页面引用 `pcm-worklet.js?v=20261208-audio8`。
+- Python 3.13（含 audioop-lts）：`0.2.30-n1` 的 `57/57` + 信令 `11/11` 自动测试通过；Node 页面/音频工作线程检查通过（含“两段紧接不得裁剪开头”用例）；Python 语法编译通过。N1 已部署 `0.2.30-n1`，`/api/system` 回读版本一致，网关 connected / ready，Tailscale online，`tx_enabled=true` / `ptt_active=false`，页面引用 `pcm-worklet.js?v=20261208-audio9`。
 - Python 3.12：`56/56` 项自动测试通过；Node 页面/音频工作线程检查通过；Python 语法编译通过。
 - 已实测 N1 登录、`/api/system`、`/api/morse` 和 `/api/tts`。服务端与网页版本为 `0.2.28-n1`；网关 connected / ready，Tailscale online 且 Serve 开启，`ptt_active=false`。
 - 网页最终文件 SHA-256 为 `068ED2BEFEE685AF76B0667AC82C6B0546AB48BE57949B01612F28F4ECDCCE6E`；本机 WebView 页为 `D55CFB6283518301AEA5B5C93B8F53A2BF149F6029E8CA5DC63E89294F4BC7CC`。
