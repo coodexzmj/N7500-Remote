@@ -998,11 +998,11 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
             <div class="ptt-vfo-group" role="radiogroup" aria-label="PTT 主发射选择">
               <label for="liveTxRadio0">
                 <input type="radio" id="liveTxRadio0" name="liveTxChannel" value="A" checked>
-                <span>主发射 A</span>
+                <span id="liveTxRadio0Label">主发射 A</span>
               </label>
               <label for="liveTxRadio1">
                 <input type="radio" id="liveTxRadio1" name="liveTxChannel" value="B">
-                <span>备发射 B</span>
+                <span id="liveTxRadio1Label">备发射 B</span>
               </label>
             </div>
           </div>
@@ -1836,7 +1836,7 @@ async function setupAudio({capture=false}={}){
   }
   if(!node&&!audioSetupPromise){
     audioSetupPromise=(async()=>{
-      await context.audioWorklet.addModule('/pcm-worklet.js?v=20261206-audio7');
+      await context.audioWorklet.addModule('/pcm-worklet.js?v=20261208-audio8');
       node=new AudioWorkletNode(context,'radio-pcm',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
       playbackGain=context.createGain();
       playbackGain.gain.value=rxMuted?0:(isAppleMobile()?0:1);
@@ -2288,8 +2288,9 @@ function render(s){
   const inRx=!!r.is_in_rx;
   const receivingA=(dualWatch&&!sameWatchChannel&&inRx&&rxSide==='A')||(!dualWatch&&inRx&&singleWatchSide==='A');
   const receivingB=(dualWatch&&!sameWatchChannel&&inRx&&rxSide==='B')||(!dualWatch&&inRx&&singleWatchSide==='B');
-  setLiveChannelCard('liveTx',current,(dualWatch?'A 路'+(selectedVfo===2?'':' · PTT 主发射'):(singleWatchSide==='A'?'A 路 · 当前单守':'A 路 · 备用'))+(receivingA?' · 正在接收':''));
-  setLiveChannelCard('liveRx',received,(dualWatch?'B 路'+(selectedVfo===2?' · PTT 主发射':''):(singleWatchSide==='B'?'B 路 · 当前单守':'B 路 · 备用'))+(receivingB?' · 正在接收':''));
+  const txSide=(s.tx_side==='A'||s.tx_side==='B')?s.tx_side:(dualWatch?(selectedVfo===2?'B':'A'):singleWatchSide);
+  setLiveChannelCard('liveTx',current,(dualWatch?'A 路'+(txSide==='A'?' · PTT 主发射':''):(singleWatchSide==='A'?'A 路 · 当前单守 · PTT 主发射':'A 路 · 备用'))+(receivingA?' · 正在接收':''));
+  setLiveChannelCard('liveRx',received,(dualWatch?'B 路'+(txSide==='B'?' · PTT 主发射':''):(singleWatchSide==='B'?'B 路 · 当前单守 · PTT 主发射':'B 路 · 备用'))+(receivingB?' · 正在接收':''));
   syncLiveChannelSelect('liveTxChannelSelect',channels,displayChannelA,'A');
   syncLiveChannelSelect('liveRxChannelSelect',channels,displayChannelB??rxReported,'B');
   for(const [id,side] of [['liveTxCard','A'],['liveRxCard','B']]){
@@ -2307,8 +2308,14 @@ function render(s){
   for(const element of [$('liveTxChannelSelect'),$('liveTxChannelApply'),$('liveTxRadio0'),$('liveTxRadio1'),$('liveRxChannelSelect'),$('liveRxChannelApply')]){
     element.disabled=liveControlsDisabled;
   }
-  $('liveTxRadio0').checked=selectedVfo!==2;
-  $('liveTxRadio1').checked=selectedVfo===2;
+  $('liveTxRadio0').checked=txSide!=='B';
+  $('liveTxRadio1').checked=txSide==='B';
+  $('liveTxRadio0Label').textContent=dualWatch?'主发射 A':'守候 A';
+  $('liveTxRadio1Label').textContent=dualWatch?'备发射 B':'守候 B';
+  for(const radio of [$('liveTxRadio0'),$('liveTxRadio1')]){
+    radio.disabled=liveControlsDisabled||!dualWatch;
+    radio.title=dualWatch?'选择 PTT 主发射 VFO':'单守模式下发射跟随当前守候线路，点击 A/B 卡片即可切换';
+  }
   const rxSideText=!dualWatch?(inRx?'正在接收 '+singleWatchSide:'单守 '+singleWatchSide):sameWatchChannel?'A/B 同信道':!inRx?'等待接收'
     :rxSide==='A'?'正在接收 A':rxSide==='B'?'正在接收 B':'接收侧未知';
   setPill('liveRxSide',rxSideText,inRx&&(receivingA||receivingB)?'good':sameWatchChannel?'warn':'plain');
@@ -2505,7 +2512,7 @@ function switchSingleWatchLine(side){
     if(radioState.dual_watch)throw Error('双守候开启中不需要切换单守线路');
     if(liveSingleWatchSide===side)return;
     if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能切换单守线路，请松开 PTT 后再试');
-    commandBusy(true);commandMessage('正在把单守线路切换到 '+side+' 路，另一路保持备用…');
+    commandBusy(true);commandMessage('正在把单守线路和 PTT 主发射一起切换到 '+side+' 路，另一路保持备用…');
     send({type:'select_single_watch',side});
   }catch(error){commandBusy(false);commandMessage(error.message,true);}
 }

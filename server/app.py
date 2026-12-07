@@ -28,7 +28,7 @@ except Exception:  # optional at runtime; the UI also has a browser voice fallba
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.28-n1'
+SERVER_VERSION = '0.2.29-n1'
 
 
 
@@ -101,8 +101,15 @@ class Radio:
     def snapshot(self):
         active = self.active_channel()
         rx_channel = self.status.get('channel')
+        dual = bool(self.settings.get('dual_watch'))
+        # PTT side: dual watch transmits on the selected VFO, single watch on the
+        # line the operator picked (the firmware only holds one working slot).
+        if dual:
+            tx_side = 'B' if self.settings.get('selected_vfo') == 2 else 'A'
+        else:
+            tx_side = 'B' if self.single_watch_side == 'B' else 'A'
         rx_side = None
-        if self.settings.get('dual_watch') and type(rx_channel) is int:
+        if dual and type(rx_channel) is int:
             channel_a = self.settings.get('channel_a')
             channel_b = self.settings.get('channel_b')
             if rx_channel == channel_a and rx_channel == channel_b:
@@ -115,7 +122,8 @@ class Radio:
                     tx_enabled=self.tx_enabled, remote_ptt=self.owner is not None,
                     recording=self.recording, error=self.error, radio=self.status,
                     info=self.info, settings=self.settings, active_channel=active,
-                    dual_watch=bool(self.settings.get('dual_watch')), single_watch_side=self.single_watch_side, tx_channel=active,
+                    dual_watch=dual, single_watch_side=self.single_watch_side,
+                    tx_channel=active, tx_side=tx_side,
                     rx_channel=rx_channel, rx_side=rx_side,
                     operation=self.last_operation,
                     channel_count=self.info.get('channel_count', len(self.channels)),
@@ -212,7 +220,8 @@ class Radio:
             changed = self.single_watch_side != normalized
             if not changed:
                 await self.broadcast(self.snapshot())
-                return dict(side=normalized, channel=self.active_channel(), changed=False)
+                return dict(side=normalized, channel=self.active_channel(), changed=False,
+                            tx_latched=False, radio_channel=self.status.get('channel'))
             payload = original
             expected_a, expected_b = original_a, original_b
             if changed:
@@ -226,12 +235,63 @@ class Radio:
                     and settings.get('channel_b') == expected_b
                     and settings.get('selected_vfo') == 0
                     and not settings.get('scan')))
+            # Receive follows the swapped A slot, but single-watch firmware keeps
+            # a separate working-channel latch for PTT. Re-latch it when it lags
+            # behind, otherwise TX would stay on the previous line.
+            self.status = status_dict(await self.rpc(20))
+            tx_latched = False
+            if self.status.get('channel') != expected_a:
+                LOG.info('Single watch TX latch stale: radio=%s expected=%s; re-latching',
+                         self.status.get('channel'), expected_a)
+                tx_latched = await self._relatch_single_watch(expected_a, expected_b)
+                self.status = status_dict(await self.rpc(20))
             self.single_watch_side = normalized
             for channel_id in (expected_a, expected_b):
                 if type(channel_id) is int:
                     await self.read_channel(channel_id)
             await self.broadcast(self.snapshot())
-            return dict(side=normalized, channel=self.active_channel(), changed=True)
+            return dict(side=normalized, channel=self.active_channel(), changed=True,
+                        tx_latched=tx_latched, radio_channel=self.status.get('channel'))
+
+    async def _relatch_single_watch(self, expected_a, expected_b):
+        """Move the firmware working channel back onto slot A after a slot swap.
+
+        Some firmware builds keep PTT on the line they were last tuned to and do
+        not follow an A/B slot swap while single watch (doubleChannel 0) is on.
+        Entering dual watch with A selected and leaving it immediately makes the
+        firmware re-latch A as the working channel; neither slot changes, and a
+        failure is rolled back to single watch so receive keeps working.
+        """
+        try:
+            current = await self.read_settings()
+            await self._write_settings(
+                patch_selected_vfo(patch_dual_watch(current, True), 'A'),
+                current, 'single-watch-tx-latch',
+                lambda settings: (
+                    settings.get('dual_watch') is True
+                    and settings.get('selected_vfo') == 1
+                    and settings.get('channel_a') == expected_a
+                    and settings.get('channel_b') == expected_b
+                    and not settings.get('scan')))
+            latest = await self.read_settings()
+            await self._write_settings(
+                patch_dual_watch(latest, False),
+                latest, 'single-watch-tx-latch',
+                lambda settings: (
+                    settings.get('dual_watch') is False
+                    and settings.get('channel_a') == expected_a
+                    and settings.get('channel_b') == expected_b
+                    and not settings.get('scan')))
+            return True
+        except Exception:
+            LOG.exception('Single watch TX re-latch failed')
+            with contextlib.suppress(Exception):
+                latest = await self.read_settings()
+                if latest and settings_dict(latest).get('dual_watch'):
+                    await self._write_settings(
+                        patch_dual_watch(latest, False), latest, 'single-watch-tx-latch',
+                        lambda settings: settings.get('dual_watch') is False)
+            return False
 
     async def select_tx_vfo(self, vfo):
         async with self.operation_lock:
@@ -1034,10 +1094,16 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                 if not isinstance(side,str) or side.strip().upper() not in ('A','B'):
                                     raise ValueError('单守线路必须是 A 或 B')
                                 side=side.strip().upper()
-                                await radio.select_single_watch(side)
+                                switched=await radio.select_single_watch(side)
                                 channel_id=radio.active_channel()
                                 operation['channel']=channel_id
-                                result=f'单守线路已切换到 {side} · 第 {channel_id+1} 信道'
+                                if switched.get('tx_latched'):
+                                    suffix='，PTT 主发射已联动并重同步固件工作信道'
+                                elif switched.get('radio_channel')==channel_id:
+                                    suffix='，PTT 主发射已联动'
+                                else:
+                                    suffix='；固件工作信道未确认，发射可能仍在上一线路，请再切一次或重试'
+                                result=f'单守线路已切换到 {side} · 第 {channel_id+1} 信道{suffix}'
                             elif action=='select_tx_vfo':
                                 vfo=data.get('vfo')
                                 if not isinstance(vfo,str) or vfo.strip().upper() not in ('A','B'):

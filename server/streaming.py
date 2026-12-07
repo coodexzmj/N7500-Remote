@@ -35,11 +35,13 @@ class VoiceEncoder:
 
 
 class AudioSubscriber:
-    """Each listener owns a small queue; slow listeners cannot stall the radio."""
+    """Each listener owns a bounded queue; slow listeners cannot stall the radio."""
+    QUEUE_PACKETS=12      # 240 ms: absorbs phone/Wi-Fi bursts before the browser trims
+    STALE_SECONDS=.6      # never replay a packet the network already made obsolete
     def __init__(self,ws,format='voice'):
         self.ws=ws
         self.format=format
-        self.queue=asyncio.Queue(maxsize=6)
+        self.queue=asyncio.Queue(maxsize=self.QUEUE_PACKETS)
         self.dropped=0
         self.task=None
 
@@ -58,7 +60,7 @@ class AudioSubscriber:
         try:
             while True:
                 queued,payload=await self.queue.get()
-                if payload is not None and time.monotonic()-queued>.3:
+                if payload is not None and time.monotonic()-queued>self.STALE_SECONDS:
                     self.dropped+=1
                     continue
                 if payload is None:

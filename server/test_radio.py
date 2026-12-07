@@ -910,7 +910,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
                 radio.record('rx',pcm);await radio.queue_playback(pcm);await asyncio.sleep(.001)
             self.assertTrue(fast_ws.frames)
             self.assertFalse(slow_ws.frames)
-            self.assertLessEqual(slow.queue.qsize(),6)
+            self.assertLessEqual(slow.queue.qsize(),AudioSubscriber.QUEUE_PACKETS)
             self.assertGreater(slow.dropped,0)
             radio.recorder.close()
             file=radio.recorder.files()[0]['name']
@@ -927,7 +927,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.28-n1')
+        self.assertEqual(data['server']['version'], '0.2.29-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])
@@ -1040,6 +1040,35 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         await self.receive(ws,'ok')
         self.assertEqual(settings_dict(bytes(self.settings)),dict(channel_a=0,channel_b=1,selected_vfo=0,dual_watch=False,scan=False))
         self.assertEqual(radio.snapshot()['single_watch_side'],'A')
+        await ws.close()
+
+    async def test_single_watch_switch_relatches_stale_transmit_latch(self):
+        """A firmware working channel that lags behind the slot swap must be re-latched."""
+        self.settings[0]=0x01
+        await self.login();await self.fake_gateway()
+        radio=self.app['radio'];radio.info['channel_count']=2
+        ws=await self.control();await self.receive(ws,'status')
+        # Firmware keeps reporting the previous line as its working channel.
+        self.forced_status=0;self.monitor_locked=True
+        await ws.send_json({'type':'select_single_watch','side':'B'})
+        ok=await self.receive(ws,'ok')
+        self.assertIn('单守线路已切换到 B',ok['message'])
+        self.assertIn('重同步',ok['message'])
+        self.assertEqual(settings_dict(bytes(self.settings)),
+                         dict(channel_a=1,channel_b=0,selected_vfo=0,dual_watch=False,scan=False))
+        self.assertEqual((radio.snapshot()['tx_side'],radio.snapshot()['tx_channel']),('B',1))
+        # The re-latch round trip writes dual watch on and off again.
+        self.assertEqual(len(list(radio.backups.glob('*-settings-single-watch-tx-latch.json'))),2)
+
+        # A firmware that already follows the swap must not be touched twice.
+        self.forced_status=None;self.monitor_locked=False
+        await ws.send_json({'type':'select_single_watch','side':'A'})
+        ok=await self.receive(ws,'ok')
+        self.assertNotIn('重同步',ok['message'])
+        self.assertEqual(settings_dict(bytes(self.settings)),
+                         dict(channel_a=0,channel_b=1,selected_vfo=0,dual_watch=False,scan=False))
+        self.assertEqual(radio.snapshot()['tx_side'],'A')
+        self.assertEqual(len(list(radio.backups.glob('*-settings-single-watch-tx-latch.json'))),2)
         await ws.close()
 
     async def test_dual_watch_ptt_follows_selected_vfo_not_receive_channel(self):

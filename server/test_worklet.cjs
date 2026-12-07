@@ -43,6 +43,38 @@ for(const rate of [32000,48000]){
   for(let i=0;i<20;i++)jitter.process([],[[new Float32Array(128)]]);
   assert.equal(jitter.underruns,under,'normal speech ending is not counted as a network underrun');
 
+  // A trim must not restart playback: restarting would re-introduce the whole
+  // prebuffer delay and a fade-in click on every backlog catch-up.
+  const trim=new Processor();trim.port.onmessage({data:{type:'listen',active:true}});
+  trim.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(9000).buffer}});
+  for(let i=0;i<Math.ceil(rate*.06/128);i++)trim.process([],[[new Float32Array(128)]]);
+  assert(trim.playing,'a single 100ms packet must start playback without an underrun');
+  trim.port.onmessage({data:{type:'rx',pcm:new Int16Array(32000).fill(9000).buffer}});
+  assert(trim.playing,'catching up on a backlog must keep playing instead of muting again');
+  assert.equal(trim.queued,2560,'catch-up must trim the backlog down to the buffer target');
+  assert(trim.skippedMs>500,'catch-up must report the audio it skipped');
+
+  // The adaptive target must be able to shrink again, and must reset between
+  // transmissions, otherwise every burst adds permanent delay.
+  const recover=new Processor();recover.port.onmessage({data:{type:'listen',active:true}});
+  recover.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(8000).buffer}});
+  for(let i=0;i<Math.ceil(rate*.2/128);i++)recover.process([],[[new Float32Array(128)]]);
+  assert(recover.targetMs>80,'network starvation must raise the smooth buffer target');
+  const raised=recover.targetMs;
+  for(let i=0;i<Math.ceil(rate*4.6/128);i++){
+    if(i%4===0)recover.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(8000).buffer}});
+    recover.process([],[[new Float32Array(128)]]);
+  }
+  assert.equal(recover.targetMs,80,'a steady stream must settle the buffer target back to the 80ms base');
+
+  const ended=new Processor();ended.port.onmessage({data:{type:'listen',active:true}});
+  ended.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(8000).buffer}});
+  for(let i=0;i<Math.ceil(rate*.2/128);i++)ended.process([],[[new Float32Array(128)]]);
+  assert(ended.targetMs>80,'starvation must raise the target before the end marker');
+  ended.port.onmessage({data:{type:'end'}});
+  for(let i=0;i<Math.ceil(rate*.2/128);i++)ended.process([],[[new Float32Array(128)]]);
+  assert.equal(ended.targetMs,80,'an ended transmission must reset the target for the next one');
+
   const duplex=new Processor();received=[];
   duplex.port.onmessage({data:{type:'format',codec:'mulaw',rate:16000}});
   duplex.port.onmessage({data:{type:'tx',active:true}});
@@ -139,6 +171,9 @@ assert.ok(html.includes('id="liveStatusGrid"') && html.includes('class="status-p
 assert.match(html, /\.status-hero \.live-status-pills\{[\s\S]*?grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/, 'the Live status grid must fit in two rows');
 assert.ok(html.includes('.live-channel.watch-active'), 'both watch lines must use the light-blue active state');
 assert.ok(html.includes('function switchSingleWatchLine') && uiScript.includes("send({type:'select_single_watch',side})"), 'single-watch A/B cards must switch through the firmware command');
+assert.ok(uiScript.includes("const txSide=(s.tx_side==='A'||s.tx_side==='B')?s.tx_side:(dualWatch?(selectedVfo===2?'B':'A'):singleWatchSide);"), 'the transmit side must follow the single-watch line and the dual-watch VFO');
+assert.ok(uiScript.includes("radio.disabled=liveControlsDisabled||!dualWatch;") && uiScript.includes('单守模式下发射跟随当前守候线路'), 'single watch must lock the PTT VFO selector and explain that transmit follows the line');
+assert.ok(uiScript.includes("$('liveTxRadio0Label').textContent=dualWatch?'主发射 A':'守候 A';"), 'single watch must relabel the PTT selector as the watched line');
 assert.match(html, /\.channels-panel\{display:grid;min-height:calc\(100dvh - 112px[\s\S]*?overflow:hidden\}/, 'the mobile channel editor must fit one screen without vertical scrolling');
 assert.ok(!uiScript.includes('id===mainChannel'), 'the channel picker must not reference an undefined fallback variable');
 assert.match(uiScript, /const fallback=channels\.find\(c=>c\.id===s\.active_channel\)\|\|channels\[0\]/, 'the channel picker must seed from the reported active channel');

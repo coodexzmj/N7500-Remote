@@ -17,6 +17,7 @@ __pycache__/
 .ruff_cache/
 .venv/
 venv/
+.venv-test/
 
 # Android
 android/.gradle/
