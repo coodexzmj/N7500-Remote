@@ -1,9 +1,32 @@
 # 验证记录
 
 验证日期：2026-12-07
-发布版本：`0.2.28-n1`（服务端/网页 `0.2.28-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
+发布版本：`0.2.29-n1`（服务端/网页 `0.2.29-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.2.29 单守发射联动与接收听感修复
+
+本版修复单守模式切换 A/B 时发射不跟随，以及接收语音卡顿和开头几秒延时偏大；未触发真实 RF 发射。
+
+```text
+PASS: 57 Python regression tests (test_radio) in 13.757s
+PASS: 11 Python regression tests (test_signal_monitor)
+PASS: Node worklet/page checks, including backlog trim, target recovery and end reset
+PASS: Python syntax compilation (app.py, streaming.py, protocol.py)
+PASS: N1 login returns HTTP 200
+PASS: N1 /api/system reports 0.2.29-n1
+PASS: N1 gateway connected and ready; Tailscale online
+PASS: N1 radio tx_enabled=true and ptt_active=false
+PASS: N1 served page returns HTTP 200 and references pcm-worklet.js?v=20261208-audio8
+PASS: deployed file SHA-256 matches the source tree
+```
+
+- N1 部署前备份位于 `/data/n7500-server/backups/pre-0.2.29-n1-20261207-215111`；包含 `app.py`、`streaming.py`、`static/index.html`、`static/pcm-worklet.js`。
+- 本轮只覆盖上述四个文件并只重启 N1 网页服务；未重启 tailscaled，未 force-stop APK，未写入电台设置，未触发真实发射。
+- 部署后文件 SHA-256：`app.py` `908170812E0FD17B58AA408D5EF44FCF8AAB365E61741D4DE277F1C8ABC41328`；`streaming.py` `F6210B07BDC984B777F2AB86C3E5A18D52245CBCD5D8D2D92E91DC9DAA066EDB`；`static/index.html` `94D407C7418B5D8E69809DCEB28522E983169617E4F506A31A80B23B52275FAC`；`static/pcm-worklet.js` `1C7CD09C0CB181564DAB1662F26663C07DA04B197730E28ED5D010D490743E4C`。
+- 自动化覆盖新增：单守切换后固件工作信道滞后时的重同步路径、正常切换不触发重同步、抖动缓冲目标回落与 `end` 复位、积压追赶不中断播放。
+- 仍待现场人工确认：真实切单守 A/B 后对方收到的仍是新线路（需要真实 RF 发射）；真实网络下开头延时与卡顿的主观听感。
 
 ## 0.2.28 发射工具、APK 操控台与录音菜单
 

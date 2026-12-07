@@ -16,7 +16,8 @@
   - 服务端每个监听者队列由 6 包（120 ms）放宽到 12 包（240 ms），过期包丢弃阈值由 0.3 s 放宽到 0.6 s，突发不再直接丢包。
 - 页面对 `pcm-worklet.js` 的引用版本号升到 `v=20261208-audio8`，避免手机继续用缓存里的旧抖动缓冲。
 - 服务端与网页版本同步标记为 `0.2.29-n1`；安卓 APK 不变（`0.2.5-n1` / versionCode 7）。
-- 回归：Python `57/57`（含新增的单守发射重同步用例）、`test_signal_monitor.py` `11/11`、Node 页面/音频检查通过，`app.py`/`streaming.py` 语法编译通过。未触发真实 RF 发射，N1 尚未部署。
+- 回归：Python `57/57`（含新增的单守发射重同步用例）、`test_signal_monitor.py` `11/11`、Node 页面/音频检查通过，`app.py`/`streaming.py` 语法编译通过。未触发真实 RF 发射。
+- 已部署至 N1（备份 `/data/n7500-server/backups/pre-0.2.29-n1-20261207-215111`，只重启网页服务）：`/api/system` 回读 `0.2.29-n1`，网关 connected/ready，Tailscale online，`tx_enabled=true` / `ptt_active=false`，页面引用 `pcm-worklet.js?v=20261208-audio8`。真实发射线路联动仍需现场用空中信号确认。
 
 ## 0.2.28-n1 · 发射工具、APK 操控台与录音菜单
 
