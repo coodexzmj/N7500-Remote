@@ -44,6 +44,9 @@ powershell -ExecutionPolicy Bypass -File deploy/n1-update.ps1 -Serial n7500-n1:5
 `SERVER_VERSION` 不一致就报错并打印回滚命令。它不改 `.env`、不装/卸 APK、不重启 tailscaled、
 不触发发射。
 
+重启后安卓网关需要约 5–15 秒重新连上 `ws://127.0.0.1:8081/gateway`，脚本会最多轮询 6 次
+（每次间隔 4 秒）等待 `connected/ready`，仍未连上只给警告，不影响版本校验。
+
 ## 失败排查
 
 | 现象 | 处理 |

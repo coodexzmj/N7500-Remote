@@ -1,9 +1,24 @@
 # 验证记录
 
 验证日期：2026-12-07
-发布版本：`0.2.31-n1`（服务端/网页 `0.2.31-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
+发布版本：`0.2.32-n1`（服务端/网页 `0.2.32-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.2.32 控制页单屏、APRS 精简、远程更新通道
+
+```text
+PASS: 57 Python regression tests (test_radio)
+PASS: 11 Python regression tests (test_signal_monitor)
+PASS: Node worklet/page checks (no A/B cards on APRS, no page scroll, folded pills)
+PASS: Playwright 390x844 / 375x667 / 360x640: document scrollHeight == viewport, no clipping
+PASS: deploy/n1-update.ps1 deployed 0.2.32-n1 over Tailscale adb with hash verification
+PASS: N1 /api/system reports 0.2.32-n1; gateway connected/ready; Tailscale online; ptt_active=false
+```
+
+- 远程更新脚本在真实远程路径上完成了一次完整部署：备份 `pre-0.2.32-n1-20261207-231242`，13 个文件逐一 SHA-256 比对一致，只重启网页服务，回读版本与源码一致；网关在重启后约 10 秒恢复 connected/ready（脚本已加入最多 6 次 × 4 秒的等待）。
+- `setprop persist.adb.tcp.port 5555` 已执行，重启后 adbd 仍监听 5555；下次重启后应复核 `getprop persist.adb.tcp.port` 与 `adb connect n7500-n1:5555`。
+- 现场待确认：真实手机上控制页是否一屏显示（本次用 Playwright 三档视口模拟）、APRS 页信息是否够用。
 
 ## 0.2.31 发射台并入 Live Radio
 

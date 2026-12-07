@@ -45,17 +45,31 @@ function Find-Adb {
 }
 
 function Invoke-Adb {
+  # adb writes progress to stderr, so stderr must not abort the run here.
   param([string[]]$Arguments)
-  $output = & $script:adbPath @Arguments 2>&1
-  if ($LASTEXITCODE -ne 0) {
-    throw ("adb {0} failed ({1}): {2}" -f ($Arguments -join ' '), $LASTEXITCODE, ($output -join ' | '))
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $output = & $script:adbPath @Arguments 2>&1
+    $code = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previous
   }
-  return $output
+  if ($code -ne 0) {
+    throw ("adb {0} failed ({1}): {2}" -f ($Arguments -join ' '), $code, ($output -join ' | '))
+  }
+  return @($output | Where-Object { "$_" -notmatch '^\S+\s*\d+ file[s]? pushed' })
 }
 
-function Invoke-Su {
-  param([string]$Command)
-  return (Invoke-Adb @('-s', $Serial, 'shell', "su -c `"$Command`"") | ForEach-Object { "$_" })
+function Invoke-Root {
+  # Runs a shell script as root on N1. The script travels as a file, so no
+  # nested quoting has to survive the local shell -> adb -> device shell chain.
+  param([string]$Script)
+  $path = Join-Path $env:TEMP 'n7500-step.sh'
+  $body = "set -e`n" + $Script.Replace("`r`n", "`n") + "`n"
+  [System.IO.File]::WriteAllText($path, $body, (New-Object System.Text.UTF8Encoding($false)))
+  Invoke-Adb @('-s', $Serial, 'push', $path.Replace('\', '/'), '/data/local/tmp/n7500-step.sh') | Out-Null
+  return (Invoke-Adb @('-s', $Serial, 'shell', 'su 0 sh /data/local/tmp/n7500-step.sh') | ForEach-Object { "$_" })
 }
 
 # 1. connect
@@ -65,10 +79,10 @@ if (-not $DryRun) {
   & $script:adbPath connect $Serial | Out-Null
   $devices = (& $script:adbPath devices) -join "`n"
   if ($devices -notmatch [regex]::Escape($Serial)) {
-    throw "N1 is not reachable as $Serial.`n  - tailscale status | Select-String n7500`n  - adb connect $Serial (needs MagicDNS, use the 100.x IP only as a fallback)"
+    throw "N1 is not reachable as $Serial.`n  - tailscale status | Select-String n7500`n  - adb connect $Serial (MagicDNS name preferred, 100.x IP as fallback)"
   }
   if ($devices -match ([regex]::Escape($Serial) + '\s+offline')) {
-    throw "$Serial is listed but offline. Retry: adb disconnect $Serial; adb connect $Serial. If it stays offline, use the tailnet IP after checking 'tailscale status'."
+    throw "$Serial is listed but offline. Try: adb disconnect $Serial; adb connect $Serial. If it stays offline check the tailnet address with 'tailscale status'."
   }
   Write-Host "      device online: $Serial"
 }
@@ -86,7 +100,7 @@ $version = (Select-String -Path (Join-Path $serverDir 'app.py') -Pattern "SERVER
 if (-not $version) { throw 'SERVER_VERSION not found in server/app.py' }
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $backup = "/data/n7500-server/backups/pre-$version-$stamp"
-Write-Host "[2/6] tree version $version · $($Files.Count) files · backup $backup"
+Write-Host "[2/6] tree version $version | $($Files.Count) files | backup $backup"
 
 $localHash = @{}
 foreach ($file in $Files) {
@@ -104,14 +118,14 @@ if ($DryRun) {
 if ($SkipBackup) {
   Write-Host '[3/6] backup skipped (-SkipBackup)'
 } else {
-  $parts = New-Object System.Collections.Generic.List[string]
-  $parts.Add("mkdir -p '$backup'")
+  $lines = New-Object System.Collections.Generic.List[string]
+  $lines.Add("mkdir -p '$backup'")
   foreach ($dir in ($Files | ForEach-Object { Split-Path $_ -Parent } | Sort-Object -Unique | Where-Object { $_ })) {
-    $parts.Add("mkdir -p '$backup/$dir'")
+    $lines.Add("mkdir -p '$backup/$dir'")
   }
-  foreach ($file in $Files) { $parts.Add("cp -a '$remote/$file' '$backup/$file'") }
-  Invoke-Su ($parts -join '; ') | Out-Null
-  $count = ((Invoke-Su "find '$backup' -type f | wc -l") -join '').Trim()
+  foreach ($file in $Files) { $lines.Add("cp -a '$remote/$file' '$backup/$file'") }
+  Invoke-Root ($lines -join "`n") | Out-Null
+  $count = ((Invoke-Root "find '$backup' -type f | wc -l") -join '').Trim()
   if ([int]$count -ne $Files.Count) { throw "backup incomplete: $count of $($Files.Count) files in $backup" }
   Write-Host "      backed up $count files"
 }
@@ -127,14 +141,14 @@ foreach ($file in $Files) {
 Write-Host "[4/6] pushed $($Files.Count) files"
 
 # 5. install and restart
-$parts = New-Object System.Collections.Generic.List[string]
-foreach ($dir in $dirs) { $parts.Add("mkdir -p '$remote/$dir'") }
-foreach ($file in $Files) { $parts.Add("cp '$staging/$file' '$remote/$file'") }
-foreach ($file in $Files) { $parts.Add("chmod 644 '$remote/$file'") }
-Invoke-Su ($parts -join '; ') | Out-Null
+$lines = New-Object System.Collections.Generic.List[string]
+foreach ($dir in $dirs) { $lines.Add("mkdir -p '$remote/$dir'") }
+foreach ($file in $Files) { $lines.Add("cp '$staging/$file' '$remote/$file'") }
+foreach ($file in $Files) { $lines.Add("chmod 644 '$remote/$file'") }
+Invoke-Root ($lines -join "`n") | Out-Null
 
 $hashes = @{}
-$hashLines = Invoke-Su ("cd '$remote'; sha256sum " + (($Files | ForEach-Object { "'$_'" }) -join ' '))
+$hashLines = Invoke-Root ("cd '$remote'`nsha256sum " + (($Files | ForEach-Object { "'$_'" }) -join ' '))
 foreach ($line in $hashLines) {
   if ("$line" -match '^([0-9a-f]{64})\s+\*?(.+)$') { $hashes[$Matches[2].Trim()] = $Matches[1] }
 }
@@ -144,13 +158,15 @@ foreach ($file in $Files) {
   if ($hashes[$file] -ne $localHash[$file]) { $bad += $file }
 }
 if ($bad.Count) { throw ("installed files differ from the tree: " + ($bad -join ', ')) }
-Write-Host '[5/6] installed · all SHA-256 match the tree'
+Write-Host '[5/6] installed | all SHA-256 match the tree'
 
 if ($NoRestart) {
   Write-Host '      restart skipped (-NoRestart): the running process still serves the old code'
   return
 }
-Invoke-Su '/data/n7500-server/stop.sh; sleep 1; /data/n7500-server/start.sh' | ForEach-Object { Write-Host "      $_" }
+Invoke-Root '/data/n7500-server/stop.sh
+sleep 1
+/data/n7500-server/start.sh' | ForEach-Object { Write-Host "      $_" }
 Start-Sleep -Seconds 3
 
 # 6. verify
@@ -176,11 +192,27 @@ print('TAILSCALE=' + str((d.get('tailscale') or {}).get('online')))
 "@
 [System.IO.File]::WriteAllText($verifyPath, $verifyBody.Replace("`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
 Invoke-Adb @('-s', $Serial, 'push', $verifyPath.Replace('\', '/'), '/data/local/tmp/n7500-verify.py') | Out-Null
-$lines = Invoke-Su 'cp /data/local/tmp/n7500-verify.py /data/n7500-server/rootfs/tmp/n7500-verify.py; chroot /data/n7500-server/rootfs /opt/n7500/venv/bin/python /tmp/n7500-verify.py; rm -f /data/n7500-server/rootfs/tmp/n7500-verify.py /data/local/tmp/n7500-verify.py'
-$lines | Where-Object { $_ -like '*=*' } | ForEach-Object { Write-Host "      $_" }
-$reported = (($lines | Where-Object { "$_" -like 'VERSION=*' }) -join '').Replace('VERSION=', '').Trim()
+$state = $null
+for ($attempt = 1; $attempt -le 6; $attempt++) {
+  $lines = Invoke-Root "cp /data/local/tmp/n7500-verify.py /data/n7500-server/rootfs/tmp/n7500-verify.py
+chroot /data/n7500-server/rootfs /opt/n7500/venv/bin/python /tmp/n7500-verify.py
+rm -f /data/n7500-server/rootfs/tmp/n7500-verify.py" | Where-Object { "$_" -like '*=*' }
+  $state = @{}
+  foreach ($line in $lines) {
+    if ("$line" -match '^([A-Z_]+)=(.*)$') { $state[$Matches[1]] = $Matches[2] }
+  }
+  if ($state['GATEWAY'] -eq 'True/True') { break }
+  # The Android gateway reconnects a few seconds after a restart.
+  if ($attempt -lt 6) { Start-Sleep -Seconds 4 }
+}
+Invoke-Root 'rm -f /data/local/tmp/n7500-verify.py' | Out-Null
+foreach ($key in 'VERSION', 'GATEWAY', 'PTT', 'TAILSCALE') {
+  if ($state.ContainsKey($key)) { Write-Host ("      {0}={1}" -f $key, $state[$key]) }
+}
+if ($state['GATEWAY'] -ne 'True/True') { Write-Host '      warning: gateway not connected yet; check the APK service if this persists' }
+$reported = "$($state['VERSION'])".Trim()
 if ($reported -ne $version) {
-  throw "N1 reports '$reported' but the tree is '$version'.`nRollback: su -c `"cp -a $backup/. $remote/; /data/n7500-server/stop.sh; sleep 1; /data/n7500-server/start.sh`""
+  throw "N1 reports '$reported' but the tree is '$version'.`nRollback: copy $backup/. back to $remote and run /data/n7500-server/stop.sh then start.sh"
 }
 Write-Host "[6/6] verified $version on N1"
-Write-Host "      rollback: su -c `"cp -a $backup/. $remote/; /data/n7500-server/stop.sh; sleep 1; /data/n7500-server/start.sh`""
+Write-Host "      rollback: cp -a $backup/. $remote/ ; /data/n7500-server/stop.sh ; sleep 1 ; /data/n7500-server/start.sh"

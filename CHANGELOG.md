@@ -12,6 +12,7 @@
 - **远程更新通道（重点）：**新增 `deploy/n1-update.ps1`，在任意网络下经 Tailscale 用 `adb -s n7500-n1:5555` 更新 N1：连接自检 → 备份到 `/data/n7500-server/backups/pre-<版本>-<时间>/` → 推送到 `/data/local/tmp` → 覆盖并 chmod → 逐文件 SHA-256 比对 → 只重启网页服务 → 登录 `/api/system` 回读版本并校验，失败时打印回滚命令。支持 `-DryRun`、`-NoRestart`、`-SkipBackup`、`-Files`。
 - 新增 `docs/REMOTE-UPDATE.md`：说明跨网络前提（两端 Tailscale 在线、MagicDNS 名称 `n7500-n1`、N1 的 adb 5555）、失败排查、`persist.adb.tcp.port` 持久化、以及 Tailscale 不可用时的物理兜底。
 - 回归：`test_radio` `57/57`、`test_signal_monitor` `11/11`、Node 页面/音频检查通过；用 Playwright（真实 390×844 / 375×667 / 360×640 视口）复核控制页单屏无滚动与 APRS 页已无 A/B 信道卡。
+- 已用 `deploy/n1-update.ps1` 本身完成部署（N1 走 Tailscale，无局域网）：备份 `pre-0.2.32-n1-20261207-231242`、13 个文件 SHA-256 一致、`/api/system` 回读 `0.2.32-n1`、网关 `connected/ready=True`、`ptt_active=false`、Tailscale online。同时执行 `setprop persist.adb.tcp.port 5555`，重启后 adbd 仍监听 5555。
 
 ## 0.2.31-n1 · 发射台并入 Live Radio
 
