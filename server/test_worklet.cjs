@@ -148,7 +148,7 @@ assert.match(uiScript,/if\(document\.hidden\)\{release\(\{discardPreparation:tru
 assert.match(uiScript,/if\(s\.ready&&s\.tx_enabled&&!pttAutoTried\)\{[\s\S]*?preparePTTAudio\(\)\.catch/,'the page must start PTT prewarm as soon as transmit is ready');
 assert.match(setupBlock,/const captureMode=capture\|\|held\|\|preparingPTT\|\|pttPrepared;[\s\S]*?if\(captureMode\)pauseIOSMediaPlaybackForCapture\(\);[\s\S]*?else prepareIOSMediaPlayback\(\)\.catch/,'capture setup must not start playback media while PTT is prepared or preparing');
 assert.match(uiScript,/function scheduleRecordingToBottom\(\)[\s\S]*?requestAnimationFrame\(\(\)=>requestAnimationFrame\(scrollRecordingToBottom\)\)/,'recording tab must schedule a post-layout scroll');
-assert.match(tabScript,/if \(name === 'recording'\) scheduleRecordingToBottom\(\)/,'entering the recording tab must scroll to the latest recording');
+assert.match(tabScript,/if \(name === 'recording'\) \{[\s\S]{0,80}scheduleRecordingToBottom\(\);/,'entering the recording tab must scroll to the latest recording');
 assert.doesNotMatch(html, /recordingFilter|data-recording-filter|recordingrow|recording-toolbar|recording-refresh/, 'recording filters, filter counters and manual refresh UI must stay removed');
 assert.match(html, /id="channelDelete"[^>]*>删除设备信道<\/button>/, 'channel deletion must remain available as a device operation');
 assert.match(html, /id="tune"[^>]*>修改信道并切换<\/button>/, 'combined channel controls must use the simplified action name');
