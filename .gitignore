@@ -24,6 +24,7 @@ android/.gradle/
 android/**/build/
 android/local.properties
 *.apk
+!dist/*.apk
 *.aab
 *.jks
 *.keystore

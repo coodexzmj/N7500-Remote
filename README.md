@@ -2,7 +2,25 @@
 
 把一台常驻在电台旁的安卓手机变成蓝牙网关，把 N1 盒子变成私有电台服务器，再通过局域网或 Tailscale 在电脑、iPhone 和安卓浏览器中收听、控制与手动 PTT。
 
-当前版本：`0.2.46-n1`（服务端/网页 `0.2.46-n1`，安卓 APK `0.2.5-n1` / versionCode 7）。这是一个从原始 `0.1.0` 源码包继续开发、面向 N1 常驻部署的版本，不是直接连接 USB 电台的软件。
+当前版本：**`0.3.0-n1`**（服务端/网页 `0.3.0-n1`，安卓 APK `0.3.0-n1` / versionCode 8）。这是一个从原始 `0.1.0` 源码包继续开发、面向 N1 常驻部署的版本，不是直接连接 USB 电台的软件。
+
+**文档入口**
+
+- 安装方法：[`docs/INSTALL.md`](docs/INSTALL.md)
+- 功能说明：[`docs/FEATURES.md`](docs/FEATURES.md)
+- 部署细节：[`docs/N1-DEPLOYMENT.md`](docs/N1-DEPLOYMENT.md)
+- 变更记录：[`CHANGELOG.md`](CHANGELOG.md)
+- 验证记录：[`VALIDATION.md`](VALIDATION.md)
+
+**发布包（`dist/`）**
+
+| 文件 | 内容 |
+| --- | --- |
+| `n7500-remote-gateway-0.3.0-n1.apk` | 安卓网关，versionCode 8 |
+| `n7500-server-0.3.0-n1.tar.gz` | 服务端源码包（server/ + deploy/ + docs/ + 文档） |
+| `SHA256SUMS.txt` | 校验值，`sha256sum -c` 验证 |
+
+重新出包：`bash deploy/make-release.sh`（需要 Android SDK；脚本会构建 APK、打包服务端并生成校验）。
 
 ## 工作方式
 
