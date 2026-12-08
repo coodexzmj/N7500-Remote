@@ -1410,6 +1410,9 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         # The shareable simulator: same page, but demo-mock.js fakes the device.
         return web.FileResponse(ROOT / 'static' / 'index.html',headers={'Cache-Control':'no-cache'})
 
+    async def demo_mock(request):
+        return web.FileResponse(ROOT / 'static' / 'demo-mock.js',headers={'Cache-Control':'no-cache'})
+
     async def simulator_page(request):
         path = ROOT / 'static' / 'simulator.html'
         if not path.is_file():
@@ -1450,6 +1453,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app.on_shutdown.append(shutdown)
     app.router.add_get('/', index)
     app.router.add_get('/demo', demo_page)
+    app.router.add_get('/demo-mock.js', demo_mock)
     app.router.add_get('/simulator.html', simulator_page)
     app.router.add_get('/local-webview', local_webview)
     app.router.add_get('/pcm-worklet.js', worklet)

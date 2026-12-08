@@ -126,8 +126,10 @@ if ($SkipBackup) {
   # New files have nothing to back up yet; only existing ones are copied.
   foreach ($file in $Files) { $lines.Add("if [ -f '$remote/$file' ]; then cp -a '$remote/$file' '$backup/$file'; fi") }
   Invoke-Root ($lines -join "`n") | Out-Null
-  $existingCmd = "cd '$remote'; " + (($Files | ForEach-Object { "[ -f '$_' ] && echo $_" }) -join '; ') + " | wc -l"
-  $existing = ((Invoke-Root $existingCmd) -join '').Trim()
+  $existingScript = "cd '$remote'`n" +
+    (($Files | ForEach-Object { "if [ -f '$_' ]; then echo \$_; fi" }) -join "`n")
+  $existingOutput = Invoke-Root $existingScript
+  $existing = ($existingOutput | Where-Object { $_.Trim() -ne '' } | Measure-Object).Count
   $count = ((Invoke-Root "find '$backup' -type f | wc -l") -join '').Trim()
   if ([int]$count -ne [int]$existing) { throw "backup incomplete: $count of $existing existing files in $backup" }
   Write-Host "      backed up $count files (new files skipped: $($Files.Count - $existing))"
