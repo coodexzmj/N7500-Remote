@@ -480,18 +480,12 @@ body::before{display:none}
 .status-pill.good,.status-dot.good,.status.good{box-shadow:0 0 0 1px rgba(52,199,89,.06) inset}
 
 .app-tabbar{
-  position:sticky;top:12px;z-index:18;width:min(760px,100%);margin:0 auto 22px;
+  position:relative;top:0;z-index:18;width:min(760px,100%);margin:0 auto 22px;
   display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:4px;
   border:1px solid var(--separator);border-radius:19px;
   background:var(--surface);backdrop-filter:blur(28px) saturate(175%);
   -webkit-backdrop-filter:blur(28px) saturate(175%);
   box-shadow:0 1px 0 rgba(255,255,255,.45) inset,0 12px 32px -26px rgba(24,28,38,.4);
-}
-/* Opaque plinth behind the glass bar: page content scrolls under it instead
-   of showing through the translucent background. */
-.app-tabbar::before{
-  content:'';position:absolute;left:-12px;right:-12px;top:-14px;bottom:-12px;
-  border-radius:26px;background:var(--bg);z-index:-1;pointer-events:none;
 }
 .field-hint{display:block;margin:4px 0 0;font-size:10.5px;color:var(--tertiary);font-weight:600}
 .field-hint.over{color:#d70015}
@@ -500,6 +494,20 @@ body::before{display:none}
 .volume-row input[type=range]{flex:1;min-width:0;accent-color:var(--tint)}
 .volume-label{font-size:11px;font-weight:700;color:var(--secondary);white-space:nowrap}
 .volume-value{font-size:11px;font-weight:700;min-width:40px;text-align:right}
+.live-meter-row.squelch-row{display:flex;align-items:center;gap:8px}
+.live-meter-row.squelch-row input[type=range]{flex:1;min-width:0;accent-color:var(--tint);height:22px}
+.live-meter-row.squelch-row strong{min-width:26px;text-align:right;font-size:11.5px}
+.ptt-mode{min-height:94px;min-width:56px;padding:6px 4px;border-radius:20px;border:1px solid var(--separator);
+  background:var(--surface-2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  font-size:11px;font-weight:650;color:var(--secondary)}
+.ptt-mode .ptt-mode-icon{font-size:22px;line-height:1}
+.ptt-text-inline{display:flex;gap:8px;align-items:stretch;min-height:94px}
+.ptt-text-inline .input{flex:1;min-width:0;height:auto;min-height:94px}
+.ptt-send{min-width:64px;font-weight:700}
+.aprs-map{height:240px;border-radius:14px;border:1px solid var(--separator);background:var(--surface-2);z-index:0}
+.aprs-switch-label{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:650;white-space:nowrap}
+.aprs-switch-label input{width:20px;height:20px;accent-color:var(--tint)}
+#aprsMapCard .leaflet-container{border-radius:13px}
 .app-tab{
   display:flex;align-items:center;justify-content:center;gap:6px;
   min-width:0;min-height:44px;padding:8px 9px;border-radius:14px;white-space:nowrap;
@@ -922,8 +930,8 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
  .ptt-voice-inline select{min-height:76px}
 }
 </style>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4BxA4T4wdpDqZ5FZnSdSmUZbJbsI9dnfCVUaWC1v00=" crossorigin="">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<link rel="stylesheet" href="/leaflet.css">
+<script src="/leaflet.js"></script>
 </head>
 <body>
 <main class="shell">
@@ -1112,13 +1120,19 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
             <input type="range" id="rxVolume" min="0" max="100" step="5" value="100" aria-label="接收音量百分比">
             <span class="volume-value" id="rxVolumeValue">100%</span>
           </div>
-          <div class="volume-row battery-row" aria-label="设备电压">
-            <span class="volume-label">设备电压</span>
-            <strong class="volume-value" id="batteryReadout">等待电台回报…</strong>
-          </div>
         </div>
       </div>
       <p id="radioerror" class="error radio-error" role="alert" style="margin:8px 0 0"></p>
+      <div class="volume-row" aria-label="摩尔斯音高">
+        <span class="volume-label">电码音高</span>
+        <input type="range" id="morsePitch" min="400" max="1000" step="50" value="700" aria-label="摩尔斯发射音高 Hz">
+        <span class="volume-value" id="morsePitchValue">700 Hz</span>
+      </div>
+      <div class="volume-row" aria-label="摩尔斯速度">
+        <span class="volume-label">电码速度</span>
+        <input type="range" id="morseSpeed" min="5" max="35" step="1" value="15" aria-label="摩尔斯发射速度 WPM">
+        <span class="volume-value" id="morseSpeedValue">15 WPM</span>
+      </div>
     </article>
   </div>
   </section>
@@ -1182,6 +1196,13 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
   </section>
 
   <section class="tab-panel monitor-panel" id="panel-monitor" role="tabpanel" aria-labelledby="tab-monitor" hidden>
+  <article class="card" id="aprsWatchCard">
+        <div class="card-head">
+          <div><div class="card-kicker">APRS watch</div><h2 class="card-title">APRS 守候</h2></div>
+          <label class="aprs-switch-label"><input type="checkbox" id="aprsWatchSwitch"> 开启 B 路 144.640 守候</label>
+        </div>
+        <p class="message" id="aprsWatchHint">开启后 B 路守候 144.640，原守候信道会被记住；关闭时自动恢复。PTT、改频不会打断守候；手动改 B 路会自动关闭守候。</p>
+      </article>
   <article class="card" id="aprsMapCard">
         <div class="card-head">
           <div><div class="card-kicker">APRS map</div><h2 class="card-title">APRS 位置图</h2></div>
@@ -1504,7 +1525,13 @@ const VOICE_PRESETS={
 const NATURAL_HISTORY=8192,NATURAL_BLOCK=2048,NATURAL_CROSSFADE=256;
 let directGain=null;
 let pttModeState='voice',squelchLocalAt=-9999,aprsMapInstance=null,aprsMapMarkers=[];
-let rxVolume=100;
+let rxVolume=100,morsePitch=700,morseSpeed=15,morseTxTimer=null;
+try{
+  const storedPitch=Number(localStorage.getItem('n7500.morsePitch'));
+  if(Number.isFinite(storedPitch)&&storedPitch>=400&&storedPitch<=1000)morsePitch=storedPitch;
+  const storedSpeed=Number(localStorage.getItem('n7500.morseSpeed'));
+  if(Number.isFinite(storedSpeed)&&storedSpeed>=5&&storedSpeed<=35)morseSpeed=storedSpeed;
+}catch(error){}
 try{
   // Number(null) is 0, so a missing entry must be filtered before conversion.
   const stored=localStorage.getItem('n7500.rxVolume');
@@ -1623,7 +1650,7 @@ function applyPttMode(){
   if($('pttTextInline'))$('pttTextInline').hidden=!textMode;
   if($('pttVoiceInline'))$('pttVoiceInline').hidden=textMode;
   const input=$('pttText');
-  if(input)input.placeholder=pttModeState==='tts'?'输入要转语音的文字（功能即将开放）':'输入要转摩尔斯的字母数字（功能即将开放）';
+  if(input)input.placeholder=pttModeState==='tts'?'输入要转语音的文字（功能即将开放）':'输入字母或数字，将以电码音频发射';
 }
 function updateSquelchControls(level,force){
   // The firmware keeps one squelch level for the whole radio; show the same value on both lines.
@@ -1636,25 +1663,23 @@ function updateSquelchControls(level,force){
     else text.textContent='—';
   }
 }
-function updateBatteryReadout(){
-  const out=$('batteryReadout');
-  if(!out)return;
-  const battery=radioState?.battery;
-  if(!battery||battery.voltage==null){out.textContent='等待电台回报…';return;}
-  const age=Math.round((Date.now()-(battery.at*1000))/1000);
-  out.textContent=battery.voltage.toFixed(2)+' V'+(battery.percent!=null?' · '+battery.percent+'%':'')+'（'+(age<60?age+' 秒前':Math.round(age/60)+' 分钟前')+'）';
-}
 function ensureAprsMap(){
   if(typeof L==='undefined')return null;
   if(aprsMapInstance)return aprsMapInstance;
   const host=$('aprsMap');
   if(!host)return null;
   aprsMapInstance=L.map(host,{center:[31.23,121.47],zoom:9,scrollWheelZoom:false});
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:18}).addTo(aprsMapInstance);
+  L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}',
+    {subdomains:['1','2','3','4'],attribution:'© 高德地图',maxZoom:18}).addTo(aprsMapInstance);
   return aprsMapInstance;
 }
 function renderAprsMap(){
-  if(typeof L==='undefined'||!$('aprsMapCard')||$('aprsMapCard').hidden)return;
+  if(typeof L==='undefined'){
+    const hint=$('aprsMapHint');
+    if(hint)hint.textContent='地图组件未加载完成，请刷新页面重试；识别历史仍会保留。';
+    return;
+  }
+  if(!$('aprsMapCard')||$('aprsMapCard').hidden)return;
   const map=ensureAprsMap();
   if(!map)return;
   const monitor=radioState?.monitor||{},positions=[];
@@ -1672,12 +1697,105 @@ function renderAprsMap(){
   $('aprsMapHint').textContent='已标注 '+positions.length+' 个位置';
   for(const marker of aprsMapMarkers)map.removeLayer(marker);
   aprsMapMarkers=positions.map(pos=>{
-    const marker=L.marker([pos.latitude,pos.longitude]).addTo(map);
-    marker.bindPopup(pos.display||'APRS 位置');
+    const marker=L.circleMarker([pos.latitude,pos.longitude],{radius:7,color:'#d70015',fillColor:'#ff4b43',fillOpacity:.9,weight:2}).addTo(map);
+    marker.bindPopup((pos.display||'APRS 位置')+'<br>坐标 '+pos.latitude.toFixed(4)+', '+pos.longitude.toFixed(4));
     return marker;
   });
   if(aprsMapMarkers.length===1)map.setView([positions[0].latitude,positions[0].longitude],11);
   setTimeout(()=>map.invalidateSize(),50);
+}
+function syncMorseSettings(){
+  const pitchInput=$('morsePitch'),speedInput=$('morseSpeed');
+  if(pitchInput){pitchInput.value=morsePitch;$('morsePitchValue').textContent=morsePitch+' Hz';}
+  if(speedInput){speedInput.value=morseSpeed;$('morseSpeedValue').textContent=morseSpeed+' WPM';}
+}
+function mulawEncode(sample){
+  sample=Math.max(-32768,Math.min(32767,sample));
+  const sign=sample<0?0x80:0;
+  if(sign)sample=-sample;
+  sample=Math.min(32635,sample+0x84);
+  let exponent=7,mask=0x4000;
+  while(exponent>0&&!(sample&mask)){exponent--;mask>>=1;}
+  const mantissa=(sample>>(exponent+3))&0x0f;
+  return (~(sign|(exponent<<4)|mantissa))&0xff;
+}
+function morsePcmBytes(code){
+  // 32 kHz s16 mono; 400 ms of lead/tail silence so the radio TX turnaround
+  // never eats the first dit.
+  const rate=32000,unit=1.2/morseSpeed*rate;
+  const samples=[];
+  const silence=count=>{for(let i=0;i<count;i++)samples.push(0);};
+  const mark=count=>{
+    const start=samples.length;
+    for(let i=0;i<count;i++){
+      const phase=2*Math.PI*morsePitch*(start+i)/rate;
+      const env=Math.min(1,i/(rate*.006),(count-i)/(rate*.006));
+      samples.push(Math.sin(phase)*.32*Math.max(0,Math.min(1,env)));
+    }
+  };
+  silence(rate*.4);
+  for(const symbol of code){
+    if(symbol==='.'){mark(unit);silence(unit);}
+    else if(symbol==='-'){mark(unit*3);silence(unit);}
+    else if(symbol===' '){silence(unit*2);}
+    else if(symbol==='/'){silence(unit*4);}
+  }
+  silence(rate*.4);
+  const bytes=new Uint8Array(samples.length*2);
+  for(let i=0;i<samples.length;i++){
+    const value=Math.max(-32768,Math.min(32767,Math.round(samples[i]*32767)));
+    bytes[i*2]=value&255;bytes[i*2+1]=(value>>8)&255;
+  }
+  return bytes;
+}
+function stopMorseTransmit(){
+  if(morseTxTimer){clearInterval(morseTxTimer);morseTxTimer=null;}
+  const button=$('pttTextSend');
+  if(button){button.disabled=false;button.textContent='发射';}
+}
+async function transmitMorse(text){
+  if(!text){message('请先输入要发射的字母或数字。',true);return;}
+  const state=radioState||{};
+  if(!state.ready){message('电台未就绪，不能发送电码。',true);return;}
+  if(state.tx_enabled===false){message('发射未授权：网页当前只能收听。',true);return;}
+  if(state.radio?.is_in_tx||state.remote_ptt)return;
+  if(!ws||ws.readyState!==1)return;
+  const button=$('pttTextSend');
+  button.disabled=true;button.textContent='准备…';
+  try{
+    const result=await apiJSON('/api/morse',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text:text.toUpperCase()})});
+    const bytes=morsePcmBytes(result.text);
+    const seconds=bytes.length/2/32000;
+    if(seconds>55){message('电码约 '+Math.round(seconds)+' 秒，超过 55 秒上限，请缩短文本。',true);return;}
+    if(bytes.byteLength%2)throw Error('音频帧长度无效');
+    send({type:'ptt_start'});
+    await new Promise(resolve=>setTimeout(resolve,180));
+    let offset=0,sent=0;
+    $('pttTextSend').textContent='发射中…';
+    message('正在发射电码（约 '+Math.round(seconds)+' 秒）…');
+    morseTxTimer=setInterval(()=>{
+      try{
+        if(offset>=bytes.byteLength){
+          stopMorseTransmit();send({type:'ptt_stop'});
+          message('电码发射完成。');return;
+        }
+        const slice=bytes.slice(offset,Math.min(offset+1280,bytes.byteLength));
+        ws.send(slice);
+        offset=slice.byteLength+offset;sent++;
+        if(offset>=bytes.byteLength){
+          stopMorseTransmit();send({type:'ptt_stop'});
+          message('电码发射完成。');
+        }
+      }catch(error){
+        stopMorseTransmit();try{send({type:'ptt_stop'});}catch(inner){}
+        message('电码发送中断：'+error.message,true);
+      }
+    },20);
+  }catch(error){
+    stopMorseTransmit();
+    message('电码发射失败：'+error.message,true);
+  }
 }
 function updateRxMute(){
   applyRxVolume();
@@ -2413,7 +2531,7 @@ function render(s){
   radioState=s;
   const r=s.radio||{},info=s.info||{},settings=s.settings||{},channels=s.channels||[];
   updateSquelchControls(settings.squelch_level);
-  updateBatteryReadout();
+  if($('aprsWatchSwitch'))$('aprsWatchSwitch').checked=!!s.aprs_watch;
   if(!$('panel-monitor')?.hidden)renderAprsMap();
   setPill('headerServer',s.ready?'电台在线':s.connected?'正在初始化':'网关离线',s.ready?'good':s.connected?'warn':'bad');
   $('radioerror').textContent=s.error||'';
@@ -2888,12 +3006,12 @@ async function playMorseCode(code){
   if(typeof Ctor!=='function')throw Error('当前浏览器不支持电码试听');
   if(!morsePreviewContext)morsePreviewContext=new Ctor();
   await morsePreviewContext.resume();
-  const unit=.075,now=morsePreviewContext.currentTime+.04;
+  const unit=1.2/morseSpeed,now=morsePreviewContext.currentTime+.04;
   let cursor=now;
   const mark=length=>{
     const oscillator=morsePreviewContext.createOscillator(),gain=morsePreviewContext.createGain();
     const end=cursor+length*unit;
-    oscillator.type='sine';oscillator.frequency.value=700;
+    oscillator.type='sine';oscillator.frequency.value=morsePitch;
     gain.gain.setValueAtTime(0,cursor);gain.gain.linearRampToValueAtTime(.22,cursor+.006);
     gain.gain.setValueAtTime(.22,Math.max(cursor+.007,end-.006));gain.gain.linearRampToValueAtTime(0,end);
     oscillator.connect(gain);gain.connect(morsePreviewContext.destination);
@@ -3343,8 +3461,22 @@ $('pttMode').addEventListener('click',()=>{
   applyPttMode();
 });
 $('pttTextSend').addEventListener('click',()=>{
-  const mode=pttModeState==='tts'?'文字转语音':'字母转摩尔斯';
-  message(mode+'发射功能即将开放，当前版本支持语音直出。',true);
+  const text=$('pttText').value.trim();
+  if(pttModeState==='morse'){transmitMorse(text);return;}
+  message('文字转语音发射功能即将开放，当前版本支持语音直出与电码发射。',true);
+});
+for(const [id,key,minValue,maxValue,apply] of [
+  ['morsePitch','n7500.morsePitch',400,1000,()=>{morsePitch=Number($('morsePitch').value);try{localStorage.setItem(key,String(morsePitch));}catch(error){}$('morsePitchValue').textContent=morsePitch+' Hz';}],
+  ['morseSpeed','n7500.morseSpeed',5,35,()=>{morseSpeed=Number($('morseSpeed').value);try{localStorage.setItem(key,String(morseSpeed));}catch(error){}$('morseSpeedValue').textContent=morseSpeed+' WPM';}],
+]){
+  const slider=$(id);
+  if(!slider)continue;
+  slider.addEventListener('input',apply);
+}
+syncMorseSettings();
+$('aprsWatchSwitch').addEventListener('change',event=>{
+  try{send({type:'aprs_watch',enabled:event.target.checked});}
+  catch(error){commandMessage('APRS 守候切换失败：'+error.message,true);event.target.checked=!event.target.checked;}
 });
 $('rxVolume').addEventListener('input',event=>{
   rxVolume=Number(event.target.value);

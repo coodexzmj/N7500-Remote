@@ -28,7 +28,7 @@ except Exception:  # optional at runtime; the UI also has a browser voice fallba
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.39-n1'
+SERVER_VERSION = '0.2.40-n1'
 
 
 
@@ -87,6 +87,9 @@ class Radio:
         self.backups.mkdir(parents=True, exist_ok=True)
         self.regions_file = Path(data_dir) / 'channel_regions.json'
         self.regions = self._load_regions()
+        self.aprs_watch = False
+        self.aprs_channel = None
+        self.aprs_saved = None
         self.signal_monitor = SignalMonitor()
         self._signal_revision = 0
         self.reset_parsers()
@@ -153,6 +156,7 @@ class Radio:
                     operation=self.last_operation,
                     channel_count=self.info.get('channel_count', len(self.channels)),
                     regions=self.regions,
+                    aprs_watch=self.aprs_watch, aprs_channel=self.aprs_channel,
                     channels=list(self.channels.values()),
                     monitor=self.signal_monitor.snapshot())
 
@@ -614,6 +618,73 @@ class Radio:
                 and settings.get('selected_vfo') == expected_selected
                 and not settings.get('scan')))
         await self.read_channel(channel_id)
+
+    async def _ensure_aprs_channel(self):
+        """Find a channel already on 144.640, or program an empty one for APRS."""
+        for channel in self.channels.values():
+            if not channel.empty and abs(channel.rx_freq - 144.64) < .001:
+                return channel.id
+        empty = next((channel.id for channel in self.channels.values() if channel.empty), None)
+        if empty is None:
+            raise RuntimeError('没有空信道可写入 144.640 APRS 守候，请先删除一个不用的信道')
+        channel, original = await self.read_channel(empty)
+        if channel.fixed_freq:
+            raise RuntimeError('选中的空信道频率已锁定，不能写入 144.640')
+        self.status = status_dict(await self.rpc(20))
+        if self.status['is_in_tx']:
+            raise RuntimeError('电台正在发射，请松开 PTT 后再写入 APRS 守候信道')
+        backup = dict(channel_id=empty, payload_hex=original.hex(), time=time.time(), action='aprs-watch')
+        (self.backups / f'{time.time_ns()}-ch{empty}.json').write_text(json.dumps(backup), encoding='utf-8')
+        payload = patch_channel_settings(original, 144.64, 144.64, name='APRS')
+        await self.rpc(14, payload)
+        actual, _ = await self.read_channel(empty)
+        if abs(actual.rx_freq - 144.64) > .000001:
+            raise RuntimeError('写入后读回频率不一致，请检查电台')
+        return empty
+
+    async def set_aprs_watch(self, enabled):
+        """Put 144.640 on the B slot for the APRS monitor, restoring it later.
+
+        The watch is sticky: PTT and channel edits never touch the B slot while
+        it is on, and turning it off restores the channel that was watched before.
+        """
+        async with self.operation_lock:
+            if not self.ready or self.owner is not None or self.status.get('is_in_tx'):
+                raise RuntimeError('请等待电台就绪并结束发射')
+            enabled = bool(enabled)
+            original = await self.read_settings()
+            current = settings_dict(original)
+            if enabled:
+                target = await self._ensure_aprs_channel()
+                self.aprs_saved = {'channel_b': current['channel_b'], 'dual_watch': bool(current['dual_watch'])}
+                payload = patch_dual_watch(original, True)
+                payload = patch_channel_slot(payload, 'B', target)
+                await self._write_settings(
+                    payload, original, 'aprs-watch',
+                    lambda settings: (
+                        settings.get('channel_b') == target
+                        and settings.get('dual_watch')
+                        and settings.get('selected_vfo') == current['selected_vfo']
+                        and not settings.get('scan')))
+                self.aprs_watch = True
+                self.aprs_channel = target
+            else:
+                saved = self.aprs_saved or {}
+                restore = saved.get('channel_b')
+                if restore is None or not 0 <= restore < self.info.get('channel_count', 0):
+                    restore = current['channel_b']
+                payload = patch_channel_slot(original, 'B', restore)
+                await self._write_settings(
+                    payload, original, 'aprs-watch',
+                    lambda settings: (
+                        settings.get('channel_b') == restore
+                        and settings.get('channel_a') == current['channel_a']
+                        and settings.get('selected_vfo') == current['selected_vfo']
+                        and not settings.get('scan')))
+                self.aprs_watch = False
+                self.aprs_channel = None
+                self.aprs_saved = None
+            await self.broadcast(self.snapshot())
 
     async def set_squelch(self, level):
         async with self.operation_lock:
@@ -1158,7 +1229,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             await ws.send_json(dict(type='pong',sent=data.get('sent')))
                         elif action in ('tune','select','select_tx_channel','select_rx_channel','set_watch_channel',
                                         'power','clear_channel','dual_watch','select_tx_vfo','select_single_watch',
-                                        'region','squelch'):
+                                        'region','squelch','aprs_watch'):
                             channel_id=(data['channel'] if action not in ('dual_watch','select_tx_vfo','select_single_watch','squelch')
                                         else radio.active_channel())
                             operation=dict(id=secrets.token_hex(8), action=action,
@@ -1212,7 +1283,14 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                     raise ValueError('守候信道槽位必须是 A 或 B')
                                 side=side.strip().upper()
                                 await radio.set_watch_channel(side,channel_id)
+                                if side=='B' and radio.aprs_watch:
+                                    radio.aprs_watch=False
+                                    radio.aprs_channel=None
+                                    radio.aprs_saved=None
                                 result=f'{side} 路守候信道已切换到第 {channel_id+1} 信道，PTT VFO 不变'
+                            elif action=='aprs_watch':
+                                await radio.set_aprs_watch(data.get('enabled') is True)
+                                result='APRS 守候已开启：B 路守候 144.640' if data.get('enabled') else 'APRS 守候已关闭，B 路恢复原信道'
                             elif action=='squelch':
                                 level=data.get('level')
                                 if not isinstance(level,int) or isinstance(level,bool):
@@ -1436,6 +1514,12 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         # The shareable simulator: same page, but demo-mock.js fakes the device.
         return web.FileResponse(ROOT / 'static' / 'index.html',headers={'Cache-Control':'no-cache'})
 
+    async def leaflet_js(request):
+        return web.FileResponse(ROOT / 'static' / 'leaflet.js',headers={'Cache-Control':'public, max-age=86400'})
+
+    async def leaflet_css(request):
+        return web.FileResponse(ROOT / 'static' / 'leaflet.css',headers={'Cache-Control':'public, max-age=86400'})
+
     async def demo_mock(request):
         return web.FileResponse(ROOT / 'static' / 'demo-mock.js',headers={'Cache-Control':'no-cache'})
 
@@ -1480,6 +1564,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app.router.add_get('/', index)
     app.router.add_get('/demo', demo_page)
     app.router.add_get('/demo-mock.js', demo_mock)
+    app.router.add_get('/leaflet.js', leaflet_js)
+    app.router.add_get('/leaflet.css', leaflet_css)
     app.router.add_get('/simulator.html', simulator_page)
     app.router.add_get('/local-webview', local_webview)
     app.router.add_get('/pcm-worklet.js', worklet)
