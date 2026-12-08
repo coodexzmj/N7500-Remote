@@ -1439,7 +1439,7 @@ const VOICE_PRESETS={
   deepD:{pitch:.841,formant:.915,filters:[{type:'highpass',frequency:85,q:.7},{type:'lowshelf',frequency:140,gain:6},{type:'peaking',frequency:220,q:1,gain:2},{type:'lowpass',frequency:4000,q:.7}],gain:.85}
 };
 const NATURAL_HISTORY=8192,NATURAL_BLOCK=2048,NATURAL_CROSSFADE=256;
-let commandPending=false,lastOperation='',powerOptionsKey='',channelFormDirty=false,channelFormKey='',audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0;
+let commandPending=false,lastOperation='',powerOptionsKey='',channelFormDirty=false,channelFormKey='',audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0,txPressure=0,txSkipping=false,lastPttEndReason=null;
 let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,playStatsAt=0,audioDeliveryError='';
 let systemState=null,systemTimer=null,lastSystemError='',systemLoadBusy=false,tsBusy=false,tailscaleLoginUrl='';
 let pendingDeleteChannel=null;
@@ -1850,8 +1850,24 @@ async function setupAudio({capture=false}={}){
       node.onprocessorerror=()=>{audioDeliveryError='手机播放线程崩溃，请重新打开网页';drawAudioInfo();};
       node.port.onmessage=({data})=>{
         if(data.type==='pcm'&&active&&held&&ws?.readyState===1){
-          if(ws.bufferedAmount>16000){release();message('网络拥塞，已结束发射',true);return;}
-          ws.send(data.pcm);
+          // Uplink congestion must not end a transmission on the first hiccup.
+          // Keep the send queue bounded by skipping frames, and only give up
+          // when it stays saturated for several packets in a row.
+          const queued=ws.bufferedAmount;
+          if(queued>64000){
+            txPressure++;
+            if(txPressure>=3){
+              txPressure=0;release();
+              message('上行持续拥塞（积压 '+Math.round(queued/1024)+' KB），已结束发射；请换网络后重试',true);
+              return;
+            }
+          }else txPressure=0;
+          if(queued>32000){
+            if(!txSkipping){txSkipping=true;message('上行偏慢，正在跳帧保持发射…');}
+            return;
+          }
+          txSkipping=false;
+          try{ws.send(data.pcm);}catch(error){release();message('控制连接已失效，发射结束',true);}
         }
         if(data.type==='buffer'){playStats=data;playStatsAt=performance.now();drawAudioInfo();}
       };
@@ -2020,7 +2036,7 @@ function restorePlaybackAudio(){
   if(listening)prepareIOSMediaPlayback().catch(()=>{});
 }
 function release({discardPreparation=false}={}){
-  held=false;active=false;
+  held=false;active=false;txPressure=0;txSkipping=false;
   if(awaitingCapture)setAudioSessionType('play-and-record');else restorePlaybackAudio();
   if(node)node.port.postMessage({type:'tx',active:false});
   if(ws?.readyState===1)ws.send(JSON.stringify({type:'ptt_stop'}));
@@ -2031,6 +2047,7 @@ function release({discardPreparation=false}={}){
 }
 async function press(e){
   e.preventDefault();if(held||starting||!radioState?.ready||!radioState.tx_enabled)return;
+  txPressure=0;txSkipping=false;lastPttEndReason=null;
   lockedVoiceEffect=$('voiceEffect').value||'original';
   held=true;starting=true;awaitingCapture=!pttPrepared;setAudioSessionType('play-and-record');
   try{
@@ -2390,11 +2407,19 @@ function connect(){
     const data=JSON.parse(event.data);
     if(data.type==='status')render(data);
     else if(data.type==='pong'&&Number.isFinite(data.sent)){webRtt=Math.round(performance.now()-data.sent);drawAudioInfo();}
+    else if(data.type==='ptt_end'){
+      lastPttEndReason=data.reason||'服务器结束了发射';
+      message('发射已结束：'+lastPttEndReason,true);
+      held=false;cleanupVoiceEffect();
+    }
     else if(data.type==='ptt'){
       if(data.active&&!held){send({type:'ptt_stop'});return;}
       const wasActive=active;active=data.active;node?.port.postMessage({type:'tx',active});
       $('ptt').classList.toggle('on',active);$('ptt').textContent=active?'正在讲话 · 松开结束':'按住讲话 · PTT';
-      message(active?'PTT 已授予':'PTT 已结束');setHeaderTx(radioState?.tx_enabled,active);
+      if(active)message('PTT 已授予');
+      else if(lastPttEndReason){message(lastPttEndReason.startsWith('发射已结束')?lastPttEndReason:'发射已结束：'+lastPttEndReason,true);lastPttEndReason=null;}
+      else message('PTT 已结束');
+      setHeaderTx(radioState?.tx_enabled,active);
       if(!active){held=false;cleanupVoiceEffect();if(wasActive)scheduleRecordingRefresh();}
       updateVoiceControl();
     }

@@ -927,7 +927,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.32-n1')
+        self.assertEqual(data['server']['version'], '0.2.33-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])
@@ -1069,6 +1069,46 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
                          dict(channel_a=0,channel_b=1,selected_vfo=0,dual_watch=False,scan=False))
         self.assertEqual(radio.snapshot()['tx_side'],'A')
         self.assertEqual(len(list(radio.backups.glob('*-settings-single-watch-tx-latch.json'))),2)
+        await ws.close()
+
+    async def test_transmit_lease_survives_a_stalled_control_client(self):
+        """A blocked broadcast must not starve the gateway lease (PTT drops at 1.2 s)."""
+        await self.login();await self.fake_gateway()
+        radio=self.app['radio'];radio.info['channel_count']=2;radio.tx_enabled=True
+        ws=await self.control();await self.receive(ws,'status')
+        class Stalled:
+            closed=False
+            def __init__(self):self.gate=asyncio.Event()
+            async def send_json(self,msg):await self.gate.wait()
+            async def close(self,**kwargs):self.closed=True
+        stalled=Stalled();radio.clients.add(stalled)
+        try:
+            await ws.send_json({'type':'ptt_start'})
+            self.assertTrue((await self.receive(ws,'ptt'))['active'])
+            self.received.clear()
+            # Keep the microphone "alive" so only the lease path is under test.
+            for _ in range(8):
+                await asyncio.sleep(.2)
+                radio.last_pcm=time.monotonic()
+            self.assertIsNotNone(radio.owner,'PTT must survive while the stalled client blocks broadcast')
+            self.assertGreaterEqual(self.received.count('lease'),5,
+                                    'the gateway must still receive leases on a fixed cadence')
+            await ws.send_json({'type':'ptt_stop'})
+            self.assertFalse((await self.receive(ws,'ptt'))['active'])
+        finally:
+            radio.clients.discard(stalled)
+        await ws.close()
+
+    async def test_ptt_release_tells_the_operator_why(self):
+        await self.login();await self.fake_gateway()
+        radio=self.app['radio'];radio.info['channel_count']=2;radio.tx_enabled=True
+        ws=await self.control();await self.receive(ws,'status')
+        await ws.send_json({'type':'ptt_start'})
+        self.assertTrue((await self.receive(ws,'ptt'))['active'])
+        radio.last_pcm=time.monotonic()-2
+        end=await self.receive(ws,'ptt_end')
+        self.assertIn('麦克风音频',end['reason'])
+        self.assertFalse((await self.receive(ws,'ptt'))['active'])
         await ws.close()
 
     async def test_dual_watch_ptt_follows_selected_vfo_not_receive_channel(self):

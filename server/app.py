@@ -28,7 +28,7 @@ except Exception:  # optional at runtime; the UI also has a browser voice fallba
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.32-n1'
+SERVER_VERSION = '0.2.33-n1'
 
 
 
@@ -805,14 +805,38 @@ class Radio:
             if self.last_rx and now-self.last_rx > 2:
                 await self.finish_rx()
             if self.owner is not None:
-                if now-self.started > 60 or now-self.last_pcm > 1:
-                    await self.stop_ptt()
-                elif now-self.last_lease >= .3 and self.gateway:
-                    try:
-                        await asyncio.wait_for(self.gateway.send_json(dict(type='lease')), .5)
-                        self.last_lease = now
-                    except Exception:
-                        await self.stop_ptt()
+                if now-self.started > 60:
+                    await self.release_ptt('按住超过 60 秒上限')
+                elif now-self.last_pcm > 1:
+                    await self.release_ptt('超过 1 秒没有收到麦克风音频')
+
+    async def lease_loop(self):
+        """Keep the gateway transmit lease alive on a fixed cadence.
+
+        The gateway drops PTT by itself when its 1.2 s lease expires, so this
+        task must never queue behind client broadcasts, audio decode or RPCs.
+        """
+        while True:
+            await asyncio.sleep(.25)
+            if self.owner is None:
+                continue
+            gateway = self.gateway
+            if gateway is None or gateway.closed:
+                continue
+            try:
+                await asyncio.wait_for(gateway.send_json(dict(type='lease')), .5)
+                self.last_lease = time.monotonic()
+            except Exception:
+                LOG.warning('Gateway lease send failed; releasing PTT')
+                await self.release_ptt('发射租约发送失败（网关连接中断）')
+
+    async def release_ptt(self, reason):
+        """Release PTT with a reason so the operator can tell who ended it."""
+        if self.owner is not None:
+            LOG.warning('PTT released: %s', reason)
+            with contextlib.suppress(Exception):
+                await self.owner.send_json(dict(type='ptt_end', reason=reason))
+        await self.stop_ptt()
 
 
 def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled=None, secure_cookie=None, env_file=None, tailscale_manager=None, lan_url=None):
@@ -1333,11 +1357,14 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
 
     async def lifetime(app):
         task = asyncio.create_task(radio.watchdog())
+        lease_task = asyncio.create_task(radio.lease_loop())
         yield
         await radio.stop_ptt()
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
+        for pending in (task, lease_task):
+            pending.cancel()
+        for pending in (task, lease_task):
+            with contextlib.suppress(asyncio.CancelledError):
+                await pending
         await tailscale.close()
         radio.recorder.close()
 

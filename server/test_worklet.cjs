@@ -321,6 +321,9 @@ assert.doesNotMatch(uiScript, /monitorSourceText/, 'APRS event rows must not app
 assert.match(html, /body:has\(#panel-control:not\(\[hidden\]\)\)\{overflow:hidden\}/, 'the control console must not scroll on phones');
 assert.match(html, /@media \(max-width:420px\)\{[\s\S]*?\.ptt-states\{display:none\}/, 'narrow phones must fold the secondary pills to stay on one screen');
 assert.ok(html.includes('<span>信道</span>') && html.includes('<span>APRS</span>'), 'tab labels must stay short enough for a 360px bar');
+assert.ok(uiScript.includes('if(queued>64000){') && uiScript.includes('txPressure>=3'), 'uplink congestion must allow a few saturated packets before ending the transmission');
+assert.ok(uiScript.includes('if(queued>32000){'), 'uplink congestion must skip frames instead of dropping PTT at 250ms of backlog');
+assert.ok(uiScript.includes("data.type==='ptt_end'"), 'the page must show why a transmission ended');
 assert.ok(html.includes('deploy/n1-update.ps1') === false, 'the page must not reference deploy scripts');
 
 console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, iPhone PTT prewarm and persistent-mic lifecycle, natural ES5 TD-PSOLA presets, TX-only web voice effects, dual-watch receive-side and channel-picker UI, recording-tab latest scroll, single-page recording refresh policy, lazy recording playback, day/night switching, PTT state colors, speech-to-text controls, TTS and Morse tools, web Tailscale controls, receive-only APRS/signaling monitor and UI syntax');
