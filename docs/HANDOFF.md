@@ -1,122 +1,145 @@
 # 交接文档
 
-更新日期：2026-12-07
-当前版本：`v0.2.28-n1`（服务端/网页 `0.2.28-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
+更新日期：2026-12-08 22:57
+当前版本：**`0.3.1-n1`**（服务端/网页 `0.3.1-n1`，网关应用 `0.3.1-n1` / versionCode 9）
 
-## 当前状态
+---
 
-- N1 已部署 `0.2.28-n1`，局域网与 Tailscale 远程页均返回 200；`/api/system` 回读版本为 `0.2.28-n1`。
-- 蓝牙网关 connected / ready，Tailscale online 且 Serve 开启；`radio.recording=true`、`tx_enabled=true`、`ptt_active=false`。
-- 本版把 TTS、摩尔斯、APK 操控台与菜单、发射许可、录音三点菜单、APRS 独立频率/开关、iPhone PTT 预热、双守候显示修复和 13 档自然变声合并为一次测试与一次 N1 部署。
-- 自动回归：Python `56/56`、Node 页面/音频检查、Python 语法编译通过；N1 摩尔斯与 TTS 接口实机冒烟通过。
-- 安卓 APK `0.2.5-n1` / versionCode 7 已构建、签名并覆盖安装；仓库不提交 APK、证书或签名密码。
-- 本轮未触发真实 RF 发射，未删除真实有频信道，未重启 tailscaled。
+## 1. 系统概况（一句话）
 
-## 0.2.28-n1 新增功能
+**一台安卓设备**（插着 VR-N7500）同时跑「网关应用（APK，蓝牙）」和「服务端（Python，网页+录音+APRS）」；
+其他设备（手机/电脑/平板）只用浏览器，通过局域网或 Tailscale 访问。
 
-### 发射工具
-
-- 控制页新增文字转语音，提供 4 套中文模板与浏览器本机试听。
-- 控制页新增字母/数字转摩尔斯，服务端 `/api/morse` 返回标准电码，浏览器可用 700 Hz 试听。
-- 这两项当前都只是本机试听工具，不自动触发 PTT，也尚未把生成音频送入 TX 调制链路。
-- 录音气泡右侧三点菜单新增“语音转文字 / 摩尔斯解码 / 下载 WAV”；不再自动批量转写，也不自动下载 WAV。
-
-### 安卓 APK
-
-- 主页面新增“打开操控台”按钮，可直接进入 N1 本机控制台。
-- APK 菜单按苹果风格分组，集中显示连接、控制台、发射许可、控制密钥和 Tailscale。
-- N1 现有部署中的发射许可已开启，可在 APK 中关闭或重新开启并持久化；源码新建实例缺省仍为关闭。网页不会自动发射，真实发射仍只由本人按下 PTT。
-- APK 先加载操控台再请求麦克风；即使麦克风被拒绝，仍可收听和查看状态。
-
-### 接收与界面
-
-- APRS 页新增独立监听频率与开关；仍只分析接收音频，不自动发信标、不回传。
-- iPhone 进入网页并取得发射许可后，提前完成麦克风、音频会话与工作线程预热。
-- 双守候 A/B 场强按固件接收侧状态显示；关闭双守后可点击 A/B 卡片切换单守线路。
-- 信道下拉保留操作者临时选择，不再被状态刷新拉回当前频道；信道页在手机上一屏显示。
-- 13 档自然变声为原声、4 档甜蜜女生、2 档萝莉音、2 档御姐音、4 档低沉男声；机器人电子音已移除。
-- 1 秒以下录音不显示；录音来源继续标注 A/B 线路和信道名称。
-
-## 验证边界
-
-- 文字转语音与摩尔斯：本机试听通过，未接入 TX 调制链路。
-- 自然变声：音频图、预设接线、TX-only 边界和生命周期自动测试通过；真实 N7500 RF 音色仍需人工试听。
-- 双守候：接收侧判定逻辑和页面自动检查通过；真实 A/B 空中来信号路仍需现场确认。
-- APRS / DTMF / CTCSS：合成信号与只读边界通过；真实弱信号、误报率和多路径仍需现场确认。
-- iPhone PTT：预热代码和浏览器检查通过；真实网络与手机手感仍需人工复验。
-- 信道删除：自动测试和非破坏性冒烟通过；没有删除真实有频信道，真实设备删除应在明确确认后单独操作。
-- APRS 当前不支持 9600 baud、DCS 或数字集群信令。
-- N1 Python 3.10 的“大块聚合突发”历史专项仍需在后续完整硬件回归中重跑。
-
-## 更换网络环境
-
-- N1 的局域网地址通常由路由器 DHCP 分配；换路由器、换网段或恢复出厂后，`192.168.x.x` 地址可能变化。
-- Tailscale 设备名和 `*.ts.net` 域名通常不变；换网后先检查 Tailscale Online 与 Serve 是否开启。
-- 再检查 N1 网页服务、安卓网关 `ws://127.0.0.1:8081/gateway` 和电台蓝牙连接。
-- 普通换 Wi-Fi、换运营商或换路由器一般不需要改电台信道频率；只有频道规划改变时才改频率。
-
-## 小版本变更流程
-
-不必为了一个字体或一条文案机械走完整大版本流程，但生产底线不能省。
-
-1. **仅文案 / 字体 / 样式**
-   - 多个同类需求合并成一个小版本。
-   - 做页面加载和目标页面复验，发布前跑一次自动回归。
-   - 不重建 APK；只备份并部署网页，再做 `/api/system` 与页面冒烟。
-
-2. **网页功能 / 音频图 / 录音页行为**
-   - 多个需求一次性修改、测试、提交和部署。
-   - 必须跑 Python 全量回归、Node 页面/音频检查与真实浏览器检查。
-   - 涉及录音、音频或移动端时，在 N1 复验对应页面和网络加载。
-
-3. **服务端协议 / 鉴权 / 蓝牙 SPP / PTT / APK**
-   - 使用完整回归、N1 实机联通检查、备份与回滚方案。
-   - APK 变更还需构建、签名和覆盖安装验证。
-
-4. **只改文档**
-   - 不改运行版本，不重启 N1 服务，提交文档即可。
-
-多个需求应尽量合并测试、一次部署，避免反复中断服务；但涉及真实 RF 发射、真实信道写入或关键安全边界时，必须单独确认。
-
-## N1 部署信息
-
-- ADB：`C:\Users\Zhang minjun\Documents\Codex\2026-12-04\new-chat\work\platform-tools\adb.exe`
-- 设备：`192.168.0.42:5555`
-- 服务目录：`/data/n7500-server/rootfs/opt/n7500/app/server`
-- 局域网入口：`http://192.168.0.42:8081`
-- Tailscale Serve：`https://n7500-n1.tail7f8d52.ts.net`
-- 本版部署前备份：`/data/n7500-server/backups/pre-0.2.28-n1-final-20261207-015150`
-- 本轮覆盖：`app.py`、`audio.py`、`morse.py`、`signal_monitor.py`、`requirements.txt`、`static/index.html`、`static/local-webview.html`。
-- 部署只执行 `/data/n7500-server/stop.sh` 和 `/data/n7500-server/start.sh`，未重启 tailscaled，未 force-stop APK。
-- N1 已安装并验证 `edge-tts==7.2.3`；SenseVoice/Vosk 模型路径保持不变。
-- 服务端文件 SHA-256：
-  - `app.py`：`167A7360AFE060800EDB156C53D0923040D1EED286CDD62F31140A2CAB8AF334`
-  - `morse.py`：`9AA9D58D98658EABE31A093855C7BCEF3898D8D7253C9F2B9B336435ACCE96F3`
-  - `static/index.html`：`068ED2BEFEE685AF76B0667AC82C6B0546AB48BE57949B01612F28F4ECDCCE6E`
-  - `static/local-webview.html`：`D55CFB6283518301AEA5B5C93B8F53A2BF149F6029E8CA5DC63E89294F4BC7CC`
-
-## 回滚方式
-
-如需从 `0.2.28-n1` 回到上一运行时版本：
-
-```text
-/data/n7500-server/backups/pre-0.2.28-n1-final-20261207-015150/app.py
-/data/n7500-server/backups/pre-0.2.28-n1-final-20261207-015150/audio.py
-/data/n7500-server/backups/pre-0.2.28-n1-final-20261207-015150/morse.py
-/data/n7500-server/backups/pre-0.2.28-n1-final-20261207-015150/signal_monitor.py
-/data/n7500-server/backups/pre-0.2.28-n1-final-20261207-015150/requirements.txt
-/data/n7500-server/backups/pre-0.2.28-n1-final-20261207-015150/static/index.html
-/data/n7500-server/backups/pre-0.2.28-n1-final-20261207-015150/static/local-webview.html
+```
+VR-N7500 ──蓝牙──▶ 安卓设备
+                    ├─ 网关应用（APK）：蓝牙 SPP + SBC 音频，PTT 授权
+                    └─ 服务端（Python, 127.0.0.1:8081）：网页、音频转发、录音、APRS、Tailscale
+                              ▲
+                              └── 浏览器（局域网 / Tailscale）
 ```
 
-复制回服务目录后，只执行 N1 停止/启动脚本，再检查 `/api/system`、页面、网关与 Tailscale。不要重置 `.env`，不要卸载 APK，不要重启 tailscaled。
+## 2. 当前运行状态（最后一次核对 2026-12-08 22:55）
 
-## 交接重点
+| 项 | 值 |
+| --- | --- |
+| 服务端版本 | `0.3.1-n1`（`/api/system` 回读） |
+| 网关 | `connected / ready = True / True` |
+| 电台 | 已连接，`ptt_active=false`，`tx_enabled=true` |
+| Tailscale | online，Serve 开启，`https://n7500-n1.tail7f8d52.ts.net/` 返回 200 |
+| 网关应用 | `0.3.1-n1`（versionCode 9），首页显示「蓝牙与服务器已连接」；服务端卡显示「运行中 · 127.0.0.1:8081」 |
+| 开机自启 | 网关应用内「开机自动启动服务端」**已开启** |
+| 最近备份 | `/data/n7500-server/backups/pre-0.3.1-n1-20261208-225250` |
 
-- 下一次接手先看 `README.md`、`CHANGELOG.md`、`VALIDATION.md` 和本文。
-- 不提交 `work/`、APK/AAB、JKS/证书、`.env`、WAV、截图、诊断文件或临时脚本。
-- 保持录音懒加载和三点菜单；不要重新增加进入录音页自动批量转写或 WAV 预加载。
-- 语音识别优先 SenseVoice，保留 Vosk 回退；默认中文、ITN、3 线程。
-- 不要自动触发真实 RF 发射；真实变声音色、双守候接收、APRS 弱信号和 iPhone PTT 由使用者手动确认。
-- APRS/信令只做接收侧分析，不扩展为自动回传、自动改频或自动发信令。
-- 设备信道删除会改写电台存储槽位，操作前必须备份并明确确认。
+> **关闭电脑不影响这套系统**：服务端与网关都跑在那台安卓设备上，PC 只是部署工具。
+
+## 3. 目录与部署
+
+```
+本机仓库  C:\Users\Zhang minjun\Documents\Codex\2026-12-04\new-chat\work\N7500-Remote-public
+├─ server/            服务端（app.py / protocol.py / audio.py / static/…）
+├─ android/           网关应用（Java，gradle）
+├─ deploy/            n1-update.ps1（部署）、make-release.sh（出包）、build-demo.py（模拟器）
+├─ docs/              INSTALL / FEATURES / N1-DEPLOYMENT / HANDOFF
+├─ dist/              发布包（APK + 服务端 tar + SHA256SUMS）
+└─ site-demo/         公开演示页源文件
+
+安卓设备
+/data/n7500-server/
+├─ rootfs/            proot 根文件系统（/opt/n7500 = 服务端 + venv + .env + data/）
+├─ start.sh stop.sh   启停脚本（服务端 + tailscaled）
+├─ server.pid         PID 文件
+├─ backups/           每次部署前的快照（62 份）
+└─ rootfs/opt/n7500/server.log   运行日志（网关应用内可直接看最近 80 行）
+```
+
+**部署**（PC → 设备，adb）：
+
+```powershell
+cd N7500-Remote-public
+./deploy/n1-update.ps1      # 预检版本 → 备份 → 推送 → SHA-256 校验 → 重启 → 版本核对
+```
+
+**出包**：
+
+```bash
+ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
+```
+
+**APK 构建环境**（本机已装好）：JDK 17 + Android SDK 在 `C:\Android`
+（`platform-tools` + `platforms;android-35` + `build-tools;35.0.0`），`android/local.properties` 写 `sdk.dir=C:/Android`。
+
+## 4. 密钥与凭据位置
+
+| 内容 | 位置 |
+| --- | --- |
+| `CONTROL_TOKEN`（网页登录） | 设备 `/data/n7500-server/rootfs/opt/n7500/.env` |
+| `GATEWAY_TOKEN`（网关配对，6 位） | 同上 `.env`；应用内掩码显示 |
+| Tailscale 登录 | 设备上的 tailscaled，状态页可重新生成登录链接 |
+| 发射授权 | 网关应用「发射」卡片，持久化到 `.env` 的 `TX_ENABLED` |
+
+> 仓库**不提交** `.env`、证书、APK 签名材料。
+
+## 5. 本轮（0.3.0 → 0.3.1）做了什么
+
+1. **0.3.0 首个发布包**：版本统一、`dist/` 产物、`deploy/make-release.sh`、`docs/INSTALL.md` + `docs/FEATURES.md`。
+2. **文档术语统一**：全部说明改为「一台安卓设备」，不再区分手机 / N1 盒子。
+3. **0.3.1 软件合并第一步（方案 A）**：网关应用内新增「服务端（本机）」卡片
+   —— 状态灯 + 启动 / 停止 / 重启 / 查看日志 + 开机自启；新增 `BootReceiver` 开机拉起服务端与网关。
+
+## 6. 已知问题与坑（务必先读）
+
+1. **改 APK 签名必须卸载重装**：`INSTALL_FAILED_UPDATE_INCOMPATIBLE` 只能 `adb uninstall`，
+   代价是应用内令牌全丢；重填令牌可从 `.env` 取 `GATEWAY_TOKEN`。
+2. **主线程不能探测端口**：`new Socket()` 在 `onCreate` 抛 `NetworkOnMainThreadException`，
+   被 `catch(Exception)` 吞掉后表现为"永远未运行"。状态探测必须放后台线程（`ServerControl` 已改）。
+3. **自动化点击坐标**：设备截图 1920×1080，看图工具按 1080 宽显示 → 点击坐标要 ×1.78；
+   可靠做法是 `uiautomator dump` 取 `bounds`。面板式 Android 一按 BACK 就退出。
+4. **`su 0 sh` 会丢 PATH**：`pm` / `cmd package` 报 "Can't find service: package"，改用 `adb shell pm ...`；
+   读 rootfs 用 `su -c "cat ..."`。
+5. **GitHub push 依赖代理**：`~/.gitconfig` 有 `http.https://github.com.proxy=http://127.0.0.1:7890`；
+   Clash 未启动时连不上。直连可用时可 `git -c "http.https://github.com.proxy=" push origin main`。
+6. **固件限制**：无电池电压/电量（4 种编码探测均失败）；无 RF 扫频，频谱不可行。
+7. **SSTV 接收**为业余级零交叉解码，弱信号有噪点；APRS 只解码音频内 AFSK，不做 iGate。
+
+## 7. 版本演进（摘要）
+
+| 版本 | 主线 |
+| --- | --- |
+| 0.2.36–0.2.37 | 标题栏、信道名、录音筛选、软件接收音量、演示页 |
+| 0.2.39 | 禁噪等级、APRS 地图、微信式三种发射模式 |
+| 0.2.40 | 高德瓦片（Leaflet 自托管）、APRS 守候开关、摩尔斯发射 |
+| 0.2.41–0.2.43 | SSTV 收发上线 → 变声（VCClient）上线又**整体移除** |
+| 0.2.42–0.2.46 | 全页签滚动、面板归位、电码输入框修复、SSTV 引擎恢复、停止发射 |
+| **0.3.0** | 首个完整发布包 + 安装/功能文档 + 术语统一 |
+| **0.3.1** | 网关应用内管理服务端（启停 / 日志 / 开机自启） |
+
+## 8. 建议的下一步
+
+- 真机断电重启一次，确认「开机自启」按 服务端 → 网关 的顺序拉起（目前只验证了手动启停）。
+- 现场验证 SSTV 实收质量与 APRS 报文（守候需在 144.640，可用 APRS 页开关一键设置）。
+- 若继续"完全合并"：B) Kotlin 重写服务端（重、风险高）；C) Chaquopy 内嵌 Python（中等，包体 +40–60 MB）。
+
+## 9. 常用命令速查
+
+```bash
+# 服务端（设备内；应用里点按钮等价）
+su -c "sh /data/n7500-server/start.sh"
+su -c "sh /data/n7500-server/stop.sh"
+su -c "tail -n 50 /data/n7500-server/rootfs/opt/n7500/server.log"
+
+# 部署与出包（PC）
+./deploy/n1-update.ps1
+ANDROID_HOME=C:/Android bash deploy/make-release.sh
+
+# 回归
+cd server && ../.venv-test/Scripts/python.exe -m unittest test_radio test_signal_monitor
+cd server && node test_worklet.cjs
+```
+
+## 10. 交接原则（沿用）
+
+- 先看 `README.md`、`CHANGELOG.md`、`VALIDATION.md` 和本文。
+- 不提交 `work/`、APK/AAB、JKS/证书、`.env`、WAV、截图、临时脚本（`dist/` 的 APK 例外，已在 `.gitignore` 反忽略）。
+- 不自动触发真实 RF 发射；真实发射只能由使用者按下 PTT。
+- APRS/信令只做接收侧分析，不扩展为自动回传、自动改频。
+- 改电台信道存储槽位前必须备份并明确确认。
