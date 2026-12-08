@@ -199,6 +199,10 @@
         reply('ok', '地区已保存（演示模式）');
         break;
       case 'record': state.recording = !!data.enabled; break;
+      case 'aprs_watch':
+        state.aprsWatch = !!data.enabled;
+        reply('ok', data.enabled ? 'APRS 守候已开启：B 路守候 144.640（演示模式）' : 'APRS 守候已关闭，B 路恢复原信道（演示模式）');
+        break;
       case 'squelch':
         state.squelch = Math.max(0, Math.min(9, Number(data.level) || 0));
         reply('ok', '禁噪等级已设为 ' + state.squelch + '（演示模式）');
