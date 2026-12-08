@@ -1839,7 +1839,7 @@ async function setupAudio({capture=false}={}){
   }
   if(!node&&!audioSetupPromise){
     audioSetupPromise=(async()=>{
-      await context.audioWorklet.addModule('/pcm-worklet.js?v=20261208-audio9');
+      await context.audioWorklet.addModule('/pcm-worklet.js?v=20261208-audio10');
       node=new AudioWorkletNode(context,'radio-pcm',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
       playbackGain=context.createGain();
       playbackGain.gain.value=rxMuted?0:(isAppleMobile()?0:1);
