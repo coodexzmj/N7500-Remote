@@ -2151,6 +2151,308 @@ async function transmitMorse(text){
     message('电码发射失败：'+error.message,true);
   }
 }
+const SSTV_MODES={
+  robot36:{vis:8,width:320,height:240,fmt:'yuv',lineMs:150,scanMs:88,chromaMs:44},
+  martinM1:{vis:44,width:320,height:256,fmt:'gbr',lineMs:446.446,scanMs:146.432,syncMs:4.8622,sepMs:0.572},
+  martinM2:{vis:40,width:320,height:256,fmt:'gbr',lineMs:226.132,scanMs:73.216,syncMs:4.8622,sepMs:0.572},
+  scottie1:{vis:60,width:320,height:256,fmt:'gbr',lineMs:428.22,scanMs:138.24,syncMs:9,sepMs:1.5},
+  scottie2:{vis:56,width:320,height:256,fmt:'gbr',lineMs:277.69,scanMs:88.064,syncMs:9,sepMs:1.5}
+};
+const sstvState={image:null,name:''};
+function sstvPrepareImage(file,mode){
+  const spec=SSTV_MODES[mode];
+  const canvas=document.createElement('canvas');canvas.width=spec.width;canvas.height=spec.height;
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>{
+      const image=new Image();
+      image.onload=()=>{
+        const ctx=canvas.getContext('2d');
+        const scale=Math.max(spec.width/image.width,spec.height/image.height);
+        const drawWidth=image.width*scale,drawHeight=image.height*scale;
+        ctx.fillStyle='#000';ctx.fillRect(0,0,spec.width,spec.height);
+        ctx.drawImage(image,(spec.width-drawWidth)/2,(spec.height-drawHeight)/2,drawWidth,drawHeight);
+        resolve(ctx.getImageData(0,0,spec.width,spec.height));
+      };
+      image.onerror=()=>reject(Error('图片解码失败'));
+      image.src=reader.result;
+    };
+    reader.onerror=()=>reject(Error('读取图片失败'));
+    reader.readAsDataURL(file);
+  });
+}
+function sstvTone(out,rate,freq,ms){
+  const count=Math.round(rate*ms/1000);
+  for(let i=0;i<count;i++)out.push(Math.sin(2*Math.PI*freq*out.length/rate)*.42);
+}
+function sstvEncodeAudio(mode,imageData){
+  const spec=SSTV_MODES[mode],rate=32000,out=[];
+  const data=imageData.data;
+  const channel=(x,y,index)=>data[(y*spec.width+x)*4+index];
+  const lum=(x,y)=>Math.round(.299*channel(x,y,0)+.587*channel(x,y,1)+.114*channel(x,y,2));
+  const freqOf=value=>1500+Math.max(0,Math.min(255,value))/255*800;
+  const scan=(y,select,scanMs)=>{
+    const step=scanMs/spec.width;
+    for(let x=0;x<spec.width;x++){
+      const value=select==='lum'?lum(x,y):channel(x,y,select);
+      sstvTone(out,rate,freqOf(value),step);
+    }
+  };
+  // VIS: leader, break, leader, start bit, 7 data bits LSB first, even parity, stop
+  sstvTone(out,rate,1900,300);sstvTone(out,rate,1200,10);sstvTone(out,rate,1900,300);
+  sstvTone(out,rate,1200,30);
+  let parity=0;
+  for(let bit=0;bit<7;bit++){const one=(spec.vis>>bit)&1;parity^=one;sstvTone(out,rate,one?1300:1100,30);}
+  sstvTone(out,rate,parity?1300:1100,30);sstvTone(out,rate,1200,30);
+  if(spec.fmt==='gbr'){
+    for(let line=0;line<spec.height;line++){
+      if(mode.startsWith('scottie')){
+        sstvTone(out,rate,1500,spec.sepMs);
+        scan(line,1,spec.scanMs);
+        sstvTone(out,rate,1500,spec.sepMs);
+        scan(line,2,spec.scanMs);
+        sstvTone(out,rate,1200,spec.syncMs);
+        sstvTone(out,rate,1500,spec.sepMs);
+        scan(line,0,spec.scanMs);
+      }else{
+        sstvTone(out,rate,1200,spec.syncMs);
+        for(const index of [1,2,0]){
+          sstvTone(out,rate,1500,spec.sepMs);
+          scan(line,index,spec.scanMs);
+        }
+        sstvTone(out,rate,1500,spec.sepMs);
+      }
+    }
+  }else{
+    for(let line=0;line<spec.height;line++){
+      const even=line%2===0;
+      sstvTone(out,rate,1200,9);sstvTone(out,rate,1500,3);
+      scan(line,'lum',spec.scanMs);
+      sstvTone(out,rate,even?1500:2300,4.5);
+      sstvTone(out,rate,1900,1.5);
+      scan(line,even?1:2,spec.chromaMs);
+    }
+  }
+  const bytes=new Uint8Array(out.length*2);
+  for(let i=0;i<out.length;i++){
+    const value=Math.max(-32768,Math.min(32767,Math.round(out[i]*32767)));
+    bytes[i*2]=value&255;bytes[i*2+1]=(value>>8)&255;
+  }
+  return bytes;
+}
+async function transmitSstv(){
+  if(!sstvState.image){message('请先选择要发送的图片。',true);return;}
+  const state=radioState||{};
+  if(!state.ready){message('电台未就绪，不能发送 SSTV。',true);return;}
+  if(state.tx_enabled===false){message('发射未授权：网页当前只能收听。',true);return;}
+  if(state.radio?.is_in_tx||state.remote_ptt||morseTxTimer)return;
+  if(!ws||ws.readyState!==1)return;
+  const mode=$('sstvMode').value;
+  const button=$('sstvSend');
+  button.disabled=true;button.textContent='编码中…';
+  try{
+    const bytes=sstvEncodeAudio(mode,sstvState.image);
+    const seconds=bytes.length/2/32000;
+    if(seconds>195)throw Error('SSTV 音频过长（'+Math.round(seconds)+' 秒）');
+    send({type:'ptt_start'});
+    await new Promise(resolve=>setTimeout(resolve,180));
+    let offset=0;
+    $('sstvSend').textContent='发送中…';
+    message('正在发送 SSTV，约 '+Math.round(seconds)+' 秒…');
+    morseTxTimer=setInterval(()=>{
+      try{
+        if(offset>=bytes.byteLength){
+          clearInterval(morseTxTimer);morseTxTimer=null;
+          try{send({type:'ptt_stop'});}catch(inner){}
+          $('sstvSend').textContent='发射图像';$('sstvSend').disabled=false;
+          message('SSTV 发送完成（'+Math.round(seconds)+' 秒）。');return;
+        }
+        const slice=bytes.slice(offset,Math.min(offset+1280,bytes.byteLength));
+        ws.send(slice);offset+=1280;
+      }catch(error){
+        clearInterval(morseTxTimer);morseTxTimer=null;
+        try{send({type:'ptt_stop'});}catch(inner){}
+        $('sstvSend').textContent='发射图像';$('sstvSend').disabled=false;
+        message('SSTV 发送中断：'+error.message,true);
+      }
+    },20);
+  }catch(error){
+    if(morseTxTimer){clearInterval(morseTxTimer);morseTxTimer=null;}
+    message('SSTV 发送失败：'+error.message,true);
+    button.textContent='发射图像';button.disabled=false;
+  }
+}
+const sstvRx={samples:0,rate:16000,state:'idle',buffer:[],mode:null,visStart:0,leaderMs:0,prev:0,lastRise:0};
+function sstvRxReset(){
+  sstvRx.state='idle';sstvRx.buffer=[];sstvRx.mode=null;sstvRx.samples=0;
+  sstvRx.visStart=0;sstvRx.leaderMs=0;sstvRx.prev=0;sstvRx.lastRise=0;
+  const hint=$('sstvRxHint');
+  if(hint)hint.textContent='监听接收音频中的 SSTV 信号，检测到 VIS 头后自动按模式解码并显示。';
+}
+function sstvFreqAt(samples,rate,start,count){
+  let crossings=0;
+  const end=Math.min(samples.length,start+count);
+  for(let i=Math.max(1,start+1);i<end;i++)if(samples[i-1]<0&&samples[i]>=0)crossings++;
+  const span=Math.max(1,end-start);
+  return crossings*rate/span;
+}
+function sstvVisMode(code){
+  for(const [key,spec] of Object.entries(SSTV_MODES))if(spec.vis===code)return key;
+  return null;
+}
+function sstvDecodeBuffer(samples,rate,modeKey,visEnd){
+  const spec=SSTV_MODES[modeKey],canvas=$('sstvCanvas');
+  if(!canvas||!samples.length)return;
+  canvas.width=spec.width;canvas.height=spec.height;
+  const ctx=canvas.getContext('2d');
+  const image=ctx.createImageData(spec.width,spec.height);
+  const freqAt=(start,count)=>sstvFreqAt(samples,rate,start,count);
+  const valueAt=(start,ms)=>{
+    const count=Math.max(2,Math.round(rate*ms/1000));
+    const freq=freqAt(Math.round(start),count);
+    return Math.max(0,Math.min(255,Math.round((freq-1500)/800*255)));
+  };
+  const scanAt=(startMs,ms)=>{
+    const values=[];
+    const step=ms/spec.width;
+    for(let x=0;x<spec.width;x++)values.push(valueAt(visEnd+Math.round((startMs+x*step)*rate/1000),step));
+    return values;
+  };
+  const findSync=(fromMs,limitMs,minMs)=>{
+    const limit=fromMs+limitMs;
+    for(let ms=fromMs;ms<limit;ms+=1){
+      const freq=freqAt(visEnd+Math.round(ms*rate/1000),Math.round(rate*.004));
+      if(freq>1140&&freq<1260)return ms;
+    }
+    return -1;
+  };
+  const setRow=(row,index,values)=>{
+    const base=row*spec.width*4;
+    for(let x=0;x<spec.width;x++)image.data[base+x*4+index]=values[x];
+  };
+  const setAlpha=row=>{
+    const base=row*spec.width*4;
+    for(let x=0;x<spec.width;x++)image.data[base+x*4+3]=255;
+  };
+  const yuvRow=(row,y,ry,by)=>{
+    const base=row*spec.width*4;
+    for(let x=0;x<spec.width;x++){
+      const yy=y[x]??0,r=((ry[x]??128)-128),b=((by[x]??128)-128);
+      image.data[base+x*4]=Math.max(0,Math.min(255,yy+1.402*r));
+      image.data[base+x*4+1]=Math.max(0,Math.min(255,yy-.344*b-.714*r));
+      image.data[base+x*4+2]=Math.max(0,Math.min(255,yy+1.772*b));
+      image.data[base+x*4+3]=255;
+    }
+  };
+  let cursor=0;
+  if(spec.fmt==='gbr'){
+    for(let line=0;line<spec.height;line++){
+      const sync=findSync(cursor,spec.lineMs*1.4,spec.syncMs*.6);
+      if(sync<0)break;
+      let t=sync+spec.syncMs;
+      if(modeKey.startsWith('scottie')){
+        t+=spec.sepMs;
+        setRow(line,1,scanAt(t,spec.scanMs));t+=spec.scanMs;
+        t+=spec.sepMs;
+        setRow(line,2,scanAt(t,spec.scanMs));t+=spec.scanMs;
+        const second=findSync(t,spec.lineMs*.6,spec.syncMs*.6);
+        if(second>=0)t=second+spec.syncMs;
+        t+=spec.sepMs;
+        setRow(line,0,scanAt(t,spec.scanMs));t+=spec.scanMs;
+      }else{
+        t+=spec.sepMs;
+        setRow(line,1,scanAt(t,spec.scanMs));t+=spec.scanMs;
+        t+=spec.sepMs;
+        setRow(line,2,scanAt(t,spec.scanMs));t+=spec.scanMs;
+        t+=spec.sepMs;
+        setRow(line,0,scanAt(t,spec.scanMs));t+=spec.scanMs;
+      }
+      setAlpha(line);
+      cursor=t;
+    }
+  }else{
+    let pending=null;
+    for(let line=0;line<spec.height;line++){
+      const sync=findSync(cursor,spec.lineMs*1.4,6);
+      if(sync<0)break;
+      let t=sync+9+3;
+      const y=scanAt(t,spec.scanMs);t+=spec.scanMs;
+      t+=4.5+1.5;
+      const chroma=scanAt(t,spec.chromaMs);t+=spec.chromaMs;
+      if(line%2===0)pending={y,ry:chroma};
+      else if(pending){
+        yuvRow(line-1,pending.y,pending.ry,chroma);
+        yuvRow(line,y,pending.ry,chroma);
+        pending=null;
+      }
+      cursor=t;
+    }
+  }
+  ctx.putImageData(image,0,0);
+  const hint=$('sstvRxHint');
+  if(hint)hint.textContent='SSTV 解码完成：'+modeKey+' · '+spec.width+'x'+spec.height;
+}
+function sstvRxStep(sample,rate){
+  const crossed=sstvRx.prev<=0&&sample>0;
+  sstvRx.prev=sample;
+  if(!crossed)return;
+  const now=sstvRx.samples;
+  const period=now-sstvRx.lastRise;
+  sstvRx.lastRise=now;
+  if(period<=0||period>rate/700)return;
+  const freq=rate/period;
+  const ms=(now-sstvRx.visStart)/(rate/1000);
+  if(sstvRx.state==='idle'){
+    if(freq>1830&&freq<1970)sstvRx.leaderMs+=ms;
+    else if(sstvRx.leaderMs>240){sstvRx.state='break';sstvRx.leaderMs=0;}
+    else sstvRx.leaderMs=Math.max(0,sstvRx.leaderMs-ms*.5);
+    sstvRx.visStart=now;
+  }else if(sstvRx.state==='break'){
+    if(freq>1140&&freq<1260&&ms>=8){sstvRx.state='leader2';sstvRx.visStart=now;sstvRx.leaderMs=0;}
+    else if(ms>40){sstvRx.state='idle';sstvRx.visStart=now;sstvRx.leaderMs=0;}
+  }else if(sstvRx.state==='leader2'){
+    if(freq>1830&&freq<1970)sstvRx.leaderMs+=ms;
+    else if(sstvRx.leaderMs>240){sstvRx.state='vis';sstvRx.visStart=now;}
+    else if(ms>40){sstvRx.state='idle';sstvRx.visStart=now;sstvRx.leaderMs=0;}
+  }else if(sstvRx.state==='vis'){
+    if(ms>8*30+30){
+      const bits=[];
+      for(let i=0;i<8;i++){
+        const start=sstvRx.visStart+Math.round((i*30+8)/1000*rate);
+        bits.push(sstvFreqAt(sstvRx.buffer,rate,start,Math.round(rate*.024))>1200?1:0);
+      }
+      const code=bits.slice(0,7).reduce((total,bit,index)=>total|(bit<<index),0);
+      const even=bits.slice(0,7).reduce((total,bit)=>total^bit,0)===bits[7];
+      const modeKey=even?sstvVisMode(code):null;
+      if(modeKey){
+        sstvRx.state='decode';sstvRx.mode=modeKey;sstvRx.decodeStart=sstvRx.visStart+Math.round(.27*rate);
+        const hint=$('sstvRxHint');
+        if(hint)hint.textContent='检测到 VIS '+code+'（'+modeKey+'），正在接收图像…';
+      }else{
+        sstvRx.state='idle';sstvRx.visStart=now;sstvRx.leaderMs=0;
+      }
+    }
+  }else if(sstvRx.state==='decode'&&sstvRx.mode){
+    const spec=SSTV_MODES[sstvRx.mode];
+    const elapsed=(now-sstvRx.decodeStart)/rate*1000;
+    if(elapsed>(spec.lineMs*spec.height+1500)){
+      const samples=sstvRx.buffer;
+      const start=sstvRx.decodeStart;
+      sstvDecodeBuffer(samples,rate,sstvRx.mode,start);
+      sstvRxReset();
+    }
+  }
+}
+function feedSstvAudio(payload){
+  const card=$('sstvRxCard');
+  if(!card||card.closest('.tab-panel')?.hidden)return;
+  const decoded=decodeRxAudio(payload);
+  if(!decoded.samples.length)return;
+  sstvRx.buffer=decoded.samples;
+  sstvRx.rate=decoded.rate;
+  sstvRx.samples+=decoded.samples.length;
+  for(const sample of decoded.samples)sstvRxStep(sample,decoded.rate);
+}
 function updateRxMute(){
   applyRxVolume();
   const button=$('rxMute');if(button)button.textContent=rxMuted?'取消静音':'静音接收';
@@ -3806,6 +4108,12 @@ $('sstvMode').addEventListener('change',()=>{
   if(hint)hint.textContent='已切换模式，请重新选图以匹配新分辨率。';
 });
 $('sstvSend').onclick=()=>transmitSstv();
+$('sstvRxClear').onclick=()=>{
+  sstvRxReset();
+  const canvas=$('sstvCanvas');
+  if(!canvas)return;
+  canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
+};
 $('aprsWatchSwitch').addEventListener('change',event=>{
   try{send({type:'aprs_watch',enabled:event.target.checked});}
   catch(error){commandMessage('APRS 守候切换失败：'+error.message,true);event.target.checked=!event.target.checked;}

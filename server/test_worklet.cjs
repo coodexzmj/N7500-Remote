@@ -200,6 +200,13 @@ assert.match(html, /id="liveTxSquelch"/, 'each line needs a squelch slider under
 assert.match(uiScript, /send\(\{type:'squelch',level:value\}\)/, 'moving the squelch slider must write the radio setting');
 assert.doesNotMatch(html, /batteryReadout/, 'the dead battery row must stay removed (firmware cannot report voltage)');
 assert.match(html, /id="aprsMap"/, 'the APRS panel needs a map on top');
+// SSTV must stay wired end to end: a previous slice delete silently removed it.
+assert.match(uiScript, /const SSTV_MODES=\{/, 'the SSTV mode table must exist');
+for(const fn of ['sstvPrepareImage','sstvEncodeAudio','transmitSstv','feedSstvAudio','sstvDecodeBuffer','sstvRxStep','sstvRxReset'])assert.match(uiScript, new RegExp('function '+fn), 'SSTV function '+fn+' must exist');
+assert.match(uiScript, /sstvRxClear'\)\.onclick/, 'the SSTV clear button must keep its handler');
+assert.match(uiScript, /\['sstv','🖼️','图像'\]/, 'the fourth PTT mode must still be SSTV');
+for(const mode of ['robot36','martinM1','martinM2','scottie1','scottie2'])assert.ok(uiScript.includes(mode + ':{vis:'), 'SSTV mode ' + mode + ' must be configured');
+assert.match(uiScript, /sstvTone\(out,rate,1900,300\);sstvTone\(out,rate,1200,10\);sstvTone\(out,rate,1900,300\);/, 'the VIS leader sequence must stay intact');
 assert.doesNotMatch(html, /unpkg\.com\/leaflet/, 'leaflet assets must not come from a CDN');
 assert.ok(!html.includes('按下 PTT 会让电台真实发射'), 'the old PTT warning sentence must be removed');
 assert.match(html, /\.status-hero \.live-status-pills\{[\s\S]*?grid-template-columns:1fr;gap:6px;/, 'Live radio statuses must use an outer one-column two-row layout');
