@@ -479,6 +479,15 @@ body::before{display:none}
   -webkit-backdrop-filter:blur(28px) saturate(175%);
   box-shadow:0 1px 0 rgba(255,255,255,.45) inset,0 12px 32px -26px rgba(24,28,38,.4);
 }
+/* Opaque plinth behind the glass bar: page content scrolls under it instead
+   of showing through the translucent background. */
+.app-tabbar::before{
+  content:'';position:absolute;left:-12px;right:-12px;top:-14px;bottom:-12px;
+  border-radius:26px;background:var(--bg);z-index:-1;pointer-events:none;
+}
+.field-hint{display:block;margin:4px 0 0;font-size:10.5px;color:var(--tertiary);font-weight:600}
+.field-hint.over{color:#d70015}
+.recording-head-filter{min-height:32px;padding:4px 8px;font-size:11px;max-width:52%}
 .app-tab{
   display:flex;align-items:center;justify-content:center;gap:6px;
   min-width:0;min-height:44px;padding:8px 9px;border-radius:14px;white-space:nowrap;
@@ -1090,6 +1099,12 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
           <div class="field-group full-field">
             <label for="channelname">信道名称 / 最多 10 字节</label>
             <input class="input" id="channelname" maxlength="20" placeholder="例如 中继A 或空以清除" autocomplete="off">
+            <small class="field-hint" id="channelnameHint">0 / 10 字节</small>
+          </div>
+          <div class="field-group full-field">
+            <label for="channelregion">地区 / 分组</label>
+            <input class="input" id="channelregion" maxlength="20" list="regionOptions" placeholder="例如 家里 / 公司 / 宁波" autocomplete="off">
+            <datalist id="regionOptions"></datalist>
           </div>
           <div class="field-group">
             <label for="rx">接收频率 / MHz</label>
@@ -1139,8 +1154,9 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
           <span class="switch"><input type="checkbox" id="monitorEnabled" checked><span class="switch-track"></span></span>
         </label>
         <label class="monitor-frequency" for="monitorFrequency">
-          <span>APRS 监听频率 / MHz</span>
-          <input class="input" id="monitorFrequency" inputmode="decimal" step="0.001" value="144.640" aria-label="APRS 监听频率">
+          <span>APRS 频率标注 / MHz</span>
+          <input class="input" id="monitorFrequency" inputmode="decimal" step="0.001" value="144.640" aria-label="APRS 频率标注">
+          <small class="field-hint" id="monitorFrequencyHint">只分析当前接收音频，电台不会自动调到该频率</small>
         </label>
         <button class="secondary" id="monitorApply" type="button">应用监听设置</button>
       </div>
@@ -1191,13 +1207,10 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
   <article class="card recording-card" id="recordingsSection">
         <div class="card-head">
           <div><div class="card-kicker">Archive chat</div><h2 class="card-title">电台录音</h2></div>
+          <select id="recordingChannelFilter" class="recording-head-filter" aria-label="按信道筛选录音"></select>
         </div>
         <p class="recording-summary" id="recordingSummary" role="status" aria-live="polite">正在读取录音…</p>
         <div class="recording-chat" id="recordingChat" tabindex="0" aria-label="录音聊天时间线" hidden>
-          <button class="recording-load-more" id="recordingLoadMore" type="button" hidden>
-            <span id="recordingLoadMoreLabel">下拉加载更早的 20 条</span>
-            <small id="recordingLoadMoreRemaining">还有 0 条</small>
-          </button>
           <div class="recording-timeline" id="recordingTimeline" role="log" aria-live="polite" aria-relevant="additions"></div>
         </div>
         <div class="recording-empty" id="recordingEmpty" role="status">
@@ -1444,8 +1457,7 @@ let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,pl
 let systemState=null,systemTimer=null,lastSystemError='',systemLoadBusy=false,tsBusy=false,tailscaleLoginUrl='';
 let pendingDeleteChannel=null;
 let recordingFilesByName=new Map(),recordingOrder=[],recordingMessageNodes=new Map(),recordingDays=new Map();
-const RECORDING_INITIAL_LIMIT=30,RECORDING_LOAD_STEP=20;
-let recordingInitialized=false,recordingLoadBusy=false,recordingFileSignature='',lastRecordingError='',recordingVisibleLimit=RECORDING_INITIAL_LIMIT,recordingTopLoadArmed=false;
+let recordingInitialized=false,recordingLoadBusy=false,recordingFileSignature='',lastRecordingError='';
 let recordingRefreshTimer=null,recordingRefreshPending=false,recordingActivityInitialized=false,recordingWasReceiving=false,recordingWasTransmitting=false;
 let liveDualWatch=false,liveSingleWatchSide='A';
 const liveSlotSelections={A:'',B:''},liveSlotServerValues={A:'',B:''};
@@ -1463,6 +1475,8 @@ function syncChannelFormLocks(channel,disabled=false){
   const frequencyLocked=!!channel?.frequency_locked,powerLocked=!!channel?.power_locked;
   const formDisabled=disabled||!channel||frequencyLocked;
   for(const id of ['channelname','rx','tx','rxsubaudio','txsubaudio'])$(id).disabled=formDisabled;
+  // The region label lives on N1, not in the radio, so it stays editable.
+  $('channelregion').disabled=!channel;
   $('powerlevel').disabled=formDisabled||powerLocked;
   const note=$('channelLockNote');
   note.hidden=!frequencyLocked&&!powerLocked;
@@ -1558,6 +1572,17 @@ function channelNameBytes(value){
   }
   return bytes;
 }
+function clampChannelName(){
+  const input=$('channelname'),hint=$('channelnameHint');
+  if(!input)return;
+  let value=input.value;
+  while(channelNameBytes(value)>10)value=value.slice(0,-1);
+  if(value!==input.value)input.value=value;
+  const bytes=channelNameBytes(value);
+  if(hint){hint.textContent=bytes+' / 10 字节'+(bytes>=10?' · 已满':'');hint.classList.toggle('over',bytes>10);}
+}
+$('channelname').addEventListener('input',event=>{if(!event.isComposing)clampChannelName();});
+$('channelname').addEventListener('compositionend',clampChannelName);
 function fillChannel(){
   const c=visibleChannels().find(c=>c.id===Number($('channel').value));
   if(!c){
@@ -1567,6 +1592,9 @@ function fillChannel(){
   ensurePowerOptions(!!(radioState?.info||{}).support_medium_power,c.power);
   const empty=!!c.empty;
   $('channelname').value=c.name||'';
+  clampChannelName();
+  const regions=(radioState?.info||{}).regions||{};
+  $('channelregion').value=regions[String(c.id)]||'';
   $('rx').value=empty?'':c.rx.toFixed(6);
   $('tx').value=empty?'':c.tx.toFixed(6);
   $('txsubaudio').value=subAudioInput(c.tx_sub_audio);
@@ -2337,13 +2365,31 @@ function render(s){
   }
   recordingActivityInitialized=true;recordingWasReceiving=receiving;recordingWasTransmitting=transmitting;
   const selected=$('channel').value;
-  const signature=[...channels].sort((a,b)=>a.id-b.id).map(c=>c.id+':'+c.name+':'+c.empty+':'+c.rx+':'+c.tx+':'+c.power+':'+c.rx_sub_audio+':'+c.tx_sub_audio+':'+c.frequency_locked+':'+c.power_locked).join('|');
+  const regionMap=(radioState?.info||{}).regions||{};
+  const sortedChannels=[...channels].sort((a,b)=>a.id-b.id);
+  const signature=sortedChannels.map(c=>c.id+':'+c.name+':'+c.empty+':'+c.rx+':'+c.tx+':'+c.power+':'+c.rx_sub_audio+':'+c.tx_sub_audio+':'+c.frequency_locked+':'+c.power_locked).join('|')
+    +'#'+sortedChannels.map(c=>c.id+':'+(regionMap[String(c.id)]||'')).join('|');
   let selectionChanged=false;
   if($('channel').dataset.signature!==signature){
-    $('channel').replaceChildren();
-    for(const c of [...channels].sort((a,b)=>a.id-b.id)){const o=document.createElement('option');o.value=c.id;
-      o.textContent=c.empty?(c.id+1)+' · 空信道（可写入）':(c.id+1)+' · '+(c.name||'未命名')+' · '+c.rx.toFixed(3);
-      $('channel').append(o);}
+    const picker=$('channel');
+    picker.replaceChildren();
+    const groups=new Map();
+    for(const c of sortedChannels){
+      const region=regionMap[String(c.id)]||'';
+      if(!groups.has(region))groups.set(region,[]);
+      groups.get(region).push(c);
+    }
+    const labels=[...groups.keys()].sort((a,b)=>a===''?1:b===''?-1:a.localeCompare(b,'zh'));
+    for(const label of labels){
+      const host=label?document.createElement('optgroup'):picker;
+      if(label)host.label=label;
+      for(const c of groups.get(label)){
+        const o=document.createElement('option');o.value=c.id;
+        o.textContent=c.empty?(c.id+1)+' · 空信道（可写入）':(c.id+1)+' · '+(c.name||'未命名')+' · '+c.rx.toFixed(3);
+        host.append(o);
+      }
+      if(label)picker.append(host);
+    }
     const keep=selected!==''&&channels.some(c=>String(c.id)===selected);
     const fallback=channels.find(c=>c.id===s.active_channel)||channels[0];
     selectionChanged=!keep;
@@ -2351,6 +2397,16 @@ function render(s){
     $('channel').dataset.signature=signature;
   }
   $('channel').disabled=!channels.length;
+  const regionOptions=$('regionOptions');
+  if(regionOptions){
+    const names=[...new Set(Object.values((radioState?.info||{}).regions||{}))].sort((a,b)=>a.localeCompare(b,'zh'));
+    const key=names.join('|');
+    if(regionOptions.dataset.key!==key){
+      regionOptions.replaceChildren();
+      for(const name of names){const option=document.createElement('option');option.value=name;regionOptions.append(option);}
+      regionOptions.dataset.key=key;
+    }
+  }
   const selectedChannel=channels.find(c=>c.id===Number($('channel').value));
   const selectedFormKey=channelFormKeyFor(selectedChannel);
   if(selectionChanged||(!channelFormDirty&&selectedFormKey!==channelFormKey)||(!$('rx').value&&!$('tx').value))fillChannel();
@@ -2551,7 +2607,8 @@ $('tune').onclick=()=>{
     if(channelNameBytes(name)>10)
       throw Error('信道名称超过电台 10 字节上限，请缩短后重试');
     const payload={type:'tune',channel:channelId,rx:Number($('rx').value),tx:Number($('tx').value),
-      name,rx_sub_audio:subAudioPayload($('rxsubaudio')),tx_sub_audio:subAudioPayload($('txsubaudio'))};
+      name,rx_sub_audio:subAudioPayload($('rxsubaudio')),tx_sub_audio:subAudioPayload($('txsubaudio')),
+      region:$('channelregion').value.trim()};
     if(!target.power_locked)payload.power=$('powerlevel').value;
     commandBusy(true);commandMessage(target.power_locked?'正在修改频率与收发亚音并切换，功率保持原值…':'正在修改频率、功率与亚音并切换，请等待电台确认…');send(payload);
   }catch(e){commandBusy(false);commandMessage(e.message,true);}
@@ -2988,8 +3045,7 @@ function removeRecordingMessage(name){
 }
 function rebuildRecordingTimeline(files){
   $('recordingTimeline').replaceChildren();recordingMessageNodes.clear();recordingDays.clear();
-  const start=Math.max(0, files.length-Math.max(RECORDING_INITIAL_LIMIT,recordingVisibleLimit));
-  for(const meta of files.slice(start))insertRecordingMessage(meta);
+  for(const meta of files)insertRecordingMessage(meta);
 }
 function isRecordingNearBottom(){
   const chat=$('recordingChat');
@@ -3004,18 +3060,10 @@ function scheduleRecordingToBottom(){
   requestAnimationFrame(()=>requestAnimationFrame(scrollRecordingToBottom));
 }
 function updateRecordingView(visible){
-  const all=recordingOrder.length,remaining=Math.max(0,all-visible);
+  const all=recordingOrder.length,filtered=recordingMatchedNames().length,scope=recordingFilterChannel();
   if(!all)setText('recordingSummary','暂无已完成录音');
-  else if(remaining)setText('recordingSummary','共 '+all+' 段录音 · 已显示最近 '+visible+' 条（还有 '+remaining+' 条更早） · 本机时间');
-  else setText('recordingSummary','共 '+all+' 段录音 · 当前显示 '+visible+' 条 · 本机时间');
-  const loadMore=$('recordingLoadMore');
-  if(loadMore){
-    loadMore.hidden=remaining<=0;loadMore.disabled=remaining<=0;
-    const nextBatch=Math.min(RECORDING_LOAD_STEP,remaining);
-    setText('recordingLoadMoreLabel',remaining?'下拉加载更早的 '+nextBatch+' 条':'');
-    setText('recordingLoadMoreRemaining',remaining?'还有 '+remaining+' 条':'');
-    loadMore.setAttribute('aria-label',remaining?'加载更早的 '+nextBatch+' 条录音，还有 '+remaining+' 条':'没有更早的录音');
-  }
+  else if(scope!==null)setText('recordingSummary','共 '+all+' 段录音 · 当前信道 '+filtered+' 段 · 本机时间');
+  else setText('recordingSummary','共 '+all+' 段录音 · 当前显示 '+filtered+' 段 · 本机时间');
   $('recordingChat').hidden=!all;
   $('recordingEmpty').hidden=!!all;
   if(!all){
@@ -3024,8 +3072,7 @@ function updateRecordingView(visible){
   }
 }
 function applyRecordingView(){
-  const pageStart=Math.max(0,recordingOrder.length-recordingVisibleLimit);
-  const shownNames=recordingOrder.slice(pageStart);
+  const shownNames=recordingMatchedNames();
   const shownSet=new Set(shownNames);
   for(const [name] of [...recordingMessageNodes])if(!shownSet.has(name))removeRecordingMessage(name);
   for(const name of shownNames){
@@ -3038,17 +3085,6 @@ function applyRecordingView(){
     group.hidden=!messages.length;
   }
   updateRecordingView(recordingMessageNodes.size);
-}
-function loadEarlierRecordings(){
-  const current=Math.min(recordingOrder.length,recordingVisibleLimit);
-  if(recordingOrder.length<=current)return;
-  const chat=$('recordingChat'),beforeHeight=chat.scrollHeight,beforeTop=chat.scrollTop;
-  recordingTopLoadArmed=false;
-  recordingVisibleLimit+=Math.min(RECORDING_LOAD_STEP,recordingOrder.length-current);
-  applyRecordingView();
-  const growth=Math.max(0,chat.scrollHeight-beforeHeight);
-  chat.scrollTop=beforeTop+growth;
-  if(chat.scrollTop>56)recordingTopLoadArmed=true;
 }
 function renderRecordingFiles(files){
   const next=parseRecordingFiles(files),signature=next.map(file=>file.name+':'+file.size+':'+file.sourceLabel+':'+file.durationSeconds).join('|');
@@ -3063,8 +3099,54 @@ function renderRecordingFiles(files){
     for(const name of previousOrder)if(!nextNames.has(name))removeRecordingMessage(name);
     recordingFilesByName=new Map(next.map(file=>[file.name,file]));recordingOrder=next.map(file=>file.name);
   }
-  recordingFileSignature=signature;recordingInitialized=true;applyRecordingView();
+  recordingFileSignature=signature;recordingInitialized=true;syncRecordingChannelFilter();applyRecordingView();
   if(follow)requestAnimationFrame(scrollRecordingToBottom);
+}
+function recordingFilterChannel(){
+  const value=$('recordingChannelFilter')?.value||'';
+  return value===''?null:Number(value);
+}
+function recordingMatchedNames(){
+  const target=recordingFilterChannel();
+  if(target===null)return recordingOrder;
+  return recordingOrder.filter(name=>{
+    const meta=recordingFilesByName.get(name);
+    return meta&&meta.source&&meta.source.channel_id===target;
+  });
+}
+function recordingChannelLabel(id){
+  const regions=(radioState?.info||{}).regions||{};
+  const channel=(radioState?.channels||[]).find(item=>item.id===id);
+  const name=channel&&channel.name?channel.name:null;
+  const region=regions[String(id)];
+  const base=name||('第 '+(id+1)+' 信道');
+  return region?region+' · '+base:base;
+}
+function syncRecordingChannelFilter(){
+  const select=$('recordingChannelFilter');
+  if(!select)return;
+  const seen=new Map();
+  for(const [name,meta] of recordingFilesByName){
+    const source=meta.source;
+    if(!source||!Number.isInteger(source.channel_id))continue;
+    const id=source.channel_id;
+    if(!seen.has(id))seen.set(id,source.channel_name||recordingChannelLabel(id));
+  }
+  const wanted=select.value;
+  const ids=[...seen.keys()].sort((a,b)=>a-b);
+  const signature=ids.map(id=>id+':'+seen.get(id)).join('|');
+  if(select.dataset.signature!==signature){
+    select.replaceChildren();
+    const all=document.createElement('option');all.value='';all.textContent='全部信道';
+    select.append(all);
+    for(const id of ids){
+      const option=document.createElement('option');option.value=String(id);
+      option.textContent='第 '+(id+1)+' 信道'+(seen.get(id)?' · '+seen.get(id):'');
+      select.append(option);
+    }
+    select.dataset.signature=signature;
+    select.value=ids.map(String).includes(wanted)?wanted:'';
+  }
 }
 function recordingPanelVisible(){const panel=$('panel-recording');return !!panel&&!panel.hidden;}
 function scheduleRecordingRefresh(delay=600){
@@ -3093,14 +3175,16 @@ async function loadFiles(){
     recordingLoadBusy=false;
   }
 }
-$('recordingLoadMore').onclick=loadEarlierRecordings;
-$('recordingChat').addEventListener('scroll',()=>{
-  const chat=$('recordingChat');
-  if(chat.hidden)return;
-  if(chat.scrollTop>56){recordingTopLoadArmed=true;return;}
-  if(!recordingTopLoadArmed||chat.scrollTop>28)return;
-  recordingTopLoadArmed=false;loadEarlierRecordings();
-},{passive:true});
+$('channelregion').onchange=()=>{
+  const channelId=Number($('channel').value);
+  if(!Number.isInteger(channelId)||!ws||ws.readyState!==1)return;
+  try{send({type:'region',channel:channelId,region:$('channelregion').value.trim()});}
+  catch(error){commandMessage(error.message,true);}
+};
+$('recordingChannelFilter').onchange=()=>{
+  applyRecordingView();
+  scheduleRecordingToBottom();
+};
 $('sysRefresh').onclick=loadSystem;
 setInterval(()=>{if(ws?.readyState===1)loadSystem();},20000);
 setInterval(()=>{if(ws?.readyState===1)ws.send(JSON.stringify({type:'ping',sent:performance.now()}));},5000);

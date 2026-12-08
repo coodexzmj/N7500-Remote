@@ -28,7 +28,7 @@ except Exception:  # optional at runtime; the UI also has a browser voice fallba
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.35-n1'
+SERVER_VERSION = '0.2.36-n1'
 
 
 
@@ -85,9 +85,34 @@ class Radio:
         self.transcriber = Transcriber(Path(data_dir))
         self.backups = Path(data_dir) / 'backups'
         self.backups.mkdir(parents=True, exist_ok=True)
+        self.regions_file = Path(data_dir) / 'channel_regions.json'
+        self.regions = self._load_regions()
         self.signal_monitor = SignalMonitor()
         self._signal_revision = 0
         self.reset_parsers()
+
+    def _load_regions(self):
+        try:
+            data = json.loads(self.regions_file.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        return {str(key): str(value).strip()[:20] for key, value in data.items()
+                if isinstance(value, str) and value.strip()}
+
+    def set_region(self, channel_id, region):
+        """Store the area label for a channel. Regions never touch the radio."""
+        text = (region or '').strip()[:20]
+        key = str(int(channel_id))
+        if text:
+            self.regions[key] = text
+        else:
+            self.regions.pop(key, None)
+        with contextlib.suppress(OSError):
+            self.regions_file.write_text(
+                json.dumps(self.regions, ensure_ascii=False, indent=1), encoding='utf-8')
+        return self.regions.get(key, '')
 
     def reset_parsers(self):
         self.last_rx = 0
@@ -127,6 +152,7 @@ class Radio:
                     rx_channel=rx_channel, rx_side=rx_side,
                     operation=self.last_operation,
                     channel_count=self.info.get('channel_count', len(self.channels)),
+                    regions=self.regions,
                     channels=list(self.channels.values()),
                     monitor=self.signal_monitor.snapshot())
 
@@ -451,7 +477,7 @@ class Radio:
         return round(value, 6)
 
     async def tune(self, channel_id, rx, tx, power=UNSET, rx_sub_audio=UNSET,
-                   tx_sub_audio=UNSET, name=UNSET):
+                   tx_sub_audio=UNSET, name=UNSET, region=UNSET):
         async with self.operation_lock:
             if not self.ready or self.owner is not None or self.status.get('is_in_tx'):
                 raise RuntimeError('请等待电台就绪并结束发射')
@@ -492,7 +518,10 @@ class Radio:
                 raise RuntimeError('写入后读回发亚音不一致，请检查电台')
             if name is not UNSET and actual.name_str != ('' if name is None else name):
                 raise RuntimeError('写入后读回信道名不一致，请检查电台')
-            await self._select_a_channel(channel_id)
+            if region is not UNSET:
+                self.set_region(channel_id, region)
+            # Switch the line the operator will actually transmit on, not always A.
+            await self._select_tx_slot(channel_id)
             await self.broadcast(self.snapshot())
 
     async def clear_channel(self, channel_id):
@@ -583,6 +612,24 @@ class Radio:
                 settings.get('channel_a') == channel_id
                 and settings.get('channel_b') == original_b
                 and settings.get('selected_vfo') == expected_selected
+                and not settings.get('scan')))
+        await self.read_channel(channel_id)
+
+    async def _select_tx_slot(self, channel_id):
+        """Put channel_id on the slot this radio transmits from, keeping the other slot."""
+        original = await self.read_settings()
+        current = settings_dict(original)
+        selected = current.get('selected_vfo')
+        side = 'B' if current.get('dual_watch') and selected == 2 else 'A'
+        other = 'a' if side == 'B' else 'b'
+        original_other = current.get('channel_' + other)
+        payload = patch_channel_slot(original, side, channel_id)
+        await self._write_settings(
+            payload, original, 'select-channel',
+            lambda settings: (
+                settings.get('channel_' + side.lower()) == channel_id
+                and settings.get('channel_' + other) == original_other
+                and settings.get('selected_vfo') == selected
                 and not settings.get('scan')))
         await self.read_channel(channel_id)
 
@@ -1090,7 +1137,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                         elif action == 'ping':
                             await ws.send_json(dict(type='pong',sent=data.get('sent')))
                         elif action in ('tune','select','select_tx_channel','select_rx_channel','set_watch_channel',
-                                        'power','clear_channel','dual_watch','select_tx_vfo','select_single_watch'):
+                                        'power','clear_channel','dual_watch','select_tx_vfo','select_single_watch',
+                                        'region'):
                             channel_id=(data['channel'] if action not in ('dual_watch','select_tx_vfo','select_single_watch')
                                         else radio.active_channel())
                             operation=dict(id=secrets.token_hex(8), action=action,
@@ -1145,13 +1193,21 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                 side=side.strip().upper()
                                 await radio.set_watch_channel(side,channel_id)
                                 result=f'{side} 路守候信道已切换到第 {channel_id+1} 信道，PTT VFO 不变'
+                            elif action=='region':
+                                region=data.get('region','')
+                                if not isinstance(region,str):
+                                    raise ValueError('地区必须是文本')
+                                saved=radio.set_region(channel_id,region)
+                                await radio.broadcast(radio.snapshot())
+                                result=f'第 {channel_id+1} 信道的地区已设为 {saved or "（空）"}'
                             elif action=='tune':
                                 await radio.tune(
                                     channel_id, data['rx'], data['tx'],
                                     power=data.get('power', UNSET),
                                     rx_sub_audio=data.get('rx_sub_audio', UNSET),
                                     tx_sub_audio=data.get('tx_sub_audio', UNSET),
-                                    name=data.get('name', UNSET))
+                                    name=data.get('name', UNSET),
+                                    region=data.get('region', UNSET))
                                 result=f'已写入并切换到第 {channel_id+1} 信道（频率、名称、功率与亚音读回验证通过）'
                             elif action=='select_tx_channel':
                                 await radio.select_tx_channel(channel_id)

@@ -646,6 +646,30 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('频率', (await self.receive(ws,'error'))['message'])
         await ws.close()
 
+    async def test_tune_switches_the_transmitting_slot_and_keeps_the_region(self):
+        await self.login();await self.fake_gateway()
+        base=bytes(22)
+        base=patch_channel_slot(base,'A',0)
+        base=patch_channel_slot(base,'B',1)
+        base=patch_dual_watch(base,True)
+        base=patch_selected_vfo(base,'B')
+        self.settings[:]=base
+        self.app['radio'].info['channel_count']=4
+        ws=await self.control();await self.receive(ws,'status')
+        await ws.send_json({'type':'tune','channel':2,'rx':439.5,'tx':439.5,'region':'家里'})
+        self.assertIn('读回',(await self.receive(ws,'ok'))['message'])
+        now=settings_dict(bytes(self.settings))
+        self.assertEqual(now['channel_b'],2,'dual watch with B selected must switch B, not A')
+        self.assertEqual(now['channel_a'],0,'the other slot must stay untouched')
+        self.assertEqual(now['selected_vfo'],2,'the transmit VFO must not move')
+        self.assertEqual(self.app['radio'].regions.get('2'),'家里')
+        await ws.send_json({'type':'region','channel':0,'region':'公司'})
+        await self.receive(ws,'ok')
+        self.assertEqual(self.app['radio'].regions.get('0'),'公司')
+        stored=json.loads((Path(self.tmp.name)/'channel_regions.json').read_text(encoding='utf-8'))
+        self.assertEqual(stored.get('0'),'公司','regions must survive a restart')
+        await ws.close()
+
     async def test_switch_focus_and_tune_activate_requested_channel(self):
         await self.login();await self.fake_gateway()
         self.app['radio'].info['channel_count']=32
@@ -964,7 +988,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.35-n1')
+        self.assertEqual(data['server']['version'], '0.2.36-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])
