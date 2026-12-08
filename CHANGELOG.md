@@ -12,6 +12,7 @@
 - **可观测性：**服务端每条自动释放路径写 `PTT released: <原因>` 到 `server.log`，同时给网页发 `ptt_end`，页面直接显示“发射已结束：<原因>”，不再只显示“PTT 已结束”。
 - **日志证据（0.2.32 运行期）：**`server.log` 出现 3 次 `audio subscriber failed`，其中一次 `dropped=3820`（约 76 秒接收音频被丢弃），异常都是 `Cannot write to closing transport`，即手机侧音频 WS 已被重置；说明发射时同时占用上行 64 kB/s 与接收下行带宽，弱网下接收链路先崩。该现象不在 A/B 范围，建议后续用方案 F（上行降到 16k PCM / mu-law）或发射时暂停接收音频。
 - 回归：`test_radio` `59/59`（新增“stalled 客户端下 lease 仍按时续租”“释放带原因”两个用例）、`test_signal_monitor` `11/11`、Node 页面/音频检查通过。
+- 已部署到 N1（备份 `pre-0.2.33-n1-20261208-084323`）。部署后安卓网关进程意外消失且无法用 `am` 拉起（ServiceRecord 指向已死 pid），最终重启 N1 恢复：回读 `0.2.33-n1`、网关 connected/ready、Tailscale online、`ptt_active=false`。
 
 ## 0.2.32-n1 · 控制页单屏、APRS 精简、远程更新通道
 

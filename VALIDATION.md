@@ -1,9 +1,22 @@
 # 验证记录
 
-验证日期：2026-12-07
-发布版本：`0.2.32-n1`（服务端/网页 `0.2.32-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
+验证日期：2026-12-08
+发布版本：`0.2.33-n1`（服务端/网页 `0.2.33-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.2.33 PTT 防误断（A + B）
+
+```text
+PASS: 59 Python regression tests (test_radio) + 11 (test_signal_monitor)
+PASS: Node page/worklet checks (congestion policy, ptt_end handling)
+PASS: deploy/n1-update.ps1 deployed 0.2.33-n1 over Tailscale with hash verification
+PASS: N1 /api/system reports 0.2.33-n1; gateway connected/ready; Tailscale online; ptt_active=false
+```
+
+- 变更：网页拥塞阈值 16 KB→32 KB 跳帧 / 64 KB 连续 3 包才结束；服务端 lease 独立成 250 ms 任务；每条自动释放路径写 `PTT released: <原因>` 并给网页发 `ptt_end`。
+- **部署过程异常（需记录）：**0.2.33 覆盖并重启网页服务后，安卓网关进程消失且无法自行恢复（`dumpsys` 里 ServiceRecord 指向已死亡的 pid；`am startservice`/`am start` 直接调用无效）。用 `su 0 /system/bin/runcon u:r:shell:s0 /system/bin/am ...` 才被接受，但应用启动后进程仍不驻留，最终重启 N1 恢复：网关 connected/ready、Tailscale online、`ptt_active=false`。DO（网页）与 APK 均未改动，重启后版本仍为 `0.2.33-n1`。
+- 现场待确认：按住 PTT 是否还断；若断，页面现在会显示具体原因（“发射已结束：<原因>”），`server.log` 同时有 `PTT released: <原因>`。
 
 ## 0.2.32 控制页单屏、APRS 精简、远程更新通道
 
