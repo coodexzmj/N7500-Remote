@@ -89,8 +89,6 @@ class Radio:
         self.regions = self._load_regions()
         self.signal_monitor = SignalMonitor()
         self._signal_revision = 0
-        self.battery = {'voltage': None, 'percent': None, 'at': 0}
-        self.last_battery = 0
         self.reset_parsers()
 
     def _load_regions(self):
@@ -155,7 +153,6 @@ class Radio:
                     operation=self.last_operation,
                     channel_count=self.info.get('channel_count', len(self.channels)),
                     regions=self.regions,
-                    battery=self.battery,
                     channels=list(self.channels.values()),
                     monitor=self.signal_monitor.snapshot())
 
@@ -618,29 +615,6 @@ class Radio:
                 and not settings.get('scan')))
         await self.read_channel(channel_id)
 
-    async def read_battery(self):
-        """READ_STATUS with a power-status body; keep the latest values for the page.
-
-        The reply is ReadPowerStatusReplyBody: [reply_status][status_type][value].
-        """
-        voltage = percent = None
-        for body in (bytes([0x00, 0x02]), bytes([0x02]), bytes([0x00, 0x04]), bytes([0x04])):
-            raw = await self.rpc(20, body)
-            LOG.warning('Battery probe body=%s reply=%s', body.hex(), raw.hex())
-        return
-        parsed = p.ReadPowerStatusReplyBody.from_bytes(raw)
-        if parsed.reply_status == p.ReplyStatus.SUCCESS and parsed.status:
-            voltage = float(parsed.status.value.battery_voltage)
-        raw = await self.rpc(20, bytes([0x00, 0x04]))  # BATTERY_LEVEL_AS_PERCENTAGE
-        parsed = p.ReadPowerStatusReplyBody.from_bytes(raw)
-        if parsed.reply_status == p.ReplyStatus.SUCCESS and parsed.status:
-            percent = int(parsed.status.value.battery_level_as_percentage)
-        if voltage is None and percent is None:
-            raise RuntimeError('电台未回报电源状态')
-        self.battery = {'voltage': None if voltage is None else round(voltage, 2),
-                        'percent': percent, 'at': time.time()}
-        await self.broadcast(self.snapshot())
-
     async def set_squelch(self, level):
         async with self.operation_lock:
             if not self.ready or self.owner is not None or self.status.get('is_in_tx'):
@@ -903,12 +877,6 @@ class Radio:
                     await self.release_ptt('按住超过 60 秒上限')
                 elif now-self.last_pcm > 1:
                     await self.release_ptt('超过 1 秒没有收到麦克风音频')
-            if now-self.last_battery > 15:
-                self.last_battery = now
-                try:
-                    await self.read_battery()
-                except Exception as error:
-                    LOG.warning('Battery read failed: %s: %s', type(error).__name__, error)
 
     async def lease_loop(self):
         """Keep the gateway transmit lease alive on a fixed cadence.
