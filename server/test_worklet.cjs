@@ -189,7 +189,10 @@ assert.match(html, /只分析已经收到的接收音频，不打开 PTT、不�
 assert.match(uiScript, /\$\('monitorClear'\)\.onclick=[\s\S]*?send\(\{type:'monitor_clear'\}\)/, 'clearing monitor history must use the read-only monitor command');
 assert.doesNotMatch(uiScript.slice(uiScript.indexOf("$('monitorClear').onclick"), uiScript.indexOf('function connect()')), /ptt_start|tune|set_watch_channel|select_tx_vfo/, 'monitor clearing must not transmit or write radio settings');
 assert.ok(html.indexOf('id="liveTxRadio0"')<html.indexOf('id="pttMode"'), 'the A/B transmit pickers must sit above the PTT button inside the Live Radio card');
-assert.match(html, /\.ptt-action-grid\{display:grid;grid-template-columns:56px minmax\(0,4fr\) minmax\(88px,1fr\);[\s\S]*?\}/, 'PTT row must be [mode switch | hold-to-talk | voice effect]');
+assert.match(html, /\.ptt-action-grid\{display:grid;grid-template-columns:56px minmax\(0,1fr\);/, 'PTT row is [mode switch | main area] without any voice column');
+assert.doesNotMatch(html, /ptt-voice-inline|id="voiceEffect"|vcInline/, 'the voice changer column must stay removed');
+assert.doesNotMatch(uiScript, /vcSettings|vcEnabled|VCClient|txbypass/, 'the voice changer client must stay removed');
+assert.doesNotMatch(html, /id="vcUrl"|id="vcEnabled"|id="vcTest"/, 'the VCClient settings row must stay removed');
 assert.match(html, /id="pttMode"/, 'the PTT row needs the WeChat-style mode switch');
 assert.match(uiScript, /PTT_MODES=/, 'the mode switch must cycle voice, tts and morse');
 assert.match(html, /id="pttTextInline"/, 'text modes must show a transmit text box');
@@ -299,9 +302,7 @@ const localHtml=fs.readFileSync(path.join(__dirname,'static/local-webview.html')
 assert.doesNotMatch(html, /natural-voice\.js/, 'the removed local voice engine must not be referenced');
 assert.doesNotMatch(html, /id="voiceEffect"/, 'the local preset voice select must stay removed');
 assert.doesNotMatch(uiScript, /VOICE_PRESETS|NATURAL_HISTORY|lockedVoiceEffect/, 'the TD-PSOLA preset engine must stay removed');
-assert.match(uiScript, /function vcEnabled\(\)/, 'voice conversion now goes through the external VCClient');
-assert.match(uiScript, /\/test/, 'the VCClient REST endpoint is used for conversion');
-assert.match(uiScript, /type:'txbypass',enabled:vcEnabled\(\)/, 'PTT must flip the worklet uplink bypass when VCClient is on');
+assert.match(uiScript, /try\{ws\.send\(data\.pcm\);\}catch\(error\)\{release\(\)/, 'uplink frames go straight to the radio again');
 const voiceGraphBlock=uiScript.slice(uiScript.indexOf('function setupVoiceGraph'),uiScript.indexOf('function restorePlaybackAudio'));
 assert.match(voiceGraphBlock, /lowpass\.connect\(node\)/, 'TX graph must end at the PCM worklet, never the receive output');
 assert.doesNotMatch(voiceGraphBlock, /context\.destination|playbackGain|connectAudio/, 'TX graph must not enter the receive playback path');

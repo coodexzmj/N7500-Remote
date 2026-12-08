@@ -13,7 +13,7 @@ function encodeMulaw(sample){
 class RadioPCM extends AudioWorkletProcessor {
   constructor() {
     super();this.tx=false;this.listen=false;this.acc=0;this.prev=0;
-    this.capture=new Int16Array(320);this.used=0;this.bypassUplink=false;
+    this.capture=new Int16Array(320);this.used=0;
     this.codec='pcm';this.rxRate=32000;this.mode='smooth';this.baseTargetMs=80;this.targetMs=80;
     this.underruns=0;this.skippedMs=0;this.smoothSamples=0;this.reportSamples=0;
     this.mulaw=new Int16Array(256);
@@ -23,7 +23,6 @@ class RadioPCM extends AudioWorkletProcessor {
     this.port.onmessage=({data})=>{
       if(data.type==='tx'){this.tx=data.active;this.used=0;this.acc=0;}
       if(data.type==='listen'){this.listen=data.active;this.resetMetrics();this.clear();}
-      if(data.type==='txbypass'){this.bypassUplink=!!data.enabled;this.used=0;}
       if(data.type==='format'){this.codec=data.codec==='mulaw'?'mulaw':'pcm';this.rxRate=data.rate===16000?16000:32000;this.resetMetrics();this.clear();}
       if(data.type==='mode'){this.mode=data.mode==='realtime'?'realtime':'smooth';this.baseTargetMs=this.mode==='smooth'?80:40;this.targetMs=this.baseTargetMs;this.catchUp(true);}
       if(data.type==='end'){this.ended=true;}
