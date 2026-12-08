@@ -271,6 +271,43 @@ class CodecTests(unittest.TestCase):
             recorder.write('tx',bytes(RATE*2));recorder.close()
             self.assertFalse((Path(tmp)/old).exists())
 
+    def test_recorder_keeps_only_the_newest_recordings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            names=[]
+            for index in range(5):
+                name='2026010%dT000000-rx-0000000%d.wav'%(index,index)
+                path=Path(tmp)/name
+                with wave.open(str(path),'wb') as wav:
+                    wav.setnchannels(1);wav.setsampwidth(2);wav.setframerate(RATE);wav.writeframes(b'\0'*32000)
+                path.with_suffix(path.suffix+'.json').write_text(
+                    json.dumps({'side':'A','channel_id':0,'channel_name':'测试'},ensure_ascii=False),encoding='utf-8')
+                names.append(name)
+            Recorder(tmp,max_files=3,quota_bytes=10**9)
+            self.assertEqual(sorted(p.name for p in Path(tmp).glob('*.wav')),names[2:])
+            self.assertEqual(len(list(Path(tmp).glob('*.json'))),3,'sidecar metadata of pruned files must go too')
+
+    def test_recorder_prunes_by_bytes_as_well_as_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for index in range(4):
+                path=Path(tmp)/('2026010%dT000000-rx-0000000%d.wav'%(index,index))
+                with wave.open(str(path),'wb') as wav:
+                    wav.setnchannels(1);wav.setsampwidth(2);wav.setframerate(RATE);wav.writeframes(b'\0'*64000)
+            Recorder(tmp,max_files=100,quota_bytes=100000)
+            remaining=list(Path(tmp).glob('*.wav'))
+            self.assertEqual(len(remaining),1,'only the newest file fits the byte quota')
+
+    def test_recorder_list_is_cached_and_invalidated_on_close(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recorder=Recorder(tmp)
+            recorder.write('rx',bytes(RATE*2));recorder.close()
+            first=recorder.files()
+            self.assertEqual(len(first),1)
+            self.assertIs(first,recorder.files(),'the list must be served from cache within a second')
+            recorder.write('rx',bytes(RATE*2));recorder.close()
+            second=recorder.files()
+            self.assertEqual(len(second),2,'closing a recording must invalidate the cached list')
+            self.assertIsNot(first,second)
+
     def test_recorder_source_metadata_and_source_split(self):
         with tempfile.TemporaryDirectory() as tmp:
             recorder=Recorder(tmp)
@@ -927,7 +964,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.34-n1')
+        self.assertEqual(data['server']['version'], '0.2.35-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])

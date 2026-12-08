@@ -28,7 +28,7 @@ except Exception:  # optional at runtime; the UI also has a browser voice fallba
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.34-n1'
+SERVER_VERSION = '0.2.35-n1'
 
 
 
@@ -1243,7 +1243,10 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
 
     async def files(request):
         authenticated(request)
-        return web.json_response(radio.recorder.files(), headers={'Cache-Control': 'no-store'})
+        # Scanning the directory and opening WAV headers must not run on the
+        # event loop: it used to block audio for seconds after every transmission.
+        items = await asyncio.to_thread(radio.recorder.files)
+        return web.json_response(items, headers={'Cache-Control': 'no-store'})
 
     async def tts_preview(request):
         origin(request)

@@ -3066,8 +3066,12 @@ function renderRecordingFiles(files){
   recordingFileSignature=signature;recordingInitialized=true;applyRecordingView();
   if(follow)requestAnimationFrame(scrollRecordingToBottom);
 }
+function recordingPanelVisible(){const panel=$('panel-recording');return !!panel&&!panel.hidden;}
 function scheduleRecordingRefresh(delay=600){
   recordingRefreshPending=true;
+  // Only pull the recording list when the operator can actually see it; the
+  // list costs a directory scan and used to stall audio after every sentence.
+  if(!recordingPanelVisible()){clearTimeout(recordingRefreshTimer);recordingRefreshTimer=null;return;}
   clearTimeout(recordingRefreshTimer);
   recordingRefreshTimer=setTimeout(runRecordingRefresh,delay);
 }
@@ -3139,7 +3143,10 @@ fetch('/recordings').then(response=>{if(response.ok)connect();}).catch(()=>{});
     const active = tabs.find(tab => tab.dataset.tab === name);
     if (focus) active?.focus();
     if (route) history.replaceState(null, '', '#' + name);
-    if (name === 'recording') scheduleRecordingToBottom();
+    if (name === 'recording') {
+      scheduleRecordingToBottom();
+      if (recordingRefreshPending) scheduleRecordingRefresh(0);
+    }
     if (scrollTarget) setTimeout(() => document.getElementById(scrollTarget)?.scrollIntoView({ block: 'start' }), 0);
   }
 

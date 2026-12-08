@@ -1,11 +1,15 @@
 from fractions import Fraction
 import array
 import json
+import logging
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 import uuid
 import wave
 import av
+
+LOG = logging.getLogger('n7500')
 
 RATE = 32000
 # The browser sends 20 ms of 16 kHz G.711 mu-law on the uplink (320 bytes) so a
@@ -110,11 +114,15 @@ class SbcEncoder:
 
 class Recorder:
     """Separate RX/TX WAVs; close every five minutes or at end of traffic."""
-    def __init__(self, directory, quota_bytes=2 * 1024**3):
+    def __init__(self, directory, quota_bytes=100 * 1024**2, max_files=200):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
         self.quota = quota_bytes
+        self.max_files = max_files
         self.active = {}
+        self._durations = {}
+        self._list_cache = (0.0, None)
+        self.prune()
 
     def write(self, direction, pcm, source=None):
         if not pcm:
@@ -155,43 +163,79 @@ class Recorder:
             item = self.active.pop(key, None)
             if item:
                 item[0].close()
+                self._list_cache = (0.0, None)
 
     def prune(self):
+        """Keep the newest recordings only: at most max_files and quota bytes."""
         live = {v[2] for v in self.active.values()}
-        files = sorted(self.directory.glob('*.wav'))
-        total = sum(p.stat().st_size for p in files)
-        for file in files:
-            if total <= self.quota:
-                break
-            if file not in live:
-                total -= file.stat().st_size
+        entries = []
+        for file in sorted(self.directory.glob('*.wav')):
+            try:
+                entries.append((file, file.stat().st_size))
+            except OSError:
+                continue
+        total = sum(size for _, size in entries)
+        remaining = len(entries)
+        removed = 0
+        index = 0
+        while index < len(entries) and (remaining > self.max_files or total > self.quota):
+            file, size = entries[index]
+            index += 1
+            if file in live:
+                continue
+            try:
                 file.unlink()
-                file.with_suffix(file.suffix + '.json').unlink(missing_ok=True)
+            except OSError:
+                continue
+            file.with_suffix(file.suffix + '.json').unlink(missing_ok=True)
+            self._durations.pop(file.name, None)
+            self._list_cache = (0.0, None)
+            remaining -= 1
+            total -= size
+            removed += 1
+        if removed:
+            LOG.info('Recordings pruned: removed %d, kept %d files / %.1f MB',
+                     removed, remaining, total / 1024**2)
+        return removed
 
     def files(self):
+        now = time.monotonic()
+        cached_at, cached = self._list_cache
+        if cached is not None and now - cached_at < 1.0:
+            return cached
         live = {v[2] for v in self.active.values()}
         result = []
         for p in sorted(self.directory.glob('*.wav'), reverse=True):
             if p in live:
                 continue
-            source = None
-            metadata = p.with_suffix(p.suffix + '.json')
-            if metadata.is_file():
-                try:
-                    source = self._source(json.loads(metadata.read_text(encoding='utf-8')))
-                except (OSError, ValueError, TypeError):
-                    source = None
-            duration = 0.0
             try:
-                with wave.open(str(p), 'rb') as wav:
-                    frames = wav.getnframes()
-                    rate = wav.getframerate()
-                    if rate > 0:
-                        duration = frames / float(rate)
-            except (wave.Error, OSError, EOFError):
+                stat = p.stat()
+            except OSError:
+                continue
+            known = self._durations.get(p.name)
+            if known and known[0] == stat.st_mtime and known[1] == stat.st_size:
+                duration, source = known[2], known[3]
+            else:
                 duration = 0.0
+                try:
+                    with wave.open(str(p), 'rb') as wav:
+                        frames = wav.getnframes()
+                        rate = wav.getframerate()
+                        if rate > 0:
+                            duration = frames / float(rate)
+                except (wave.Error, OSError, EOFError):
+                    duration = 0.0
+                source = None
+                metadata = p.with_suffix(p.suffix + '.json')
+                if metadata.is_file():
+                    try:
+                        source = self._source(json.loads(metadata.read_text(encoding='utf-8')))
+                    except (OSError, ValueError, TypeError):
+                        source = None
+                self._durations[p.name] = (stat.st_mtime, stat.st_size, duration, source)
             if duration < 1.0:
                 continue
-            result.append(dict(name=p.name, size=p.stat().st_size, source=source,
+            result.append(dict(name=p.name, size=stat.st_size, source=source,
                                duration_seconds=round(duration, 3)))
+        self._list_cache = (now, result)
         return result
