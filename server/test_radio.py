@@ -663,6 +663,8 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(now['channel_a'],0,'the other slot must stay untouched')
         self.assertEqual(now['selected_vfo'],2,'the transmit VFO must not move')
         self.assertEqual(self.app['radio'].regions.get('2'),'家里')
+        snapshot=self.app['radio'].snapshot()
+        self.assertEqual(snapshot['regions'].get('2'),'家里','the snapshot must expose regions at the root for the page')
         await ws.send_json({'type':'region','channel':0,'region':'公司'})
         await self.receive(ws,'ok')
         self.assertEqual(self.app['radio'].regions.get('0'),'公司')

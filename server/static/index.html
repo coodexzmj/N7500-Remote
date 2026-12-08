@@ -1593,7 +1593,7 @@ function fillChannel(){
   const empty=!!c.empty;
   $('channelname').value=c.name||'';
   clampChannelName();
-  const regions=(radioState?.info||{}).regions||{};
+  const regions=(radioState?.regions||{});
   $('channelregion').value=regions[String(c.id)]||'';
   $('rx').value=empty?'':c.rx.toFixed(6);
   $('tx').value=empty?'':c.tx.toFixed(6);
@@ -2365,7 +2365,7 @@ function render(s){
   }
   recordingActivityInitialized=true;recordingWasReceiving=receiving;recordingWasTransmitting=transmitting;
   const selected=$('channel').value;
-  const regionMap=(radioState?.info||{}).regions||{};
+  const regionMap=(radioState?.regions||{});
   const sortedChannels=[...channels].sort((a,b)=>a.id-b.id);
   const signature=sortedChannels.map(c=>c.id+':'+c.name+':'+c.empty+':'+c.rx+':'+c.tx+':'+c.power+':'+c.rx_sub_audio+':'+c.tx_sub_audio+':'+c.frequency_locked+':'+c.power_locked).join('|')
     +'#'+sortedChannels.map(c=>c.id+':'+(regionMap[String(c.id)]||'')).join('|');
@@ -2399,7 +2399,7 @@ function render(s){
   $('channel').disabled=!channels.length;
   const regionOptions=$('regionOptions');
   if(regionOptions){
-    const names=[...new Set(Object.values((radioState?.info||{}).regions||{}))].sort((a,b)=>a.localeCompare(b,'zh'));
+    const names=[...new Set(Object.values((radioState?.regions||{})))].sort((a,b)=>a.localeCompare(b,'zh'));
     const key=names.join('|');
     if(regionOptions.dataset.key!==key){
       regionOptions.replaceChildren();
@@ -3115,7 +3115,7 @@ function recordingMatchedNames(){
   });
 }
 function recordingChannelLabel(id){
-  const regions=(radioState?.info||{}).regions||{};
+  const regions=(radioState?.regions||{});
   const channel=(radioState?.channels||[]).find(item=>item.id===id);
   const name=channel&&channel.name?channel.name:null;
   const region=regions[String(id)];

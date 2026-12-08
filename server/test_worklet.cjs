@@ -154,6 +154,8 @@ assert.match(html, /id="recordingChannelFilter"/, 'the recording list must be fi
 assert.match(uiScript, /function recordingMatchedNames\(\)/, 'the channel filter must narrow the timeline');
 assert.doesNotMatch(html, /recordingLoadMore|下拉加载更早/, 'the pull-to-load hint must stay removed');
 assert.match(html, /id="channelregion"/, 'channels need an area/region field');
+assert.match(uiScript, /\(radioState\?\.regions\|\|\{\}\)/, 'the page must read regions from the snapshot root, not from info');
+assert.doesNotMatch(uiScript, /info\|\|\{\}\)\.regions/, 'regions are not nested under info');
 assert.match(uiScript, /send\(\{type:'region',channel:channelId,region:/, 'editing the region must persist on N1');
 assert.match(html, /id="channelnameHint"/, 'the channel name field must show its byte budget');
 assert.match(uiScript, /event\.isComposing/, 'the name clamp must not fight the Chinese IME');
