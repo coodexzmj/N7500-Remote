@@ -624,8 +624,10 @@ class Radio:
         The reply is ReadPowerStatusReplyBody: [reply_status][status_type][value].
         """
         voltage = percent = None
-        raw = await self.rpc(20, bytes([0x00, 0x02]))  # BATTERY_VOLTAGE
-        LOG.warning('Battery raw reply: %s', raw.hex())
+        for body in (bytes([0x00, 0x02]), bytes([0x02]), bytes([0x00, 0x04]), bytes([0x04])):
+            raw = await self.rpc(20, body)
+            LOG.warning('Battery probe body=%s reply=%s', body.hex(), raw.hex())
+        return
         parsed = p.ReadPowerStatusReplyBody.from_bytes(raw)
         if parsed.reply_status == p.ReplyStatus.SUCCESS and parsed.status:
             voltage = float(parsed.status.value.battery_voltage)
