@@ -738,6 +738,15 @@ body::before{display:none}
 .ptt-text-inline{display:flex;gap:8px;align-items:stretch;min-height:94px}
 .ptt-text-inline .input{flex:1;min-width:0;height:auto;min-height:94px}
 .ptt-send{min-width:64px;font-weight:700}
+.sstv-inline{display:grid;grid-template-columns:88px minmax(0,1fr);grid-template-rows:auto auto;gap:8px 10px;align-items:start}
+.sstv-thumb{grid-row:1/3;aspect-ratio:4/3;border:1px dashed var(--separator);border-radius:12px;background:var(--surface-2);
+  display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;text-align:center}
+.sstv-thumb img{width:100%;height:100%;object-fit:cover}
+.sstv-thumb-empty{font-size:10px;line-height:1.3;color:var(--secondary);padding:4px}
+.sstv-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;min-width:0}
+.sstv-controls select{min-width:0;font-size:11px;padding:0 8px;height:40px}
+#sstvSend{font-size:12px;min-width:84px;padding:0 10px;height:40px}
+.sstv-hint{margin:0;font-size:10px;line-height:1.35;color:var(--tertiary)}
 .aprs-map{height:240px;border-radius:14px;border:1px solid var(--separator);background:var(--surface-2);z-index:0}
 .aprs-switch-label{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:650;white-space:nowrap}
 .aprs-switch-label input{width:20px;height:20px;accent-color:var(--tint)}
@@ -1416,16 +1425,21 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
               <button class="secondary ptt-send" id="pttTextSend" type="button">发射</button>
             </div>
             <div class="sstv-inline" id="sstvInline" hidden>
-              <label class="sstv-pick" for="sstvFile">选择图片</label>
               <input type="file" id="sstvFile" accept="image/*" hidden>
-              <select id="sstvMode" aria-label="SSTV 模式">
-                <option value="robot36">Robot 36 · 36 秒</option>
-                <option value="martinM1">Martin M1 · 114 秒</option>
-                <option value="martinM2">Martin M2 · 58 秒</option>
-                <option value="scottie1">Scottie 1 · 110 秒</option>
-                <option value="scottie2">Scottie 2 · 71 秒</option>
-              </select>
-              <button class="secondary ptt-send" id="sstvSend" type="button">发射</button>
+              <label class="sstv-thumb" for="sstvFile" id="sstvThumb">
+                <span class="sstv-thumb-empty">＋ 选择相册图片</span>
+              </label>
+              <div class="sstv-controls">
+                <select id="sstvMode" aria-label="SSTV 模式">
+                  <option value="robot36">Robot36 · 36s</option>
+                  <option value="martinM1">Martin M1 · 114s</option>
+                  <option value="martinM2">Martin M2 · 58s</option>
+                  <option value="scottie1">Scottie 1 · 110s</option>
+                  <option value="scottie2">Scottie 2 · 71s</option>
+                </select>
+                <button class="secondary ptt-send" id="sstvSend" type="button">发射图像</button>
+              </div>
+              <p class="sstv-hint" id="sstvHint">选图后按所选模式生成 SSTV 音频；发射期间请保持页面在前台。</p>
             </div>
           </div>
           <p class="ptt-hint" id="txhint">等待服务器与电台就绪</p>
@@ -1465,24 +1479,6 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
         </div>
       </div>
       <p id="radioerror" class="error radio-error" role="alert" style="margin:8px 0 0"></p>
-      <div class="volume-row" aria-label="摩尔斯音高">
-        <span class="volume-label">电码音高</span>
-        <input type="range" id="morsePitch" min="400" max="1000" step="50" value="700" aria-label="摩尔斯发射音高 Hz">
-        <span class="volume-value" id="morsePitchValue">700 Hz</span>
-      </div>
-      <div class="volume-row" aria-label="摩尔斯速度">
-        <span class="volume-label">电码速度</span>
-        <input type="range" id="morseSpeed" min="5" max="35" step="1" value="15" aria-label="摩尔斯发射速度 WPM">
-        <span class="volume-value" id="morseSpeedValue">15 WPM</span>
-      </div>
-      <article class="card sstv-rx-card" id="sstvRxCard">
-        <div class="card-head">
-          <div><div class="card-kicker">SSTV RX</div><h2 class="card-title">SSTV 接收</h2></div>
-          <button class="secondary" id="sstvRxClear" type="button">清空</button>
-        </div>
-        <canvas class="sstv-canvas" id="sstvCanvas" width="320" height="240"></canvas>
-        <p class="message" id="sstvRxHint">监听接收音频中的 SSTV 信号，检测到 VIS 头后自动按模式解码并显示。</p>
-      </article>
     </article>
   </div>
   </section>
@@ -1622,6 +1618,14 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
       </div>
       <p class="message monitor-message" id="monitorMessage" role="status"></p>
     </article>
+  <article class="card sstv-rx-card" id="sstvRxCard">
+        <div class="card-head">
+          <div><div class="card-kicker">SSTV RX</div><h2 class="card-title">SSTV 接收</h2></div>
+          <button class="secondary" id="sstvRxClear" type="button">清空</button>
+        </div>
+        <canvas class="sstv-canvas" id="sstvCanvas" width="320" height="240"></canvas>
+        <p class="message" id="sstvRxHint">监听接收音频中的 SSTV 信号，检测到 VIS 头后自动按模式解码并显示。</p>
+      </article>
   </section>
 
   <section class="tab-panel recording-panel" id="panel-recording" role="tabpanel" aria-labelledby="tab-recording" hidden>
@@ -1643,6 +1647,22 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
   </section>
 
   <section class="tab-panel status-panel" id="panel-status" role="tabpanel" aria-labelledby="tab-status" hidden>
+  <article class="card" id="morseSettingsCard">
+    <div class="card-head">
+      <div><div class="card-kicker">CW TX</div><h2 class="card-title">电码发射参数</h2></div>
+      <span class="tool-safety">作用于电码发射与试听</span>
+    </div>
+    <div class="volume-row" aria-label="摩尔斯音高">
+      <span class="volume-label">电码音高</span>
+      <input type="range" id="morsePitch" min="400" max="1000" step="50" value="700" aria-label="摩尔斯发射音高 Hz">
+      <span class="volume-value" id="morsePitchValue">700 Hz</span>
+    </div>
+    <div class="volume-row" aria-label="摩尔斯速度">
+      <span class="volume-label">电码速度</span>
+      <input type="range" id="morseSpeed" min="5" max="35" step="1" value="15" aria-label="摩尔斯发射速度 WPM">
+      <span class="volume-value" id="morseSpeedValue">15 WPM</span>
+    </div>
+  </article>
   <div class="section-heading" id="n1Settings">
     <div>
       <div class="card-kicker">N1 Gateway System</div>
@@ -1980,8 +2000,10 @@ function applyPttMode(){
   if(modeLabel)modeLabel.textContent=mode[2];
   const textMode=pttModeState!=='voice';
   if($('ptt'))$('ptt').hidden=textMode;
-  if($('pttTextInline'))$('pttTextInline').hidden=pttModeState!=='tts';
+  if($('pttTextInline'))$('pttTextInline').hidden=!(pttModeState==='tts'||pttModeState==='morse');
   if($('sstvInline'))$('sstvInline').hidden=pttModeState!=='sstv';
+  const sendButton=$('pttTextSend');
+  if(sendButton)sendButton.textContent=pttModeState==='morse'?'发射电码':'发射';
   const input=$('pttText');
   if(input)input.placeholder=pttModeState==='tts'?'输入要转语音的文字（功能即将开放）':'输入字母或数字，将以电码音频发射';
 }
@@ -3766,14 +3788,23 @@ $('sstvFile').addEventListener('change',async event=>{
   const mode=$('sstvMode').value;
   try{
     sstvState.image=await sstvPrepareImage(file,mode);sstvState.name=file.name;
-    const canvas=$('sstvCanvas'),ctx=canvas.getContext('2d');
     const spec=SSTV_MODES[mode];
-    canvas.width=spec.width;canvas.height=spec.height;
-    const temp=document.createElement('canvas');temp.width=spec.width;temp.height=spec.height;
-    temp.getContext('2d').putImageData(sstvState.image,0,0);
-    ctx.drawImage(temp,0,0);
-    message('已加载图片 '+file.name+'，模式 '+mode+'，可点击发射。');
+    const preview=document.createElement('canvas');preview.width=spec.width;preview.height=spec.height;
+    preview.getContext('2d').putImageData(sstvState.image,0,0);
+    const thumb=$('sstvThumb');
+    if(thumb)thumb.innerHTML='<img alt="已选图片" src="'+preview.toDataURL('image/jpeg',.75)+'">';
+    const hint=$('sstvHint');
+    if(hint)hint.textContent=file.name+' · '+spec.width+'x'+spec.height+' · 点击发射图像';
+    message('已加载图片 '+file.name+'（'+mode+'），可点击发射。');
   }catch(error){message('图片加载失败：'+error.message,true);}
+});
+$('sstvMode').addEventListener('change',()=>{
+  if(!sstvState.image)return;
+  sstvState.image=null;
+  const thumb=$('sstvThumb');
+  if(thumb)thumb.innerHTML='<span class="sstv-thumb-empty">＋ 选择相册图片</span>';
+  const hint=$('sstvHint');
+  if(hint)hint.textContent='已切换模式，请重新选图以匹配新分辨率。';
 });
 $('sstvSend').onclick=()=>transmitSstv();
 $('aprsWatchSwitch').addEventListener('change',event=>{
