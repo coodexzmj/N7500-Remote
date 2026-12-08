@@ -1230,7 +1230,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                         elif action in ('tune','select','select_tx_channel','select_rx_channel','set_watch_channel',
                                         'power','clear_channel','dual_watch','select_tx_vfo','select_single_watch',
                                         'region','squelch','aprs_watch'):
-                            channel_id=(data['channel'] if action not in ('dual_watch','select_tx_vfo','select_single_watch','squelch')
+                            channel_id=(data['channel'] if action not in ('dual_watch','select_tx_vfo','select_single_watch','squelch','aprs_watch')
                                         else radio.active_channel())
                             operation=dict(id=secrets.token_hex(8), action=action,
                                            channel=channel_id, state='running', message='正在等待电台确认…')
