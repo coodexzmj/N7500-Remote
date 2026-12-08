@@ -44,6 +44,8 @@ public class MainActivity extends Activity {
     private EditText url, token, controlToken, newControlToken, confirmControlToken;
     private Spinner devices;
     private TextView status, adminStatus, txStatus, tailscaleStatus, tailscaleAddress;
+    private TextView serverStatus;
+    private Switch serverAutostart;
     private Switch txToggle;
     private Button adminLogin, controlSave, txApply, tsLogin, tsServe, tsOpenLogin, tsOpenServe;
     private final List<BluetoothDevice> paired = new ArrayList<>();
@@ -86,6 +88,25 @@ public class MainActivity extends Activity {
         openConsole.setMinHeight(dp(56));
         status = text(hero, GatewayService.status, 12, false);
         status.setTextColor(Color.rgb(110, 110, 115));
+
+        LinearLayout server = group(layout, "服务端（本机）");
+        info(server, "服务端与网关装在同一台设备上：网页、录音、APRS 都靠它。这里可以启动、停止、重启并查看日志。");
+        serverStatus = text(server, "检测中…", 13, true);
+        serverStatus.setTextColor(Color.rgb(17, 17, 19));
+        primaryButton(server, "启动服务端", v -> serverAction("启动", () -> ServerControl.start(this)));
+        button(server, "停止服务端", v -> serverAction("停止", () -> ServerControl.stop(this)));
+        button(server, "重启服务端", v -> serverAction("重启", () -> ServerControl.restart(this)));
+        button(server, "查看服务端日志（最近 80 行）", v -> showServerLog());
+        serverAutostart = new Switch(this);
+        serverAutostart.setText("开机自动启动服务端");
+        serverAutostart.setTextSize(15);
+        serverAutostart.setChecked(ServerControl.autostart(this));
+        serverAutostart.setOnCheckedChangeListener((view, checked) ->
+                ServerControl.prefs(this).edit().putBoolean(ServerControl.KEY_AUTOSTART, checked).apply());
+        server.addView(serverAutostart, matchWrap());
+        refreshServerStatusLoop();
+
+        refreshServerStatus();
 
         LinearLayout connection = group(layout, "连接");
         text(connection, "服务器地址", 13, true);
@@ -141,7 +162,7 @@ public class MainActivity extends Activity {
         info(about, "安卓 APK " + versionName() + " · 先退出 HT 的电台连接，再在系统蓝牙中配对 N7500。保持手机供电，并允许本网关后台运行。");
         info(about, "本机只转发电台的蓝牙音频，不录制手机麦克风。远程讲话使用网页所在设备的麦克风。");
         text(about, "使用顺序", 13, true);
-        info(about, "连接 → 启动网关 → 登录 N1 → 打开操控台。若电台在线，正常运行时不要强制停止网关。");
+        info(about, "启动服务端 → 连接电台 → 启动网关 → 登录控制台 → 打开操控台。若电台在线，正常运行时不要强制停止网关。");
 
         var prefs = getSharedPreferences("gateway", 0);
         url.setText(prefs.getString("url", ""));
@@ -150,6 +171,55 @@ public class MainActivity extends Activity {
         try { controlToken.setText(SecurePrefs.controlToken(this)); }
         catch (Exception e) { adminStatus.setText("控制台密钥读取失败，请重新输入。"); }
         permissions();
+    }
+
+    private void refreshServerStatus() {
+        io.execute(() -> {
+            String value = ServerControl.describe(MainActivity.this);
+            handler.post(() -> {
+                if (serverStatus != null) serverStatus.setText(value);
+            });
+        });
+    }
+
+    private void refreshServerStatusLoop() {
+        handler.post(new Runnable() {
+            public void run() {
+                refreshServerStatus();
+                handler.postDelayed(this, 3000);
+            }
+        });
+    }
+
+    private void serverAction(String label, java.util.function.Supplier<String> action) {
+        serverStatus.setText(label + "中…");
+        io.execute(() -> {
+            String output = action.get();
+            String tail = output.length() > 400 ? output.substring(output.length() - 400) : output;
+            refreshServerStatus();
+            handler.post(() -> Toast.makeText(this, label + "完成" + (tail.isEmpty() ? "" : "：" + tail),
+                    Toast.LENGTH_LONG).show());
+        });
+    }
+
+    private void showServerLog() {
+        io.execute(() -> {
+            String text = ServerControl.logTail(this);
+            handler.post(() -> {
+                TextView body = new TextView(this);
+                body.setText(text);
+                body.setTextSize(11);
+                body.setTypeface(Typeface.MONOSPACE);
+                body.setPadding(dp(14), dp(10), dp(14), dp(10));
+                ScrollView scroll = new ScrollView(this);
+                scroll.addView(body);
+                new AlertDialog.Builder(this)
+                        .setTitle("服务端日志")
+                        .setView(scroll)
+                        .setPositiveButton("关闭", null)
+                        .show();
+            });
+        });
     }
 
     private String versionName() {
