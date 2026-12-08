@@ -745,6 +745,13 @@ body::before{display:none}
 .aprs-switch-label{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:650;white-space:nowrap}
 .aprs-switch-label input{width:20px;height:20px;accent-color:var(--tint)}
 #aprsMapCard .leaflet-container{border-radius:13px}
+.vc-inline{font-size:10.5px;line-height:1.3;color:var(--secondary);text-align:center;padding:6px 5px;
+  border:1px solid var(--separator);border-radius:14px;background:var(--surface-2);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.volume-row.vc-row{flex-wrap:wrap;gap:8px}
+.vc-url{flex:1 1 100%;min-width:0}
+.vc-rate{flex:0 0 82px}
+#vcTest{flex:0 0 auto;white-space:nowrap;min-width:56px}
 .app-tab{
   display:flex;align-items:center;justify-content:center;gap:6px;
   min-width:0;min-height:44px;padding:8px 9px;border-radius:14px;white-space:nowrap;
@@ -970,9 +977,9 @@ dialog{border-radius:26px}
   .live-toolbar{gap:6px;margin-top:8px}
   .live-toolbar .secondary{min-height:30px;padding:5px 8px;font-size:10.5px}
   .channel-lock-note{margin-top:4px;font-size:9.5px;line-height:1.35}
-  .channels-panel{display:grid;min-height:calc(100dvh - 112px - env(safe-area-inset-top));align-content:start;overflow:hidden}
+  .channels-panel{display:grid;min-height:calc(100dvh - 112px - env(safe-area-inset-top));align-content:start;overflow:visible}
   .channels-panel .tab-panel,.channels-panel .control-grid,.channels-panel .stack{gap:0}
-  #channelsSection{display:grid;grid-template-rows:auto auto auto auto 1fr auto auto;gap:5px;padding:10px;border-radius:18px;overflow:visible}
+  #channelsSection{display:grid;grid-template-rows:auto auto auto auto auto auto auto;gap:5px;padding:10px;border-radius:18px;overflow:visible}
   .channels-panel .card-head{margin-bottom:0;gap:6px}
   .channels-panel .card-title{font-size:14px}
   .channels-panel .card-kicker{font-size:8.5px;margin-bottom:1px}
@@ -1097,23 +1104,20 @@ dialog{border-radius:26px}
  .monitor-controls{grid-template-columns:1fr auto}
  .monitor-switch{grid-column:1/-1}
  .monitor-frequency{min-width:0}
- .channels-panel{min-height:calc(100dvh - 84px - env(safe-area-inset-top));max-height:calc(100dvh - 84px - env(safe-area-inset-top));overflow:hidden}
+ .channels-panel{min-height:calc(100dvh - 84px - env(safe-area-inset-top));overflow:visible}
  #channelsSection{gap:3px!important;padding:8px!important}
  .channels-panel .fields{grid-template-columns:repeat(3,minmax(0,1fr))!important}
  .channels-panel .field-group.full-field{grid-column:1/-1!important}
  .channels-panel .action-row{grid-template-columns:minmax(0,1fr) minmax(110px,.62fr)!important}
  .recording-panel{max-width:100%}
  .recording-card{padding:12px;min-height:0}
- .recording-chat{max-height:calc(100dvh - 180px - env(safe-area-inset-top));min-height:220px}
+ .recording-chat{max-height:calc(100dvh - 180px - env(safe-area-inset-top));min-height:220px;overflow-y:auto}
  .recording-summary{font-size:10px;margin:6px 0}
  .voice-bubble{max-width:calc(100% - 30px)}
 }
-body:has(#panel-channels:not([hidden])){overflow:hidden}
-body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
-/* Control console fits one screen: no page scroll, everything above the fold. */
-@media (min-height:640px){
-  body:has(#panel-control:not([hidden])){overflow:hidden}
-}
+/* Every tab scrolls vertically; nothing is clipped to one screen. */
+html,body{overflow-y:auto;overflow-x:hidden}
+.shell{padding-bottom:28px}
 @media (max-width:760px){
   .control-panel .status-hero{padding:11px}
   .live-channel-grid{gap:6px;margin-top:6px}
@@ -1481,7 +1485,7 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
         </div>
       </div>
       <p id="radioerror" class="error radio-error" role="alert" style="margin:8px 0 0"></p>
-      <div class="volume-row" aria-label="VCClient 变声">
+      <div class="volume-row vc-row" aria-label="VCClient 变声">
         <span class="volume-label">VCClient</span>
         <input class="input vc-url" id="vcUrl" placeholder="http://电脑IP:18888" autocomplete="off" spellcheck="false">
         <select class="vc-rate" id="vcRate" aria-label="VCClient 采样率">
@@ -2015,7 +2019,8 @@ function applyPttMode(){
 function updateVcInline(){
   const out=$('vcInline');
   if(!out)return;
-  out.textContent=vcEnabled()?'变声：VCClient 中转（'+vcSettings.rate+' Hz）':'变声：原声（未启用 VCClient）';
+  out.textContent=vcEnabled()?'VCClient · '+(vcSettings.rate/1000)+' kHz':'原声';
+  out.title=vcEnabled()?'语音经 PC 上的 VCClient 转换后发射':'未启用 VCClient，麦克风原声直出';
 }
 function updateSquelchControls(level,force){
   // The firmware keeps one squelch level for the whole radio; show the same value on both lines.
@@ -4288,6 +4293,7 @@ fetch('/recordings').then(response=>{if(response.ok)connect();}).catch(()=>{});
       if (recordingRefreshPending) scheduleRecordingRefresh(0);
     }
     if (name === 'monitor') renderAprsMap();
+    window.scrollTo({top:0,behavior:'instant'});
     if (scrollTarget) setTimeout(() => document.getElementById(scrollTarget)?.scrollIntoView({ block: 'start' }), 0);
   }
 

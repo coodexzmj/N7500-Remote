@@ -347,7 +347,9 @@ assert.match(uiScript, /apiJSON\('\/api\/tailscale\/serve'/,'web Serve button mu
 assert.match(uiScript, /tailscaleLoginUrl='';[\s\S]*?if\(ts\.online\)tailscaleLoginUrl='';[\s\S]*?else if\(ts\.login_url\)tailscaleLoginUrl=ts\.login_url;/,'pending Tailscale login URL must remain in page memory only');
 assert.doesNotMatch(html, /monitor-source|A 路接收信道|B 路接收信道/, 'the APRS panel must not repeat the A/B receive-channel cards');
 assert.doesNotMatch(uiScript, /monitorSourceText/, 'APRS event rows must not append A/B channel source labels');
-assert.match(html, /body:has\(#panel-control:not\(\[hidden\]\)\)\{overflow:hidden\}/, 'the control console must not scroll on phones');
+assert.match(html, /html,body\{overflow-y:auto;overflow-x:hidden\}/, 'every tab must scroll vertically');
+assert.doesNotMatch(html, /body:has\(#panel-control[^)]*\)\{overflow:hidden\}/, 'the old one-screen scroll lock must stay removed');
+assert.match(html, /window\.scrollTo\(\{top:0/, 'switching tabs must start at the top of the page');
 assert.match(html, /@media \(max-width:420px\)\{[\s\S]*?\.ptt-states\{display:none\}/, 'narrow phones must fold the secondary pills to stay on one screen');
 assert.ok(html.includes('<span>信道</span>') && html.includes('<span>APRS</span>'), 'tab labels must stay short enough for a 360px bar');
 assert.ok(uiScript.includes('if(queued>24576){') && uiScript.includes('txPressure>=3'), 'uplink congestion must allow a few saturated packets before ending the transmission');
