@@ -1,9 +1,26 @@
 # 验证记录
 
 验证日期：2026-12-08
-发布版本：`0.2.39-n1`（服务端/网页 `0.2.39-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
+发布版本：`0.2.40-n1`（服务端/网页 `0.2.40-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.2.40 地图修复 / APRS 守候开关 / 摩尔斯发射 / 页签去遮挡
+
+```text
+PASS: 64 Python tests + 11 signaling + Node checks (new assertions)
+PASS: N1 hardware: APRS watch ON -> B slot 144.640 (empty channel programmed, backed up first),
+      OFF -> previous B watch (channel 0) restored; both with readback verification
+PASS: /leaflet.js /leaflet.css served from N1 (200); Playwright on live /demo: Amap tiles render
+PASS: one-screen still holds; tab bar now scrolls with the page (nothing can be covered)
+```
+
+- 地图：Leaflet 自托管（unpkg 国内不可靠是根因）+ 高德栅格瓦片（GCJ-02，对 APRS 定位有约数百米偏移，可接受）+ circleMarker。
+- APRS 守候：B 路写 144.640；空信道自动编程（写入前 `backups/` 备份原信道数据）；关闭恢复原 B 路。免占用策略见 CHANGELOG。
+- 摩尔斯发射：头尾各 400 ms 静音；32 kHz s16 PCM 1280 字节/20 ms 帧经控制通道发送；55 秒上限；音高/速度滑杆在状态页（localStorage 持久化，试听同参数）。
+- 设备电压：固件不支持（READ_STATUS+power body 4 种编码探测全部回普通 StatusExt），已回退。
+- **设备信息可反显清单**（后续可做状态页“设备信息”卡）：固件/硬件版本（DevInfo.soft_ver/hw_ver）、厂商与产品 ID、信道容量、地区数、频段数、能力位（双 VFO/中功率/降噪/NOAA/GMRS）、实时 RSSI、收发状态、静噪开合、当前信道、双守/VFO/禁噪等级/扫描位。**不支持**：电池电压电量、温度、电台自身 GPS。
+- 现场待确认：真机拖动禁噪滑杆与电码发射的实际听感（开头是否完整）。
 
 ## 0.2.39 禁噪等级 / 电压结论 / APRS 地图 / 微信式发射模式
 
