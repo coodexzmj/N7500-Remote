@@ -1,7 +1,19 @@
+function encodeMulaw(sample){
+  // ITU-T G.711 mu-law encoder, matching the decoder table used for receive.
+  let value=sample;
+  const sign=value<0?0x80:0;
+  if(value<0)value=-value;
+  if(value>32635)value=32635;
+  value+=132;
+  let exponent=7;
+  for(let mask=0x4000;(value&mask)===0&&exponent>0;mask>>=1)exponent--;
+  const mantissa=(value>>(exponent+3))&0x0F;
+  return (~(sign|(exponent<<4)|mantissa))&0xFF;
+}
 class RadioPCM extends AudioWorkletProcessor {
   constructor() {
     super();this.tx=false;this.listen=false;this.acc=0;this.prev=0;
-    this.capture=new Int16Array(640);this.used=0;
+    this.capture=new Int16Array(320);this.used=0;
     this.codec='pcm';this.rxRate=32000;this.mode='smooth';this.baseTargetMs=80;this.targetMs=80;
     this.underruns=0;this.skippedMs=0;this.smoothSamples=0;this.reportSamples=0;
     this.mulaw=new Int16Array(256);
@@ -62,13 +74,21 @@ class RadioPCM extends AudioWorkletProcessor {
   }
   process(inputs,outputs){
     const input=inputs[0]?.[0];
+    // Uplink: 16 kHz G.711 mu-law, 20 ms per packet (320 bytes). That is a
+    // quarter of the old 32 kHz PCM traffic, which is what saturated phone
+    // uplinks during PTT and knocked the receive stream over.
     if(this.tx&&input)for(const value of input){
-      this.acc+=32000;
+      this.acc+=16000;
       while(this.acc>=sampleRate){
-        this.acc-=sampleRate;const fraction=1-this.acc/32000;
+        this.acc-=sampleRate;const fraction=1-this.acc/16000;
         const interpolated=this.prev+(value-this.prev)*fraction;
         this.capture[this.used++]=Math.round(Math.max(-1,Math.min(1,interpolated))*32767);
-        if(this.used===640){this.port.postMessage({type:'pcm',pcm:this.capture.buffer},[this.capture.buffer]);this.capture=new Int16Array(640);this.used=0;}
+        if(this.used===320){
+          const line=new Uint8Array(320);
+          for(let i=0;i<320;i++)line[i]=encodeMulaw(this.capture[i]);
+          this.port.postMessage({type:'pcm',pcm:line.buffer,codec:'mulaw',rate:16000},[line.buffer]);
+          this.capture=new Int16Array(320);this.used=0;
+        }
       }
       this.prev=value;
     }

@@ -1854,7 +1854,7 @@ async function setupAudio({capture=false}={}){
           // Keep the send queue bounded by skipping frames, and only give up
           // when it stays saturated for several packets in a row.
           const queued=ws.bufferedAmount;
-          if(queued>64000){
+          if(queued>24576){
             txPressure++;
             if(txPressure>=3){
               txPressure=0;release();
@@ -1862,7 +1862,7 @@ async function setupAudio({capture=false}={}){
               return;
             }
           }else txPressure=0;
-          if(queued>32000){
+          if(queued>12288){
             if(!txSkipping){txSkipping=true;message('上行偏慢，正在跳帧保持发射…');}
             return;
           }

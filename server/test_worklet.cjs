@@ -9,9 +9,13 @@ for(const rate of [32000,48000]){
   processor.port.onmessage({data:{type:'tx',active:true}});
   for(let i=0;i<rate/128;i++)processor.process([[new Float32Array(128).fill(.5)]],[[new Float32Array(128)]]);
   const captured=()=>received.filter(m=>m.type==='pcm');
-  const total=captured().reduce((n,m)=>n+new Int16Array(m.pcm).length,0);
-  assert(Math.abs(total-32000)<640,'capture must resample to 32kHz');
-  assert(captured().every(m=>m.pcm.byteLength===1280),'each TX packet is 20ms');
+  const total=captured().reduce((n,m)=>n+m.pcm.byteLength,0);
+  assert(Math.abs(total-16000)<320,'uplink must resample to 16kHz mu-law');
+  assert(captured().every(m=>m.pcm.byteLength===320),'each TX packet is 20ms of mu-law');
+  assert(captured().every(m=>m.codec==='mulaw'&&m.rate===16000),'TX packets must announce mu-law 16k');
+  const decode=(b)=>{const u=(~b)&255,t=(((u&15)<<3)+132)<<((u>>4)&7);return ((u&128)?(132-t):(t-132))/32768;};
+  const first=new Uint8Array(captured()[0].pcm), peak=decode(first[200]);
+  assert(peak>0.44&&peak<0.56,'mu-law must keep the 0.5 amplitude within G.711 tolerance');
   const count=captured().length;
   processor.port.onmessage({data:{type:'tx',active:false}});
   processor.process([[new Float32Array(128)]],[[new Float32Array(128)]]);
@@ -94,7 +98,7 @@ for(const rate of [32000,48000]){
   duplex.port.onmessage({data:{type:'format',codec:'mulaw',rate:16000}});
   duplex.port.onmessage({data:{type:'tx',active:true}});
   for(let i=0;i<rate/128;i++)duplex.process([[new Float32Array(128).fill(.2)]],[[new Float32Array(128)]]);
-  assert(Math.abs(received.filter(m=>m.type==='pcm').reduce((n,m)=>n+m.pcm.byteLength/2,0)-32000)<640,'16kHz listening must not change 32kHz PTT capture');
+  assert(Math.abs(received.filter(m=>m.type==='pcm').reduce((n,m)=>n+m.pcm.byteLength,0)-16000)<320,'16kHz listening must not change the 16kHz mu-law PTT capture');
 }
 {
   let Processor,received=[];
@@ -321,8 +325,8 @@ assert.doesNotMatch(uiScript, /monitorSourceText/, 'APRS event rows must not app
 assert.match(html, /body:has\(#panel-control:not\(\[hidden\]\)\)\{overflow:hidden\}/, 'the control console must not scroll on phones');
 assert.match(html, /@media \(max-width:420px\)\{[\s\S]*?\.ptt-states\{display:none\}/, 'narrow phones must fold the secondary pills to stay on one screen');
 assert.ok(html.includes('<span>信道</span>') && html.includes('<span>APRS</span>'), 'tab labels must stay short enough for a 360px bar');
-assert.ok(uiScript.includes('if(queued>64000){') && uiScript.includes('txPressure>=3'), 'uplink congestion must allow a few saturated packets before ending the transmission');
-assert.ok(uiScript.includes('if(queued>32000){'), 'uplink congestion must skip frames instead of dropping PTT at 250ms of backlog');
+assert.ok(uiScript.includes('if(queued>24576){') && uiScript.includes('txPressure>=3'), 'uplink congestion must allow a few saturated packets before ending the transmission');
+assert.ok(uiScript.includes('if(queued>12288){'), 'uplink congestion must skip frames instead of dropping PTT on a short backlog');
 assert.ok(uiScript.includes("data.type==='ptt_end'"), 'the page must show why a transmission ended');
 assert.ok(html.includes('deploy/n1-update.ps1') === false, 'the page must not reference deploy scripts');
 

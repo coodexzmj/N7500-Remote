@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web, WSMsgType
 from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, empty_channel, patch_channel_power, patch_channel_settings, patch_dual_watch, patch_selected_vfo, patch_channel_slot, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, patch_watch_channel, UNSET, END, p
-from audio import SbcDecoder, SbcEncoder, Recorder, RATE
+from audio import SbcDecoder, SbcEncoder, Recorder, RATE, uplink_pcm
 from transcribe import Transcriber
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
 from signal_monitor import SignalMonitor
@@ -28,7 +28,7 @@ except Exception:  # optional at runtime; the UI also has a browser voice fallba
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.33-n1'
+SERVER_VERSION = '0.2.34-n1'
 
 
 
@@ -778,11 +778,12 @@ class Radio:
             self.voice_encoder=None
             self.playback_buffer=b''
 
-    async def tx_audio(self, owner, pcm):
+    async def tx_audio(self, owner, frame):
         if owner is not self.owner or self.encoder is None:
             return
-        if not pcm or len(pcm) > RATE // 5 * 2 or len(pcm) % 2:
+        if not frame or len(frame) > RATE // 5 * 2 or len(frame) % 2:
             raise ValueError('麦克风音频帧无效')
+        pcm = uplink_pcm(frame)
         self.tx_samples += len(pcm)//2
         now = time.monotonic()
         if self.tx_samples / RATE > now - self.started + .3:

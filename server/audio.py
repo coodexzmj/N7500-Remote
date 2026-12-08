@@ -1,4 +1,5 @@
 from fractions import Fraction
+import array
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -7,6 +8,54 @@ import wave
 import av
 
 RATE = 32000
+# The browser sends 20 ms of 16 kHz G.711 mu-law on the uplink (320 bytes) so a
+# transmission costs 16 kB/s instead of the 64 kB/s of raw 32 kHz PCM.
+UPLINK_BYTES = 320
+UPLINK_RATE = 16000
+
+
+def _mulaw_table():
+    table = array.array('h', bytes(512))
+    for index in range(256):
+        u = (~index) & 0xFF
+        t = (((u & 15) << 3) + 132) << ((u >> 4) & 7)
+        table[index] = 132 - t if (u & 128) else t - 132
+    return table
+
+
+MULAW_TABLE = _mulaw_table()
+
+
+def mulaw_uplink_to_pcm16(frame):
+    """Decode a 16 kHz mu-law frame and upsample it to the 32 kHz SBC rate."""
+    samples = array.array('h', bytes(len(frame) * 2))
+    table = MULAW_TABLE
+    for index, byte in enumerate(frame):
+        samples[index] = table[byte]
+    doubled = array.array('h', bytes(len(samples) * 4))
+    total = len(samples)
+    for index in range(total):
+        value = samples[index]
+        doubled[index * 2] = value
+        doubled[index * 2 + 1] = (value + samples[index + 1]) >> 1 if index + 1 < total else value
+    return doubled.tobytes()
+
+
+def uplink_pcm(frame):
+    """Normalise an uplink frame to 32 kHz s16 mono for the SBC encoder."""
+    if len(frame) == UPLINK_BYTES:
+        return mulaw_uplink_to_pcm16(frame)
+    if len(frame) == UPLINK_BYTES * 2:  # intermediate: 20 ms of 16 kHz PCM
+        samples = array.array('h')
+        samples.frombytes(frame)
+        doubled = array.array('h', bytes(len(samples) * 4))
+        total = len(samples)
+        for index in range(total):
+            value = samples[index]
+            doubled[index * 2] = value
+            doubled[index * 2 + 1] = (value + samples[index + 1]) >> 1 if index + 1 < total else value
+        return doubled.tobytes()
+    return frame  # legacy 32 kHz PCM (1280 bytes) passes through
 
 
 class SbcDecoder:

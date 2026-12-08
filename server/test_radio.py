@@ -927,7 +927,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.33-n1')
+        self.assertEqual(data['server']['version'], '0.2.34-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])
@@ -1069,6 +1069,30 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
                          dict(channel_a=0,channel_b=1,selected_vfo=0,dual_watch=False,scan=False))
         self.assertEqual(radio.snapshot()['tx_side'],'A')
         self.assertEqual(len(list(radio.backups.glob('*-settings-single-watch-tx-latch.json'))),2)
+        await ws.close()
+
+    async def test_mulaw_uplink_is_normalised_to_32k_for_sbc_and_recording(self):
+        await self.login();await self.fake_gateway()
+        radio=self.app['radio'];radio.info['channel_count']=2;radio.tx_enabled=True
+        ws=await self.control();await self.receive(ws,'status')
+        await ws.send_json({'type':'ptt_start'})
+        self.assertTrue((await self.receive(ws,'ptt'))['active'])
+        self.received.clear()
+        await ws.send_bytes(bytes([0x7F])*320)   # 20 ms of 16 kHz mu-law
+        for _ in range(20):
+            await asyncio.sleep(.05)
+            if any(isinstance(item,(bytes,bytearray)) for item in self.received):break
+        audio=[item for item in self.received if isinstance(item,(bytes,bytearray))]
+        self.assertTrue(audio,'mu-law uplink must reach the radio as SBC audio')
+        self.assertEqual(radio.tx_samples,640,'one 20 ms mu-law frame is 20 ms of 32 kHz audio')
+        self.received.clear()
+        await ws.send_bytes(bytes(1280))          # legacy 32 kHz PCM frame
+        for _ in range(20):
+            await asyncio.sleep(.05)
+            if any(isinstance(item,(bytes,bytearray)) for item in self.received):break
+        self.assertEqual(radio.tx_samples,1280,'the legacy 32 kHz PCM frame must still be accepted')
+        await ws.send_json({'type':'ptt_stop'})
+        self.assertFalse((await self.receive(ws,'ptt'))['active'])
         await ws.close()
 
     async def test_transmit_lease_survives_a_stalled_control_client(self):
