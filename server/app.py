@@ -622,9 +622,9 @@ class Radio:
     async def _ensure_aprs_channel(self):
         """Find a channel already on 144.640, or program an empty one for APRS."""
         for channel in self.channels.values():
-            if not channel.empty and abs(channel.rx_freq - 144.64) < .001:
-                return channel.id
-        empty = next((channel.id for channel in self.channels.values() if channel.empty), None)
+            if not channel['empty'] and abs(channel['rx'] - 144.64) < .001:
+                return channel['id']
+        empty = next((channel['id'] for channel in self.channels.values() if channel['empty']), None)
         if empty is None:
             raise RuntimeError('没有空信道可写入 144.640 APRS 守候，请先删除一个不用的信道')
         channel, original = await self.read_channel(empty)
