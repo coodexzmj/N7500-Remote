@@ -1,0 +1,230 @@
+/* N7500 demo backend: the shared page runs against this fake device so the
+   UI can be explored without touching a real radio. Loaded only on /demo. */
+(function () {
+  if (window.__n7500Demo) return;
+  window.__n7500Demo = true;
+  document.title = '[演示] ' + document.title;
+
+  const ch = (id, name, rx, tx) => ({
+    id, name, rx, tx, tx_disable: false, power: 'high', power_locked: false,
+    frequency_locked: false, rx_sub_audio: '88.5', tx_sub_audio: null, empty: !name
+  });
+  const state = {
+    channels: [
+      ch(0, '演示中继', 439.125, 431.725),
+      ch(1, '演示直频', 438.5, 438.5),
+      ch(2, '演示备频', 145.1, 145.1),
+      ch(3, '', 0, 0)
+    ],
+    settings: { channel_a: 0, channel_b: 1, selected_vfo: 1, dual_watch: true, scan: false },
+    single_watch_side: 'A',
+    regions: { '0': '演示' },
+    recording: true, txEnabled: true, ptt: false,
+    monitor: { enabled: false, available: true, analyzing: false, error: '', event_count: 0,
+               frequency: 144.64, latest: {}, events: [], history: [] },
+    operation: null
+  };
+
+  function snapshot() {
+    const dual = !!state.settings.dual_watch;
+    const active = dual ? (state.settings.selected_vfo === 2 ? state.settings.channel_b : state.settings.channel_a)
+                        : state.settings.channel_a;
+    const txSide = dual ? (state.settings.selected_vfo === 2 ? 'B' : 'A') : (state.single_watch_side === 'B' ? 'B' : 'A');
+    return {
+      type: 'status', connected: true, ready: true, tx_enabled: state.txEnabled, remote_ptt: false,
+      recording: state.recording, error: '',
+      radio: { is_in_rx: true, squelch_open: Math.random() > .5, is_in_tx: state.ptt,
+               selected_vfo: state.settings.selected_vfo, dual_watch: dual,
+               channel: dual ? state.settings.channel_a : active, rssi_raw: 4 + Math.round(Math.random() * 8) },
+      info: { channel_count: state.channels.length, support_medium_power: true, firmware: '0.2.36-demo', regions: state.regions },
+      settings: state.settings,
+      active_channel: active, dual_watch: dual, single_watch_side: state.single_watch_side,
+      tx_channel: active, tx_side: txSide,
+      rx_channel: dual ? state.settings.channel_a : null, rx_side: dual ? 'A' : null,
+      operation: state.operation,
+      channel_count: state.channels.length, regions: state.regions,
+      channels: state.channels,
+      monitor: Object.assign({}, state.monitor)
+    };
+  }
+
+  function systemInfo() {
+    return {
+      server: { online: true, version: '0.2.36-demo', uptime_seconds: 3600 + Math.floor(Date.now() / 1000) % 86400,
+                lan_url: 'demo://local', current_url: location.origin },
+      gateway: { connected: true, ready: true, protocol: 1 },
+      radio: { ptt_active: state.ptt, recording: state.recording, tx_enabled: state.txEnabled },
+      tailscale: { installed: true, running: true, online: true, hostname: 'demo-n1',
+                   ips: ['100.64.0.1'], serve_enabled: true, backend_state: 'Running', state_label: '在线（演示）' }
+    };
+  }
+
+  const FAKE_RECORDINGS = [
+    { name: '20261208T120000-rx-aaaaaaaa.wav', size: 64000, duration_seconds: 12.5,
+      source: { side: 'A', channel_id: 0, channel_name: '演示中继' } },
+    { name: '20261208T115500-rx-bbbbbbbb.wav', size: 96000, duration_seconds: 18.2,
+      source: { side: 'B', channel_id: 1, channel_name: '演示直频' } },
+    { name: '20261208T115000-tx-cccccccc.wav', size: 32000, duration_seconds: 6.4,
+      source: { side: 'TX', channel_id: 0, channel_name: '演示中继' } }
+  ];
+
+  function fakeWav(seconds) {
+    const rate = 16000, frames = Math.floor(rate * Math.min(2, seconds)), data = new ArrayBuffer(44 + frames * 2);
+    const view = new DataView(data);
+    const text = (offset, value) => { for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i)); };
+    text(0, 'RIFF'); view.setUint32(4, 36 + frames * 2, true); text(8, 'WAVEfmt ');
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true);
+    view.setUint16(32, 2, true); view.setUint16(34, 16, true); text(36, 'data');
+    view.setUint32(40, frames * 2, true);
+    for (let i = 0; i < frames; i++) {
+      const envelope = Math.min(1, i / (rate * .02));
+      view.setInt16(44 + i * 2, Math.round(Math.sin(2 * Math.PI * 600 * i / rate) * 6000 * envelope), true);
+    }
+    return data;
+  }
+
+  const realFetch = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (url, options) {
+    const path = String(url || '');
+    if (path.startsWith('/login')) return Promise.resolve(new Response('demo', { status: 200 }));
+    if (path.startsWith('/recordings/')) {
+      const name = decodeURIComponent(path.split('/recordings/')[1] || '');
+      const item = FAKE_RECORDINGS.find(file => file.name === name) || FAKE_RECORDINGS[0];
+      return Promise.resolve(new Response(fakeWav(item.duration_seconds),
+        { status: 200, headers: { 'Content-Type': 'audio/wav' } }));
+    }
+    if (path.startsWith('/recordings')) return Promise.resolve(new Response(JSON.stringify(FAKE_RECORDINGS),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    if (path.startsWith('/api/system')) return Promise.resolve(new Response(JSON.stringify(systemInfo()),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    return realFetch ? realFetch(url, options) : Promise.resolve(new Response('', { status: 404 }));
+  };
+
+  let controlClients = new Set();
+  function broadcast(obj) {
+    const text = JSON.stringify(obj);
+    for (const client of controlClients) if (client.onmessage) client.onmessage({ data: text });
+  }
+
+  function FakeWebSocket(url) {
+    const socket = this;
+    this.url = url; this.readyState = 0; this.binaryType = 'arraybuffer';
+    this.onopen = null; this.onmessage = null; this.onclose = null; this.onerror = null;
+    this._timer = null;
+    const isAudio = String(url).includes('/audio');
+    setTimeout(() => {
+      socket.readyState = 1;
+      if (socket.onopen) socket.onopen();
+      if (isAudio) {
+        socket._emit(JSON.stringify({ type: 'audio_format', codec: 'pcm', rate: 32000 }));
+        let phase = 0;
+        socket._timer = setInterval(() => {
+          if (socket.readyState !== 1) return;
+          const samples = new Int16Array(640);
+          const tone = 520 + (state.ptt ? 260 : 0);
+          for (let i = 0; i < samples.length; i++) {
+            phase += 2 * Math.PI * tone / 32000;
+            samples[i] = Math.round(Math.sin(phase) * 4200 * (0.7 + 0.3 * Math.sin(phase / 90)));
+          }
+          if (socket.onmessage) socket.onmessage({ data: samples.buffer });
+        }, 20);
+      } else {
+        controlClients.add(socket);
+        socket._emit(JSON.stringify(snapshot()));
+        socket._timer = setInterval(() => broadcast(snapshot()), 1000);
+      }
+    }, 120);
+  }
+  FakeWebSocket.prototype.send = function (text) {
+    const socket = this;
+    const data = typeof text === 'string' ? (() => { try { return JSON.parse(text); } catch (error) { return null; } })() : null;
+    if (!data) return;
+    if (isAudioSocket(this)) return;
+    const reply = (type, message) => socket._emit(JSON.stringify({ type, message: message || '' }));
+    switch (data.type) {
+      case 'ping': socket._emit(JSON.stringify({ type: 'pong', sent: data.sent })); break;
+      case 'ptt_start':
+        state.ptt = true;
+        setTimeout(() => socket._emit(JSON.stringify({ type: 'ptt', active: true })), 220);
+        break;
+      case 'ptt_stop':
+        state.ptt = false;
+        socket._emit(JSON.stringify({ type: 'ptt', active: false }));
+        socket._emit(JSON.stringify({ type: 'audio_end' }));
+        break;
+      case 'tune': {
+        const channel = state.channels.find(item => item.id === data.channel);
+        if (!channel) return reply('error', '演示模式：没有这个信道');
+        if (Number.isFinite(Number(data.rx))) channel.rx = Number(data.rx);
+        if (Number.isFinite(Number(data.tx))) channel.tx = Number(data.tx);
+        if (data.name !== undefined) channel.name = data.name;
+        if (data.region !== undefined && typeof data.region === 'string') {
+          if (data.region) state.regions[String(channel.id)] = data.region;
+          else delete state.regions[String(channel.id)];
+        }
+        reply('ok', '已写入并切换到第 ' + (channel.id + 1) + ' 信道（演示模式）');
+        break;
+      }
+      case 'select_tx_vfo':
+        state.settings.selected_vfo = data.vfo === 'B' ? 2 : 1;
+        reply('ok', 'PTT 主发射已切换到 VFO ' + data.vfo + '（演示模式）');
+        break;
+      case 'set_watch_channel':
+        state.settings['channel_' + String(data.side).toLowerCase()] = data.channel;
+        reply('ok', String(data.side) + ' 路守候信道已切换（演示模式）');
+        break;
+      case 'select':
+      case 'select_tx_channel':
+      case 'select_rx_channel':
+        state.settings.channel_a = data.channel;
+        reply('ok', '已切换到第 ' + (data.channel + 1) + ' 信道（演示模式）');
+        break;
+      case 'dual_watch':
+        state.settings.dual_watch = !!data.enabled;
+        reply('ok', data.enabled ? '双守候已开启（演示模式）' : '单守候已开启（演示模式）');
+        break;
+      case 'select_single_watch':
+        state.single_watch_side = data.side === 'B' ? 'B' : 'A';
+        reply('ok', data.side + ' 路单守（演示模式）');
+        break;
+      case 'power':
+        if (state.channels[data.channel]) state.channels[data.channel].power = data.level;
+        reply('ok', '功率已设置（演示模式）');
+        break;
+      case 'region':
+        if (typeof data.region === 'string' && data.region) state.regions[String(data.channel)] = data.region;
+        else delete state.regions[String(data.channel)];
+        reply('ok', '地区已保存（演示模式）');
+        break;
+      case 'record': state.recording = !!data.enabled; break;
+      case 'monitor_set':
+        state.monitor.enabled = !!data.enabled;
+        if (data.frequency) state.monitor.frequency = data.frequency;
+        reply('ok', data.enabled ? 'APRS 识别已开启（演示模式）' : 'APRS 识别已关闭（演示模式）');
+        break;
+      case 'monitor_clear': reply('ok', '识别历史已清空（演示模式）'); break;
+      default: break;
+    }
+    setTimeout(() => broadcast(snapshot()), 80);
+  };
+  FakeWebSocket.prototype.close = function () {
+    this.readyState = 3;
+    if (this._timer) { clearInterval(this._timer); this._timer = null; }
+    controlClients.delete(this);
+    if (this.onclose) this.onclose({ code: 1000, reason: '' });
+  };
+  FakeWebSocket.prototype._emit = function (text) {
+    if (this.onmessage) this.onmessage({ data: text });
+  };
+  function isAudioSocket(socket) { return String(socket.url || '').includes('/audio'); }
+
+  const OriginalWebSocket = window.WebSocket;
+  window.WebSocket = function (url, protocols) {
+    if (String(url).includes('/control') || String(url).includes('/audio')) return new FakeWebSocket(url);
+    return new OriginalWebSocket(url, protocols);
+  };
+  window.WebSocket.prototype = OriginalWebSocket.prototype;
+  window.WebSocket.CONNECTING = 0; window.WebSocket.OPEN = 1;
+  window.WebSocket.CLOSING = 2; window.WebSocket.CLOSED = 3;
+})();

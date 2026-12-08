@@ -1,6 +1,11 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+<script>
+if (location.pathname === '/demo' || location.pathname === '/simulator.html') {
+  document.write('<script src="/demo-mock.js?v=20261208-demo1"><\/script>');
+}
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f2f2f7" id="themeColorMeta">
@@ -488,6 +493,10 @@ body::before{display:none}
 .field-hint{display:block;margin:4px 0 0;font-size:10.5px;color:var(--tertiary);font-weight:600}
 .field-hint.over{color:#d70015}
 .recording-head-filter{min-height:32px;padding:4px 8px;font-size:11px;max-width:52%}
+.volume-row{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 12px;border:1px solid var(--separator);border-radius:14px;background:var(--surface-2)}
+.volume-row input[type=range]{flex:1;min-width:0;accent-color:var(--tint)}
+.volume-label{font-size:11px;font-weight:700;color:var(--secondary);white-space:nowrap}
+.volume-value{font-size:11px;font-weight:700;min-width:40px;text-align:right}
 .app-tab{
   display:flex;align-items:center;justify-content:center;gap:6px;
   min-width:0;min-height:44px;padding:8px 9px;border-radius:14px;white-space:nowrap;
@@ -1073,6 +1082,11 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
             <div class="morse-output" id="morseOutput" aria-live="polite">输入内容后生成摩尔斯电码。</div>
             <p class="message voice-tool-message" id="voiceToolMessage" role="status"></p>
           </section>
+          <div class="volume-row" aria-label="接收音量">
+            <span class="volume-label">接收音量</span>
+            <input type="range" id="rxVolume" min="0" max="100" step="5" value="100" aria-label="接收音量百分比">
+            <span class="volume-value" id="rxVolumeValue">100%</span>
+          </div>
         </div>
       </div>
       <p id="radioerror" class="error radio-error" role="alert" style="margin:8px 0 0"></p>
@@ -1271,7 +1285,7 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
         <div class="audio-level-head"><span>接收信号强度</span><span id="audioLevelText">无信号</span></div>
         <div class="audio-level-track" aria-hidden="true"><div id="audioLevelBar"></div></div>
       </div>
-      <p class="audio-hint" id="audioHint">首次按 PTT 会自动开启接收。iPhone 的侧边静音拨片和媒体音量都会影响网页声音。</p>
+      <p class="audio-hint" id="audioHint">首次按 PTT 会自动开启接收。iPhone 的侧边静音拨片和媒体音量会影响网页声音；网页内音量在控制页底部调节，只影响本机收听。</p>
       <div class="settings-note">音质选择只影响网页收听，录音保留原始格式。网页所在手机或电脑才是麦克风来源。</div>
     </article>
 
@@ -1452,6 +1466,23 @@ const VOICE_PRESETS={
   deepD:{pitch:.841,formant:.915,filters:[{type:'highpass',frequency:85,q:.7},{type:'lowshelf',frequency:140,gain:6},{type:'peaking',frequency:220,q:1,gain:2},{type:'lowpass',frequency:4000,q:.7}],gain:.85}
 };
 const NATURAL_HISTORY=8192,NATURAL_BLOCK=2048,NATURAL_CROSSFADE=256;
+let directGain=null;
+let rxVolume=100;
+try{
+  // Number(null) is 0, so a missing entry must be filtered before conversion.
+  const stored=localStorage.getItem('n7500.rxVolume');
+  const parsed=stored===null?NaN:Number(stored);
+  if(Number.isFinite(parsed)&&parsed>=0&&parsed<=100)rxVolume=parsed;
+}catch(error){}
+function applyRxVolume(){
+  // The worklet path stays silent on Apple mobile: iOS plays through the
+  // per-packet direct chain, so one shared gain node per path avoids echo.
+  const value=rxMuted?0:rxVolume/100;
+  if(playbackGain)playbackGain.gain.value=isAppleMobile()?0:value;
+  if(directGain)directGain.gain.value=value;
+  const label=$('rxVolumeValue');
+  if(label)label.textContent=Math.round(rxVolume)+'%';
+}
 let commandPending=false,lastOperation='',powerOptionsKey='',channelFormDirty=false,channelFormKey='',audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0,txPressure=0,txSkipping=false,lastPttEndReason=null;
 let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,playStatsAt=0,audioDeliveryError='';
 let systemState=null,systemTimer=null,lastSystemError='',systemLoadBusy=false,tsBusy=false,tailscaleLoginUrl='';
@@ -1545,7 +1576,7 @@ function setHeaderListen(enabled=listening){
   else setPill('headerListen',rxMuted?'接收中 · 静音':'接收中 · 有声',rxMuted?'good':'good');
 }
 function updateRxMute(){
-  if(playbackGain)playbackGain.gain.value=rxMuted?0:(isAppleMobile()?0:1);
+  applyRxVolume();
   const button=$('rxMute');if(button)button.textContent=rxMuted?'取消静音':'静音接收';
   setHeaderListen(listening);drawAudioInfo();
 }
@@ -1722,7 +1753,7 @@ function scheduleDirectRx(payload){
     if(!decoded.samples.length)return false;
     const buffer=context.createBuffer(1,decoded.samples.length,decoded.rate);
     buffer.getChannelData(0).set(decoded.samples);
-    const source=context.createBufferSource();source.buffer=buffer;source.connect(context.destination);
+    const source=context.createBufferSource();source.buffer=buffer;source.connect(directGain||context.destination);
     const earliest=context.currentTime+.12;
     if(rxPlayAt<earliest)rxPlayAt=earliest;
     if(rxPlayAt-context.currentTime>1.2){stopDirectPlayback();rxPlayAt=context.currentTime+.12;}
@@ -1870,8 +1901,11 @@ async function setupAudio({capture=false}={}){
       await context.audioWorklet.addModule('/pcm-worklet.js?v=20261208-audio10');
       node=new AudioWorkletNode(context,'radio-pcm',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
       playbackGain=context.createGain();
-      playbackGain.gain.value=rxMuted?0:(isAppleMobile()?0:1);
+      playbackGain.gain.value=rxMuted?0:(isAppleMobile()?0:rxVolume/100);
       node.connect(playbackGain);playbackGain.connect(context.destination);
+      directGain=context.createGain();
+      directGain.gain.value=rxMuted?0:rxVolume/100;
+      directGain.connect(context.destination);
       // A disconnected one-input worklet may be treated as inactive by iOS Safari.
       // Keep a silent source connected so microphone capture and receive diagnostics keep running.
       try{keepAlive=context.createConstantSource();keepAlive.offset.value=0;keepAlive.connect(node);keepAlive.start();}catch(error){keepAlive=null;}
@@ -1926,7 +1960,7 @@ async function testSpeaker(){
       const t=i/context.sampleRate,envelope=Math.min(1,t/.025,(seconds-t)/.12);
       channel[i]=Math.sin(2*Math.PI*880*t)*Math.max(0,envelope)*.16;
     }
-    const source=context.createBufferSource();source.buffer=tone;source.connect(context.destination);
+    const source=context.createBufferSource();source.buffer=tone;source.connect(directGain||context.destination);
     source.onended=()=>{try{source.disconnect();}catch(error){}drawAudioInfo();};
     source.start();
     message('测试音已通过接收播放线路播放；若无声音，请检查 iPhone 侧边静音拨片、媒体音量和蓝牙耳机。');
@@ -3181,6 +3215,12 @@ $('channelregion').onchange=()=>{
   try{send({type:'region',channel:channelId,region:$('channelregion').value.trim()});}
   catch(error){commandMessage(error.message,true);}
 };
+$('rxVolume').addEventListener('input',event=>{
+  rxVolume=Number(event.target.value);
+  try{localStorage.setItem('n7500.rxVolume',String(rxVolume));}catch(error){}
+  applyRxVolume();
+});
+applyRxVolume();
 $('recordingChannelFilter').onchange=()=>{
   applyRecordingView();
   scheduleRecordingToBottom();

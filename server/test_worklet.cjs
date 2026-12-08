@@ -120,7 +120,9 @@ for(const rate of [32000,48000]){
 const html=fs.readFileSync(path.join(__dirname,'static/index.html'),'utf8');
 const uiScripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match=>match[1]);
 for(const script of uiScripts)new vm.Script(script);
-const uiScript=uiScripts[0],tabScript=uiScripts[1];
+const uiScript=uiScripts.find(code=>code.includes('function updateRxMute'));
+const tabScript=uiScripts.find(code=>code.includes('function activate(name'));
+assert.ok(uiScript&&tabScript,'the page scripts must be identifiable by content');
 const naturalSource=fs.readFileSync(path.join(__dirname,'static/natural-voice.js'),'utf8');
 new vm.Script(naturalSource);
 const naturalSandbox={Float32Array,Uint8Array,Math,console};
@@ -196,7 +198,11 @@ for(const id of ['liveTxRadio0','liveTxRadio1','liveTxChannelSelect','liveRxChan
 assert.match(html, /aria-label="A 路守候信道[^"]*"[\s\S]*?aria-label="B 路守候信道[^"]*"/, 'Live radio must show A/B firmware watch cards in order');
 assert.ok(html.indexOf('id="tab-channels"')<html.indexOf('id="panel-channels"'), 'channels must be a separate tab');
 assert.match(uiScript, /ws\.onopen=\(\)=>\{[\s\S]*?startListening\(\)\.catch\(\(\)=>\{\}\)/, 'the page must start listening automatically after the control connection opens');
-assert.match(uiScript, /function updateRxMute\(\)\{[\s\S]*?playbackGain\.gain\.value=rxMuted\?0:\(isAppleMobile\(\)\?0:1\)/, 'mute must silence playback gain without closing the audio stream');
+assert.match(uiScript, /function updateRxMute\(\)\{[\s\S]*?applyRxVolume\(\);/, 'mute must go through the shared volume path without closing the audio stream');
+assert.match(uiScript, /function applyRxVolume\(\)\{[\s\S]*?playbackGain\.gain\.value=isAppleMobile\(\)\?0:value/, 'the worklet path must stay silent on Apple mobile to avoid double playback');
+assert.match(uiScript, /directGain\.gain\.value=value/, 'the iOS direct chain must follow the volume slider');
+assert.match(uiScript, /stored===null\?NaN:Number\(stored\)/, 'a missing stored volume must not become 0 via Number(null)');
+assert.match(html, /id="rxVolume"/, 'the console needs a software volume slider');
 assert.match(uiScript, /function scheduleDirectRx\(payload\)\{[\s\S]*?if\(rxMuted\|\|!isAppleMobile\(\)\|\|!context\|\|context\.state!=='running'\)return false/, 'iPhone direct playback must skip audio while muted but keep diagnostics live');
 assert.ok(uiScript.includes("send({type:'select_tx_vfo',vfo})"), 'PTT must select the firmware A/B VFO without touching channel slots');
 assert.ok(uiScript.includes("send({type:'set_watch_channel',side,channel:channelId})"), 'A/B channel pickers must change only the requested firmware watch slot');

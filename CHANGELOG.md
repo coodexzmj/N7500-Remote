@@ -2,6 +2,19 @@
 
 本项目从 `0.2.0-n1` 基线继续迭代。每个阶段使用独立小版本，便于本地回退和后续统一上传。
 
+## 0.2.37-n1 · 接收音量模块 + 可分享的演示页
+
+日期：2026-12-08
+
+- **iOS 音量链路结论：**iPhone 不走 AudioWorklet 增益链——`scheduleDirectRx()` 把解码后的每一包建成 `AudioBufferSourceNode` **直连 `destination`**，中途没有任何增益节点；Worklet 路径在 Apple 设备上增益恒为 0（防止双路重复播放）。因此此前 iPhone 的音量只能靠系统媒体音量，网页里只有“静音”开关。
+- **接收音量模块（控制页最底部）：**0–100% 滑杆，两条播放路径共用一个音量值——iOS 直连路径改经共享 `directGain` 节点，其他平台的 Worklet 路径乘以同一系数；`静音接收` 与音量统一走 `applyRxVolume()`；选择持久化到 `localStorage`（修复 `Number(null)=0` 导致初次打开音量变 0 的缺陷）。实测：改 60% → 刷新后仍 60%。
+- **单屏回归：**加模块后 390×844、375×667、360×640 仍为一屏无滚动。
+- **可分享的模拟页面：**`static/demo-mock.js` 伪造整套设备（WebSocket 控制通道 + 音频通道 + `/recordings`、`/api/system`、`/login`），演示模式任意口令可登录，PTT/换信道/写频率/改地区/录音列表都有拟真回显，不触碰真实电台。
+  - N1 上新增公开路由 `/demo`（同页面 + mock）与 `/simulator.html`（单文件版）。
+  - `deploy/build-demo.py` 把 index.html + mock + 音频 Worklet（blob 加载）+ 自然语音引擎内联成 **单文件 `server/static/simulator.html`（222 KB）**，可直接发给任何人或静态托管；构建时校验不再引用任何网络资源。
+  - 演示音频为合成的提示音，浏览器 AudioContext 需一次用户手势后出声。
+- 回归：`test_radio` `64/64`、`test_signal_monitor` `11/11`、Node 检查通过（音量两路、localStorage 守卫、演示装配断言）；单文件产物经 Playwright 实开验证（免登录直达控制台、音量改 60% 刷新保持）。
+
 ## 0.2.36-n1 · 标题栏、信道名、录音筛选、地区分组、发射线路语义
 
 日期：2026-12-08

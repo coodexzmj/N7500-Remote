@@ -92,7 +92,7 @@ $defaultFiles = @(
   'app.py', 'protocol.py', 'streaming.py', 'audio.py', 'morse.py',
   'signal_monitor.py', 'transcribe.py', 'tailscale_manager.py', 'requirements.txt',
   'static/index.html', 'static/local-webview.html', 'static/pcm-worklet.js',
-  'static/natural-voice.js'
+  'static/natural-voice.js', 'static/demo-mock.js', 'static/simulator.html'
 )
 if (-not $Files -or $Files.Count -eq 0) { $Files = $defaultFiles }
 $version = (Select-String -Path (Join-Path $serverDir 'app.py') -Pattern "SERVER_VERSION = '([^']+)'" |

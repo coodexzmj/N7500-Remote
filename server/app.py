@@ -1406,6 +1406,16 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     async def index(request):
         return web.FileResponse(ROOT / 'static' / 'index.html',headers={'Cache-Control':'no-cache'})
 
+    async def demo_page(request):
+        # The shareable simulator: same page, but demo-mock.js fakes the device.
+        return web.FileResponse(ROOT / 'static' / 'index.html',headers={'Cache-Control':'no-cache'})
+
+    async def simulator_page(request):
+        path = ROOT / 'static' / 'simulator.html'
+        if not path.is_file():
+            raise web.HTTPNotFound(text='simulator not built yet; run deploy/build-demo.py')
+        return web.FileResponse(path, headers={'Cache-Control': 'no-cache'})
+
     async def local_webview(request):
         return web.FileResponse(ROOT / 'static' / 'local-webview.html', headers={'Cache-Control':'no-cache'})
 
@@ -1439,6 +1449,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             await radio.gateway.close(code=1001, message=b'Server shutdown')
     app.on_shutdown.append(shutdown)
     app.router.add_get('/', index)
+    app.router.add_get('/demo', demo_page)
+    app.router.add_get('/simulator.html', simulator_page)
     app.router.add_get('/local-webview', local_webview)
     app.router.add_get('/pcm-worklet.js', worklet)
     app.router.add_get('/natural-voice.js', natural_voice)
