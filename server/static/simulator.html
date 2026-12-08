@@ -1185,7 +1185,7 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
 class RadioPCM extends AudioWorkletProcessor {
   constructor() {
     super();this.tx=false;this.listen=false;this.acc=0;this.prev=0;
-    this.capture=new Int16Array(320);this.used=0;
+    this.capture=new Int16Array(320);this.used=0;this.bypassUplink=false;
     this.codec='pcm';this.rxRate=32000;this.mode='smooth';this.baseTargetMs=80;this.targetMs=80;
     this.underruns=0;this.skippedMs=0;this.smoothSamples=0;this.reportSamples=0;
     this.mulaw=new Int16Array(256);
@@ -1195,6 +1195,7 @@ class RadioPCM extends AudioWorkletProcessor {
     this.port.onmessage=({data})=>{
       if(data.type==='tx'){this.tx=data.active;this.used=0;this.acc=0;}
       if(data.type==='listen'){this.listen=data.active;this.resetMetrics();this.clear();}
+      if(data.type==='txbypass'){this.bypassUplink=!!data.enabled;this.used=0;}
       if(data.type==='format'){this.codec=data.codec==='mulaw'?'mulaw':'pcm';this.rxRate=data.rate===16000?16000:32000;this.resetMetrics();this.clear();}
       if(data.type==='mode'){this.mode=data.mode==='realtime'?'realtime':'smooth';this.baseTargetMs=this.mode==='smooth'?80:40;this.targetMs=this.baseTargetMs;this.catchUp(true);}
       if(data.type==='end'){this.ended=true;}
@@ -1427,22 +1428,20 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
               <input class="input" id="pttText" maxlength="120" autocomplete="off" placeholder="输入要发射的文字（功能即将开放）">
               <button class="secondary ptt-send" id="pttTextSend" type="button">发射</button>
             </div>
-            <div class="ptt-voice-inline">
-              <select id="voiceEffect" aria-label="选择变声效果" disabled>
-                <option value="original">原声</option>
-                <option value="sweetA">甜蜜女生 A · 自然清亮</option>
-                <option value="sweetB">甜蜜女生 B · 柔甜明亮</option>
-                <option value="sweetC">甜蜜女生 C · 年轻甜妹</option>
-                <option value="sweetD">甜蜜女生 D · 声腔微收</option>
-                <option value="loliA">萝莉音 A · 软甜萝莉</option>
-                <option value="loliB">萝莉音 B · 清脆萝莉</option>
-                <option value="matureA">御姐音 A · 温柔御姐</option>
-                <option value="matureB">御姐音 B · 气质御姐</option>
-                <option value="deepA">低沉男声 A · 自然沉稳</option>
-                <option value="deepB">低沉男声 B · 厚重成熟</option>
-                <option value="deepC">低沉男声 C · 电台低音</option>
-                <option value="deepD">低沉男声 D · 声腔微放</option>
+            <div class="sstv-inline" id="sstvInline" hidden>
+              <label class="sstv-pick" for="sstvFile">选择图片</label>
+              <input type="file" id="sstvFile" accept="image/*" hidden>
+              <select id="sstvMode" aria-label="SSTV 模式">
+                <option value="robot36">Robot 36 · 36 秒</option>
+                <option value="martinM1">Martin M1 · 114 秒</option>
+                <option value="martinM2">Martin M2 · 58 秒</option>
+                <option value="scottie1">Scottie 1 · 110 秒</option>
+                <option value="scottie2">Scottie 2 · 71 秒</option>
               </select>
+              <button class="secondary ptt-send" id="sstvSend" type="button">发射</button>
+            </div>
+            <div class="ptt-voice-inline">
+              <div class="vc-inline" id="vcInline">变声：原声（未启用 VCClient）</div>
             </div>
           </div>
           <p class="ptt-hint" id="txhint">等待服务器与电台就绪</p>
@@ -1482,6 +1481,17 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
         </div>
       </div>
       <p id="radioerror" class="error radio-error" role="alert" style="margin:8px 0 0"></p>
+      <div class="volume-row" aria-label="VCClient 变声">
+        <span class="volume-label">VCClient</span>
+        <input class="input vc-url" id="vcUrl" placeholder="http://电脑IP:18888" autocomplete="off" spellcheck="false">
+        <select class="vc-rate" id="vcRate" aria-label="VCClient 采样率">
+          <option value="48000">48 kHz</option><option value="44100">44.1 kHz</option>
+          <option value="24000">24 kHz</option><option value="16000">16 kHz</option>
+        </select>
+        <label class="aprs-switch-label"><input type="checkbox" id="vcEnabled"> 启用</label>
+        <button class="secondary" id="vcTest" type="button">测试</button>
+      </div>
+      <p class="field-hint" id="vcHint">变声改用 PC 上的 VCClient（w-okada）。填写地址后点测试；需 VCClient 端允许跨域。</p>
       <div class="volume-row" aria-label="摩尔斯音高">
         <span class="volume-label">电码音高</span>
         <input type="range" id="morsePitch" min="400" max="1000" step="50" value="700" aria-label="摩尔斯发射音高 Hz">
@@ -1492,6 +1502,14 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
         <input type="range" id="morseSpeed" min="5" max="35" step="1" value="15" aria-label="摩尔斯发射速度 WPM">
         <span class="volume-value" id="morseSpeedValue">15 WPM</span>
       </div>
+      <article class="card sstv-rx-card" id="sstvRxCard">
+        <div class="card-head">
+          <div><div class="card-kicker">SSTV RX</div><h2 class="card-title">SSTV 接收</h2></div>
+          <button class="secondary" id="sstvRxClear" type="button">清空</button>
+        </div>
+        <canvas class="sstv-canvas" id="sstvCanvas" width="320" height="240"></canvas>
+        <p class="message" id="sstvRxHint">监听接收音频中的 SSTV 信号，检测到 VIS 头后自动按模式解码并显示。</p>
+      </article>
     </article>
   </div>
   </section>
@@ -1841,296 +1859,6 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
   </div>
 </dialog>
 <script>
-/*
-NaturalVoice: a small ES5 time-domain TD-PSOLA voice shifter.
-It keeps the original waveform shape inside each glottal period, so consonants
-and the speaker's timbre survive much better than FFT/vocoder processing.
-*/
-var NaturalVoice=(function(){
-'use strict';
-
-var removeDC=function(input){
-  var n=input.length,i,sum=0,out=new Float32Array(n);
-  for(i=0;i<n;i++)sum+=input[i];
-  var mean=n?sum/n:0;
-  for(i=0;i<n;i++)out[i]=input[i]-mean;
-  return out;
-};
-
-var boxDownsample=function(input,sampleRate){
-  var factor=Math.max(1,Math.round(sampleRate/8000)),n=input.length;
-  if(factor===1)return input;
-  var count=Math.floor(n/factor),out=new Float32Array(count),i,j,sum;
-  for(i=0;i<count;i++){
-    sum=0;
-    for(j=0;j<factor;j++)sum+=input[i*factor+j];
-    out[i]=sum/factor;
-  }
-  return out;
-};
-
-var median=function(values){
-  var list=[],i;
-  for(i=0;i<values.length;i++)if(values[i]>0)list.push(values[i]);
-  if(!list.length)return 0;
-  list.sort(function(a,b){return a-b;});
-  var mid=list.length>>1;
-  return list.length%2?list[mid]:(list[mid-1]+list[mid])/2;
-};
-
-var analyzeMarks=function(input,sampleRate){
-  var clean=removeDC(input);
-  var ds=boxDownsample(clean,sampleRate);
-  var dsr=sampleRate/Math.max(1,Math.round(sampleRate/8000));
-  var frameLen=Math.max(64,Math.round(.045*dsr));
-  var hop=Math.max(16,Math.round(.010*dsr));
-  var lagMin=Math.max(8,Math.round(dsr/400));
-  var lagMax=Math.max(lagMin+8,Math.round(dsr/65));
-  var cmpLen=Math.max(32,frameLen-lagMax);
-  var frameCount=Math.max(0,Math.floor((ds.length-lagMax-cmpLen)/hop)+1);
-  var vals=new Float32Array(frameCount);
-  var periods=new Float32Array(frameCount);
-  var rms=new Float32Array(frameCount);
-  var voiced=new Uint8Array(frameCount);
-  var f,start,lag,i,a,b,num,da,db,val,bestLag,bestVal,half,halfVal;
-  var maxRms=0;
-
-  var corrAt=function(startPos,lagValue){
-    var sum=0,energyA=0,energyB=0,k,meanA=0,meanB=0;
-    if(startPos<0||startPos+lagValue+cmpLen>ds.length)return 0;
-    for(k=0;k<cmpLen;k++){
-      meanA+=ds[startPos+k];meanB+=ds[startPos+lagValue+k];
-    }
-    meanA/=cmpLen;meanB/=cmpLen;
-    for(k=0;k<cmpLen;k++){
-      a=ds[startPos+k]-meanA;b=ds[startPos+lagValue+k]-meanB;
-      sum+=a*b;energyA+=a*a;energyB+=b*b;
-    }
-    if(energyA<=1e-12||energyB<=1e-12)return 0;
-    return sum/Math.sqrt(energyA*energyB);
-  };
-
-  for(f=0;f<frameCount;f++){
-    start=f*hop;
-    num=0;
-    for(i=start;i<start+frameLen&&i<ds.length;i++)num+=ds[i]*ds[i];
-    rms[f]=Math.sqrt(num/frameLen);
-    if(rms[f]>maxRms)maxRms=rms[f];
-    var lagVals=new Float32Array(lagMax+2),globalVal=-1,globalLag=0;
-    for(lag=lagMin;lag<=lagMax;lag++){
-      val=corrAt(start,lag);
-      lagVals[lag]=val;
-      if(val>globalVal){globalVal=val;globalLag=lag;}
-    }
-    bestLag=globalLag;bestVal=globalVal;
-    for(lag=lagMin+1;lag<lagMax;lag++){
-      if(lagVals[lag]>lagVals[lag-1]&&lagVals[lag]>=lagVals[lag+1]&&lagVals[lag]>=.82*globalVal){
-        bestLag=lag;bestVal=lagVals[lag];break;
-      }
-    }
-    half=Math.round(bestLag/2);
-    if(half>lagMin&&half<lagMax&&lagVals[half]>=.93*bestVal){
-      bestLag=half;bestVal=lagVals[half];
-    }
-    vals[f]=bestVal;
-    periods[f]=bestVal>=.40?bestLag:0;
-    voiced[f]=bestVal>=.40?1:0;
-  }
-
-  var silenceLimit=Math.max(1e-5,maxRms*.01);
-  var smoothed=new Uint8Array(frameCount);
-  for(f=0;f<frameCount;f++){
-    var votes=0,total=0;
-    for(i=f-2;i<=f+2;i++){
-      if(i<0||i>=frameCount)continue;
-      total++;
-      if(voiced[i]&&rms[i]>=silenceLimit)votes++;
-    }
-    smoothed[f]=(votes>=3&&rms[f]>=silenceLimit)?1:0;
-  }
-
-  var marks=[],runStart;
-  f=0;
-  while(f<frameCount){
-    if(!smoothed[f]){f++;continue;}
-    runStart=f;
-    while(f<frameCount&&smoothed[f])f++;
-    var runEnd=f-1;
-    var runPeriods=[];
-    for(i=runStart;i<=runEnd;i++)if(periods[i]>0)runPeriods.push(periods[i]);
-    var dsMedian=median(runPeriods);
-    if(dsMedian<=0){continue;}
-    var med=dsMedian*(sampleRate/dsr);
-    var runSampleStart=runStart*hop*(sampleRate/dsr);
-    var runSampleEnd=(runEnd*hop+frameLen)*(sampleRate/dsr);
-    runSampleStart=Math.max(0,Math.floor(runSampleStart));
-    runSampleEnd=Math.min(clean.length,Math.ceil(runSampleEnd));
-
-    var strongest=-1,strongestVal=-2;
-    for(i=runStart;i<=runEnd;i++){
-      if(vals[i]>strongestVal){strongestVal=vals[i];strongest=i;}
-    }
-    if(strongest<0)continue;
-    var seedFrame=strongest*hop*(sampleRate/dsr);
-    var seedFrom=Math.max(0,Math.floor(seedFrame));
-    var seedTo=Math.min(clean.length,Math.ceil(seedFrame+frameLen*(sampleRate/dsr)));
-    var seed=seedFrom,peak=0,current;
-    for(i=seedFrom;i<seedTo;i++){
-      current=Math.abs(clean[i]);
-      if(current>peak){peak=current;seed=i;}
-    }
-    if(peak<=0)continue;
-    var sign=clean[seed]>=0?1:-1;
-    var positions=[seed],p=med,target,lo,hi,best,bestProduct;
-
-    var alignedPeak=function(from,to,predicted){
-      if(from<0)from=0;
-      if(to>clean.length)to=clean.length;
-      if(to<=from)return -1;
-      var at=Math.floor((from+to)/2),bestValue=-Infinity,index=-1,v;
-      for(var q=from;q<to;q++){
-        v=clean[q]*sign;
-        if(v>bestValue){bestValue=v;index=q;}
-      }
-      return index;
-    };
-
-    current=seed;
-    while(true){
-      p=Math.max(med*.6,Math.min(med*1.7,p));
-      target=current+p;
-      lo=Math.round(target-.35*p);hi=Math.round(target+.35*p);
-      best=alignedPeak(lo,hi,target);
-      if(best<0)break;
-      if(best<=current||best-current<med*.6||best-current>med*1.7)break;
-      positions.push(best);
-      p=best-current;
-      current=best;
-      if(current>=runSampleEnd)break;
-    }
-
-    p=med;current=seed;
-    while(true){
-      p=Math.max(med*.6,Math.min(med*1.7,p));
-      target=current-p;
-      lo=Math.round(target-.35*p);hi=Math.round(target+.35*p);
-      best=alignedPeak(lo,hi,target);
-      if(best<0)break;
-      if(best>=current||current-best<med*.6||current-best>med*1.7)break;
-      positions.push(best);
-      p=current-best;
-      current=best;
-      if(current<=runSampleStart)break;
-    }
-
-    positions.sort(function(a,b){return a-b;});
-    for(i=0;i<positions.length;i++){
-      var next=positions[i+1],prev=positions[i-1],period=med;
-      if(i>0&&i<positions.length-1)period=(positions[i+1]-positions[i-1])/2;
-      else if(i<positions.length-1)period=positions[i+1]-positions[i];
-      else if(i>0)period=positions[i]-positions[i-1];
-      period=Math.max(med*.6,Math.min(med*1.7,period));
-      if(!marks.length||positions[i]>marks[marks.length-1].pos+1)marks.push({pos:positions[i],p:period});
-    }
-  }
-  marks.sort(function(a,b){return a.pos-b.pos;});
-  return marks;
-};
-
-var cubicSample=function(input,pos){
-  var n=input.length;
-  if(pos<1||pos>n-2)return 0;
-  var i=Math.floor(pos),t=pos-i;
-  var p0=input[i-1],p1=input[i],p2=input[i+1],p3=input[i+2];
-  return .5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t*t+(-p0+3*p1-3*p2+p3)*t*t*t);
-};
-
-var shift=function(samples,options){
-  if(!samples||!samples.length)return new Float32Array(0);
-  var opts=options||{};
-  var sampleRate=Math.max(8000,Math.min(96000,Math.round(opts.sampleRate||48000)));
-  var pitch=opts.pitch;
-  if(!isFinite(pitch)||pitch<=0)pitch=1;
-  pitch=Math.max(.5,Math.min(2,pitch));
-  var formant=opts.formant;
-  if(!isFinite(formant)||formant<=0)formant=1;
-  formant=Math.max(.70,Math.min(1.40,formant));
-  var fadeEdges=opts.fadeEdges!==false;
-  if(Math.abs(pitch-1)<.0001&&Math.abs(formant-1)<.0001){
-    var copy=new Float32Array(samples.length),ci;
-    for(ci=0;ci<samples.length;ci++)copy[ci]=samples[ci];
-    return copy;
-  }
-
-  var n=samples.length,input=new Float32Array(n),i;
-  for(i=0;i<n;i++)input[i]=samples[i];
-  var marks=analyzeMarks(input,sampleRate);
-  var out=new Float32Array(n),wsum=new Float32Array(n);
-  var grid=Math.max(32,Math.round(sampleRate*.005));
-  var o=0,mi=0,m,distance,center,period,grainLen,half,j,idx,w,value,sourcePos;
-
-  var addVoiced=function(mark,outCenter){
-    period=Math.max(8,mark.p);
-    grainLen=Math.max(16,Math.round(2*period/formant));
-    half=grainLen>>1;
-    for(j=0;j<grainLen;j++){
-      idx=outCenter-half+j;
-      if(idx<0||idx>=n)continue;
-      sourcePos=mark.pos+(j-half)*formant;
-      value=cubicSample(input,sourcePos);
-      w=.5*(1-Math.cos(6.283185307179586*j/grainLen));
-      out[idx]+=value*w;wsum[idx]+=w;
-    }
-  };
-
-  var addUnvoiced=function(outCenter){
-    grainLen=grid*2;half=grid;
-    for(j=0;j<grainLen;j++){
-      idx=outCenter-half+j;
-      if(idx<0||idx>=n)continue;
-      sourcePos=outCenter-half+j;
-      if(sourcePos>=0&&sourcePos<n)out[idx]+=input[sourcePos];
-      wsum[idx]+=1;
-    }
-  };
-
-  while(o<n){
-    while(mi+1<marks.length&&Math.abs(marks[mi+1].pos-o)<Math.abs(marks[mi].pos-o))mi++;
-    m=marks.length?marks[mi]:null;
-    center=Math.round(o);
-    if(m&&Math.abs(o-m.pos)<=m.p*1.6){
-      addVoiced(m,center);
-      o+=m.p/pitch;
-    }else{
-      addUnvoiced(center);
-      o+=grid;
-    }
-  }
-
-  for(i=0;i<n;i++){
-    w=Math.max(wsum[i],.2);
-    out[i]/=w;
-    if(!isFinite(out[i])||isNaN(out[i]))out[i]=0;
-  }
-  var fade=Math.min(Math.round(sampleRate*.005),Math.floor(n/2)),fi;
-  if(fadeEdges)for(fi=0;fi<fade;fi++){
-    out[fi]*=fi/fade;
-    out[n-1-fi]*=fi/fade;
-  }
-  var peak=0,av;
-  for(i=0;i<n;i++){av=Math.abs(out[i]);if(av>peak)peak=av;}
-  if(peak>.99){var scale=.99/peak;for(i=0;i<n;i++)out[i]*=scale;}
-  return out;
-};
-
-return {shift:shift,version:'td-psola-es5-1'};
-})();
-
-if(typeof window!=='undefined')window.NaturalVoice=NaturalVoice;
-if(typeof module!=='undefined'&&typeof module.exports!=='undefined')module.exports=NaturalVoice;
-
-</script>
-<script>
 const $=id=>document.getElementById(id);
 const THEME_STORAGE_KEY='n7500-theme';
 function systemTheme(){return window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';}
@@ -2155,23 +1883,7 @@ $('themeToggle').onclick=()=>{
   try{localStorage.setItem(THEME_STORAGE_KEY,next);}catch(error){}
 };
 let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,rxMuted=false,starting=false,awaitingCapture=false,retry,pttPrepared=false,preparingPTT=false,pttPrepareError='',pttPreparePromise=null,pttAutoTried=false,audioSetupPromise=null;
-let voiceNodes=[],lockedVoiceEffect='original';
-const VOICE_PRESETS={
-  sweetA:{pitch:1.122,formant:1,filters:[{type:'highpass',frequency:140,q:.7},{type:'peaking',frequency:2300,q:1,gain:4},{type:'peaking',frequency:3600,q:1.2,gain:2}],gain:.84},
-  sweetB:{pitch:1.189,formant:1,filters:[{type:'highpass',frequency:160,q:.7},{type:'lowshelf',frequency:280,gain:-1},{type:'peaking',frequency:2200,q:1,gain:3.5},{type:'peaking',frequency:3400,q:1.2,gain:2.5}],gain:.82},
-  sweetC:{pitch:1.26,formant:1,filters:[{type:'highpass',frequency:180,q:.7},{type:'lowshelf',frequency:280,gain:-2},{type:'peaking',frequency:2000,q:1,gain:4.5},{type:'peaking',frequency:3200,q:1.2,gain:3}],gain:.8},
-  sweetD:{pitch:1.247,formant:1.122,filters:[{type:'highpass',frequency:160,q:.7},{type:'lowshelf',frequency:280,gain:-1},{type:'peaking',frequency:2200,q:1,gain:3.5},{type:'peaking',frequency:3400,q:1.2,gain:2.5}],gain:.81},
-  loliA:{pitch:1.335,formant:1.189,filters:[{type:'highpass',frequency:180,q:.7},{type:'lowshelf',frequency:300,gain:-2},{type:'peaking',frequency:2500,q:1,gain:5},{type:'peaking',frequency:3800,q:1.2,gain:3}],gain:.79},
-  loliB:{pitch:1.414,formant:1.26,filters:[{type:'highpass',frequency:200,q:.7},{type:'lowshelf',frequency:320,gain:-3},{type:'peaking',frequency:2700,q:1,gain:5},{type:'peaking',frequency:4100,q:1.2,gain:3}],gain:.78},
-  matureA:{pitch:1.26,formant:1.059,filters:[{type:'highpass',frequency:120,q:.7},{type:'lowshelf',frequency:220,gain:-1},{type:'peaking',frequency:1900,q:1,gain:3.5},{type:'peaking',frequency:3100,q:1.2,gain:2}],gain:.83},
-  matureB:{pitch:1.335,formant:1.122,filters:[{type:'highpass',frequency:140,q:.7},{type:'lowshelf',frequency:250,gain:-1.5},{type:'peaking',frequency:2100,q:1,gain:4},{type:'peaking',frequency:3300,q:1.2,gain:2.5}],gain:.82},
-  deepA:{pitch:.891,formant:1,filters:[{type:'highpass',frequency:90,q:.7},{type:'lowshelf',frequency:170,gain:5},{type:'peaking',frequency:250,q:1,gain:1.5},{type:'lowpass',frequency:4800,q:.7}],gain:.86},
-  deepB:{pitch:.841,formant:1,filters:[{type:'highpass',frequency:85,q:.7},{type:'lowshelf',frequency:140,gain:6},{type:'peaking',frequency:220,q:1,gain:2},{type:'lowpass',frequency:4000,q:.7}],gain:.85},
-  deepC:{pitch:.794,formant:1,filters:[{type:'highpass',frequency:80,q:.7},{type:'lowshelf',frequency:110,gain:7},{type:'peaking',frequency:190,q:1,gain:2.5},{type:'lowpass',frequency:3600,q:.7}],gain:.84},
-  deepD:{pitch:.841,formant:.915,filters:[{type:'highpass',frequency:85,q:.7},{type:'lowshelf',frequency:140,gain:6},{type:'peaking',frequency:220,q:1,gain:2},{type:'lowpass',frequency:4000,q:.7}],gain:.85}
-};
-const NATURAL_HISTORY=8192,NATURAL_BLOCK=2048,NATURAL_CROSSFADE=256;
-let directGain=null;
+let voiceNodes=[];
 let pttModeState='voice',squelchLocalAt=-9999,aprsMapInstance=null,aprsMapMarkers=[];
 let rxVolume=100,morsePitch=700,morseSpeed=15,morseTxTimer=null;
 try{
@@ -2252,7 +1964,6 @@ function commandBusy(value){
 function updateVoiceControl(){
   const s=radioState||{},r=s.radio||{};
   const disabled=ws?.readyState!==1||!s.ready||!s.tx_enabled||!!s.remote_ptt||!!r.is_in_tx||commandPending||held||starting||awaitingCapture||active;
-  $('voiceEffect').disabled=disabled;
 }
 function setPill(id,text,kind='plain'){
   const el=$(id);if(!el)return;
@@ -2287,7 +1998,7 @@ function setHeaderListen(enabled=listening){
   if(!enabled)setPill('headerListen','接收准备中','plain');
   else setPill('headerListen',rxMuted?'接收中 · 静音':'接收中 · 有声',rxMuted?'good':'good');
 }
-const PTT_MODES=[['voice','🎤','语音'],['tts','💬','文字'],['morse','·−·','电码']];
+const PTT_MODES=[['voice','🎤','语音'],['tts','💬','文字'],['morse','·−·','电码'],['sstv','🖼️','图像']];
 function applyPttMode(){
   const mode=PTT_MODES.find(item=>item[0]===pttModeState)||PTT_MODES[0];
   const modeIcon=$('pttModeIcon'),modeLabel=$('pttModeLabel');
@@ -2295,10 +2006,16 @@ function applyPttMode(){
   if(modeLabel)modeLabel.textContent=mode[2];
   const textMode=pttModeState!=='voice';
   if($('ptt'))$('ptt').hidden=textMode;
-  if($('pttTextInline'))$('pttTextInline').hidden=!textMode;
-  if($('pttVoiceInline'))$('pttVoiceInline').hidden=textMode;
+  if($('pttTextInline'))$('pttTextInline').hidden=pttModeState!=='tts';
+  if($('sstvInline'))$('sstvInline').hidden=pttModeState!=='sstv';
+  if($('pttVoiceInline'))$('pttVoiceInline').hidden=vcEnabled();
   const input=$('pttText');
   if(input)input.placeholder=pttModeState==='tts'?'输入要转语音的文字（功能即将开放）':'输入字母或数字，将以电码音频发射';
+}
+function updateVcInline(){
+  const out=$('vcInline');
+  if(!out)return;
+  out.textContent=vcEnabled()?'变声：VCClient 中转（'+vcSettings.rate+' Hz）':'变声：原声（未启用 VCClient）';
 }
 function updateSquelchControls(level,force){
   // The firmware keeps one squelch level for the whole radio; show the same value on both lines.
@@ -2443,6 +2160,391 @@ async function transmitMorse(text){
   }catch(error){
     stopMorseTransmit();
     message('电码发射失败：'+error.message,true);
+  }
+}
+let vcSettings={enabled:false,url:'',rate:48000};
+try{const stored=JSON.parse(localStorage.getItem('n7500.vcclient')||'{}');
+  if(stored&&typeof stored==='object')vcSettings=Object.assign(vcSettings,stored);}catch(error){}
+let vcQueue=[],vcBusy=false,vcWarned=false,vcFailures=0;
+function vcEnabled(){return !!(vcSettings.enabled&&vcSettings.url);}
+function saveVcSettings(){try{localStorage.setItem('n7500.vcclient',JSON.stringify(vcSettings));}catch(error){}}
+function updateVcControls(){
+  const url=$('vcUrl'),rate=$('vcRate'),enabled=$('vcEnabled');
+  if(url&&document.activeElement!==url)url.value=vcSettings.url;
+  if(rate)rate.value=String(vcSettings.rate);
+  if(enabled)enabled.checked=!!vcSettings.enabled;
+  updateVcInline();
+}
+function int16ToBase64(pcm){
+  const bytes=new Uint8Array(pcm.buffer,pcm.byteOffset,pcm.byteLength);
+  let binary='';
+  for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
+  return btoa(binary);
+}
+function base64ToInt16(text){
+  const binary=atob(text),bytes=new Uint8Array(binary.length);
+  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+  return new Int16Array(bytes.buffer,bytes.byteOffset,Math.floor(bytes.byteLength/2));
+}
+function resampleInt16(input,fromRate,toRate){
+  if(fromRate===toRate)return input;
+  const ratio=toRate/fromRate,out=new Int16Array(Math.max(1,Math.round(input.length*ratio)));
+  for(let i=0;i<out.length;i++){
+    const src=i/fromRate*toRate,left=Math.floor(src),frac=src-left;
+    const a=input[left]||0,b=input[left+1]===undefined?input[left]||0:input[left+1];
+    out[i]=Math.max(-32768,Math.min(32767,Math.round(a+(b-a)*frac)));
+  }
+  return out;
+}
+async function vcConvert(samples16k){
+  const converted=resampleInt16(samples16k,16000,vcSettings.rate);
+  const resp=await fetch(vcSettings.url.replace(/\/$/,'')+'/test',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({timestamp:Date.now(),buffer:int16ToBase64(converted)})});
+  if(!resp.ok)throw Error('VCClient HTTP '+resp.status);
+  const data=await resp.json();
+  if(!data.changedVoiceBase64)throw Error('VCClient 应答无效');
+  return base64ToInt16(data.changedVoiceBase64);
+}
+function vcFlushQueue(){
+  if(vcBusy||!vcQueue.length)return;
+  const frames=vcQueue.splice(0,4);
+  const merged=new Int16Array(frames.reduce((total,frame)=>total+frame.length,0));
+  let offset=0;
+  for(const frame of frames){merged.set(frame,offset);offset+=frame.length;}
+  vcBusy=true;
+  vcConvert(merged).then(converted=>{
+    vcBusy=false;vcFailures=0;vcWarned=false;
+    const back=resampleInt16(converted,vcSettings.rate,16000);
+    for(let start=0;start<back.length;start+=320){
+      const slice=back.subarray(start,Math.min(start+320,back.length));
+      const frame=new Int16Array(320);frame.set(slice);
+      if(ws?.readyState===1)ws.send(frame.buffer);
+    }
+  }).catch(error=>{
+    vcBusy=false;vcFailures++;
+    // fall back to the unconverted audio so the transmission never dies
+    for(const frame of frames)if(ws?.readyState===1)ws.send(frame.buffer.slice(0));
+    if(!vcWarned){vcWarned=true;message('VCClient 转换失败（'+error.message+'），已回退原声。',true);}
+    if(vcFailures>=25){vcSettings.enabled=false;saveVcSettings();updateVcControls();
+      message('VCClient 连续失败，已自动停用变声。',true);}
+  });
+}
+const SSTV_MODES={
+  robot36:{vis:8,width:320,height:240,fmt:'yuv',lineMs:150,scanMs:88,chromaMs:44,pixelMs:0.275,chromaPixelMs:0.1375},
+  martinM1:{vis:44,width:320,height:256,fmt:'gbr',lineMs:446.446,scanMs:146.432,syncMs:4.8622,sepMs:0.572},
+  martinM2:{vis:40,width:320,height:256,fmt:'gbr',lineMs:226.132,scanMs:73.216,syncMs:4.8622,sepMs:0.572},
+  scottie1:{vis:60,width:320,height:256,fmt:'gbr',lineMs:428.22,scanMs:138.24,syncMs:9,sepMs:1.5},
+  scottie2:{vis:56,width:320,height:256,fmt:'gbr',lineMs:277.69,scanMs:88.064,syncMs:9,sepMs:1.5}
+};
+const sstvState={image:null,name:''};
+function sstvPrepareImage(file,mode){
+  const spec=SSTV_MODES[mode];
+  const canvas=document.createElement('canvas');canvas.width=spec.width;canvas.height=spec.height;
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>{const image=new Image();
+      image.onload=()=>{
+        const ctx=canvas.getContext('2d');
+        const scale=Math.max(spec.width/image.width,spec.height/image.height);
+        const drawWidth=image.width*scale,drawHeight=image.height*scale;
+        ctx.fillStyle='#000';ctx.fillRect(0,0,spec.width,spec.height);
+        ctx.drawImage(image,(spec.width-drawWidth)/2,(spec.height-drawHeight)/2,drawWidth,drawHeight);
+        resolve(ctx.getImageData(0,0,spec.width,spec.height));
+      };
+      image.onerror=()=>reject(Error('图片解码失败'));
+      image.src=reader.result;
+    };
+    reader.onerror=()=>reject(Error('读取图片失败'));
+    reader.readAsDataURL(file);
+  });
+}
+function sstvTone(out,rate,freq,ms){
+  const count=Math.round(rate*ms/1000);
+  for(let i=0;i<count;i++)out.push(Math.sin(2*Math.PI*freq*(out.length)/rate)*0.42);
+}
+function sstvEncodeAudio(mode,imageData){
+  const spec=SSTV_MODES[mode],rate=32000,out=[];
+  const valueAt=(x,y,offset)=>{
+    const index=(y*spec.width+x)*4;
+    return imageData.data[index+offset];
+  };
+  const lum=(x,y)=>Math.round(0.299*valueAt(x,y,0)+0.587*valueAt(x,y,1)+0.114*valueAt(x,y,2));
+  const freqOf=value=>1500+Math.max(0,Math.min(255,value))/255*800;
+  const scanChannel=(out2,rate2,y,offset,scanMs)=>{
+    const step=scanMs/spec.width;
+    for(let x=0;x<spec.width;x++){
+      const value=offset==='lum'?lum(x,y):valueAt(x,y,offset);
+      sstvTone(out2,rate2,freqOf(value),step);
+    }
+    return scanMs;
+  };
+  sstvTone(out,rate,1900,300);sstvTone(out,rate,1200,10);sstvTone(out,rate,1900,300);
+  sstvTone(out,rate,1200,30);
+  const vis=spec.vis;let parity=0;
+  for(let bit=0;bit<7;bit++){const ones=(vis>>bit)&1;parity^=ones;sstvTone(out,rate,ones?1300:1100,30);}
+  sstvTone(out,rate,parity?1300:1100,30);sstvTone(out,rate,1200,30);
+  if(spec.fmt==='gbr'){
+    for(let line=0;line<spec.height;line++){
+      if(mode.startsWith('scottie')){
+        sstvTone(out,rate,1500,spec.sepMs);
+        scanChannel(out,rate,line,1,spec.scanMs);
+        sstvTone(out,rate,1500,spec.sepMs);
+        scanChannel(out,rate,line,2,spec.scanMs);
+        sstvTone(out,rate,1200,spec.syncMs);
+        sstvTone(out,rate,1500,spec.sepMs);
+        scanChannel(out,rate,line,0,spec.scanMs);
+      }else{
+        sstvTone(out,rate,1200,spec.syncMs);
+        for(const offset of [1,2,0]){
+          sstvTone(out,rate,1500,spec.sepMs);
+          scanChannel(out,rate,line,offset,spec.scanMs);
+        }
+        sstvTone(out,rate,1500,spec.sepMs);
+      }
+    }
+  }else{
+    for(let line=0;line<spec.height;line++){
+      const even=line%2===0;
+      sstvTone(out,rate,1200,9);sstvTone(out,rate,1500,3);
+      scanChannel(out,rate,line,'lum',spec.scanMs);
+      sstvTone(out,rate,even?1500:2300,4.5);
+      sstvTone(out,rate,1900,1.5);
+      scanChannel(out,rate,line,even?1:2,spec.chromaMs);
+    }
+  }
+  const bytes=new Uint8Array(out.length*2);
+  for(let i=0;i<out.length;i++){
+    const value=Math.max(-32768,Math.min(32767,Math.round(out[i]*32767)));
+    bytes[i*2]=value&255;bytes[i*2+1]=(value>>8)&255;
+  }
+  return bytes;
+}
+async function transmitSstv(){
+  if(!sstvState.image){message('请先选择要发送的图片。',true);return;}
+  const state=radioState||{};
+  if(!state.ready){message('电台未就绪，不能发送 SSTV。',true);return;}
+  if(state.tx_enabled===false){message('发射未授权：网页当前只能收听。',true);return;}
+  if(state.radio?.is_in_tx||state.remote_ptt||morseTxTimer)return;
+  if(!ws||ws.readyState!==1)return;
+  const mode=$('sstvMode').value;
+  const button=$('sstvSend');
+  button.disabled=true;button.textContent='编码中…';
+  try{
+    const bytes=sstvEncodeAudio(mode,sstvState.image);
+    const seconds=bytes.length/2/32000;
+    if(seconds>195)throw Error('SSTV 音频过长（'+Math.round(seconds)+' 秒）');
+    send({type:'ptt_start'});
+    await new Promise(resolve=>setTimeout(resolve,180));
+    let offset=0;
+    $('sstvSend').textContent='发送中…';
+    message('正在发送 SSTV，约 '+Math.round(seconds)+' 秒…');
+    const totalFrames=Math.ceil(bytes.byteLength/1280);
+    let frame=0;
+    const timer=setInterval(()=>{
+      try{
+        if(offset>=bytes.byteLength||frame>=totalFrames){
+          clearInterval(timer);stopMorseTransmit();send({type:'ptt_stop'});
+          $('sstvSend').textContent='发射';$('sstvSend').disabled=false;
+          message('SSTV 发送完成（'+Math.round(seconds)+' 秒）。');return;
+        }
+        const slice=bytes.slice(offset,Math.min(offset+1280,bytes.byteLength));
+        ws.send(slice);offset+=1280;frame++;
+      }catch(error){
+        clearInterval(timer);stopMorseTransmit();
+        try{send({type:'ptt_stop'});}catch(inner){}
+        $('sstvSend').textContent='发射';$('sstvSend').disabled=false;
+        message('SSTV 发送中断：'+error.message,true);
+      }
+    },20);
+  }catch(error){
+    stopMorseTransmit();
+    message('SSTV 发送失败：'+error.message,true);
+    button.textContent='发射';button.disabled=false;
+  }
+}
+const sstvRx={chunks:[],samples:0,rate:16000,state:'idle',data:null,mode:null,visStart:0,leaderMs:0,prev:0,lastRise:0};
+function sstvRxReset(){
+  sstvRx.chunks=[];sstvRx.samples=0;sstvRx.state='idle';sstvRx.data=null;
+  sstvRx.mode=null;sstvRx.visStart=0;sstvRx.leaderMs=0;sstvRx.prev=0;sstvRx.lastRise=0;
+  const hint=$('sstvRxHint');
+  if(hint)hint.textContent='监听接收音频中的 SSTV 信号，检测到 VIS 头后自动按模式解码并显示。';
+}
+function sstvFreqAt(samples,rate,start,count){
+  let crossings=0;
+  for(let i=1;i<count;i++)if((samples[start+i-1]<0&&samples[start+i]>=0))crossings++;
+  return count>1?crossings*rate/count:0;
+}
+function sstvVisMode(code){
+  for(const [key,spec] of Object.entries(SSTV_MODES))if(spec.vis===code)return key;
+  return null;
+}
+function sstvDecodeBuffer(samples,rate,modeKey,visEnd){
+  const spec=SSTV_MODES[modeKey];
+  const canvas=$('sstvCanvas');
+  if(!canvas)return;
+  canvas.width=spec.width;canvas.height=spec.height;
+  const ctx=canvas.getContext('2d');
+  const image=ctx.createImageData(spec.width,spec.height);
+  const px=ctx.createImageData(spec.width,1);
+  const freqAt=(start,count)=>sstvFreqAt(samples,rate,start,count);
+  const valueAt=(start,ms)=>{
+    const count=Math.max(2,Math.round(rate*ms/1000));
+    const freq=freqAt(start,count);
+    return Math.max(0,Math.min(255,Math.round((freq-1500)/800*255)));
+  };
+  const findSync=(from,limitMs,minMs)=>{
+    const maxFrom=Math.min(samples.length-Math.round(rate*minMs/1000),Math.round(from+rate*limitMs/1000));
+    let run=0,runStart=from;
+    for(let i=from;i<maxFrom;i++){
+      const freq=sstvFreqAt(samples,rate,Math.max(0,i-Math.round(rate*0.001)),Math.round(rate*0.002));
+      if(freq>1140&&freq<1260){if(!run)runStart=i;run++;}
+      else run=0;
+      if(run>=rate*minMs/1000)return runStart;
+    }
+    return -1;
+  };
+  const setRow=(row,channel,values)=>{
+    const base=row*spec.width*4;
+    for(let x=0;x<spec.width;x++)image.data[base+x*4+channel]=values[x];
+  };
+  const yuvRow=(row,yValues,ryValues,byValues)=>{
+    const base=row*spec.width*4;
+    for(let x=0;x<spec.width;x++){
+      const y=yValues[x],ry=ryValues[x]-128,by=byValues[x]-128;
+      image.data[base+x*4]=Math.max(0,Math.min(255,y+1.402*ry));
+      image.data[base+x*4+1]=Math.max(0,Math.min(255,y-0.344*by-0.714*ry));
+      image.data[base+x*4+2]=Math.max(0,Math.min(255,y+1.772*by));
+      image.data[base+x*4+3]=255;
+    }
+  };
+  const readScan=(start,ms)=>{
+    const values=[];
+    const step=ms/spec.width;
+    for(let x=0;x<spec.width;x++)values.push(valueAt(Math.round(start+x*step*rate/1000),step));
+    return values;
+  };
+  let cursor=visEnd;
+  if(spec.fmt==='gbr'){
+    let first=true;
+    for(let line=0;line<spec.height;line++){
+      if(first&&modeKey.startsWith('scottie')){
+        first=false;
+        cursor+=spec.sepMs;cursor+=spec.scanMs;cursor+=spec.sepMs;cursor+=spec.scanMs;
+        cursor=findSync(cursor,20,3);
+        if(cursor<0)break;
+        cursor+=spec.syncMs;cursor+=spec.sepMs;
+        setRow(line,0,readScan(cursor,spec.scanMs));
+        cursor+=spec.scanMs;
+        continue;
+      }
+      const sync=findSync(cursor,25,3.2);
+      if(sync<0)break;
+      cursor=sync+spec.syncMs;
+      if(modeKey.startsWith('scottie')){
+        cursor+=spec.sepMs;
+        setRow(line,1,readScan(cursor,spec.scanMs));cursor+=spec.scanMs;
+        cursor+=spec.sepMs;
+        setRow(line,2,readScan(cursor,spec.scanMs));cursor+=spec.scanMs;
+        cursor=findSync(cursor,25,3.2);
+        if(cursor<0)break;
+        cursor+=spec.syncMs+spec.sepMs;
+        setRow(line,0,readScan(cursor,spec.scanMs));cursor+=spec.scanMs;
+      }else{
+        setRow(line,1,readScan(cursor+spec.sepMs,spec.scanMs));
+        setRow(line,2,readScan(cursor+spec.sepMs+spec.scanMs+spec.sepMs,spec.scanMs));
+        setRow(line,0,readScan(cursor+spec.sepMs+spec.scanMs*2+spec.sepMs,spec.scanMs));
+        cursor+=spec.syncMs+spec.sepMs+spec.scanMs*3+spec.sepMs*4;
+      }
+    }
+  }else{
+    let pendingY=null;
+    for(let line=0;line<spec.height;line++){
+      const sync=findSync(cursor,30,6);
+      if(sync<0)break;
+      cursor=sync+9+3;
+      const y=readScan(cursor,spec.scanMs);cursor+=spec.scanMs;
+      cursor+=4.5+1.5;
+      const chroma=readScan(cursor,spec.chromaMs);cursor+=spec.chromaMs;
+      const even=line%2===0;
+      if(even){pendingY={y,ry:chroma,rowEven:line};}
+      else{
+        yuvRow(pendingY.rowEven,pendingY.y,pendingY.ry,chroma);
+        yuvRow(line,y,pendingY.ry,chroma);
+        pendingY=null;
+      }
+      cursor+=9;
+    }
+  }
+  ctx.putImageData(image,0,0);
+  const hint=$('sstvRxHint');
+  if(hint)hint.textContent='SSTV 解码完成：'+modeKey+' · '+spec.width+'×'+spec.height+'。';
+}
+function sstvRxStep(sample,rate){
+  const crossed=sstvRx.prev<=0&&sample>0;
+  sstvRx.prev=sample;
+  if(!crossed)return;
+  const now=sstvRx.samples;
+  const period=now-sstvRx.lastRise;
+  sstvRx.lastRise=now;
+  if(period<=0||period>rate/700)return;
+  const freq=rate/period;
+  const ms=(now-sstvRx.visStart)/(rate/1000);
+  if(sstvRx.state==='idle'){
+    if(freq>1830&&freq<1970){sstvRx.leaderMs+=(now-sstvRx.visStart)/(rate/1000);}
+    else if(sstvRx.leaderMs>240){sstvRx.state='break';sstvRx.leaderMs=0;}
+    else sstvRx.leaderMs=Math.max(0,sstvRx.leaderMs-(now-sstvRx.visStart)/(rate/1000)*0.5);
+    sstvRx.visStart=now;
+  }else if(sstvRx.state==='break'){
+    if(freq>1140&&freq<1260&&ms>=8){sstvRx.state='leader2';sstvRx.visStart=now;sstvRx.leaderMs=0;}
+    else if(ms>40){sstvRx.state='idle';sstvRx.visStart=now;sstvRx.leaderMs=0;}
+  }else if(sstvRx.state==='leader2'){
+    if(freq>1830&&freq<1970){sstvRx.leaderMs+=ms;}
+    else if(sstvRx.leaderMs>240){sstvRx.state='vis';sstvRx.visStart=now;}
+    else if(ms>40){sstvRx.state='idle';sstvRx.visStart=now;sstvRx.leaderMs=0;}
+  }else if(sstvRx.state==='vis'){
+    const elapsed=ms;
+    const bitIndex=Math.floor(elapsed/30);
+    if(bitIndex>=8){
+      const bits=[];
+      for(let i=0;i<8;i++){
+        const start=Math.round(sstvRx.visStart+(i*30+8)/1000*rate);
+        const freq=sstvFreqAt(sstvRx.data,rate,start,Math.round(rate*0.024));
+        bits.push(freq>1200?1:0);
+      }
+      const code=bits.slice(0,7).reduce((total,bit,index)=>total|(bit<<index),0);
+      const parityOk=((bits.slice(0,7).reduce((total,bit)=>total^bit,0))===bits[7]);
+      const modeKey=parityOk?sstvVisMode(code):null;
+      if(modeKey){
+        sstvRx.state='decode';sstvRx.mode=modeKey;
+        const hint=$('sstvRxHint');
+        if(hint)hint.textContent='检测到 VIS '+code+'（'+modeKey+'），正在接收图像…';
+        return;
+      }
+      sstvRx.state='idle';sstvRx.visStart=now;sstvRx.leaderMs=0;
+    }
+  }
+}
+function feedSstvAudio(payload){
+  if(!$('sstvRxCard')||$('sstvRxCard').closest('.tab-panel')?.hidden)return;
+  const decoded=decodeRxAudio(payload);
+  if(!decoded.samples.length)return;
+  sstvRx.rate=decoded.rate;
+  for(const sample of decoded.samples){
+    sstvRx.samples++;
+    sstvRxStep(sample,decoded.rate);
+  }
+  if(sstvRx.state==='vis'||sstvRx.state==='decode'){
+    sstvRx.data=decoded.samples;
+    if(sstvRx.state==='decode'&&sstvRx.mode){
+      const spec=SSTV_MODES[sstvRx.mode];
+      const expected=(spec.height*(spec.fmt==='yuv'?spec.lineMs:spec.lineMs))/1000+2;
+      const elapsed=(sstvRx.samples-sstvRx.visStart)/decoded.rate;
+      if(elapsed>expected){
+        sstvDecodeBuffer(sstvRx.data,decoded.rate,sstvRx.mode,sstvRx.visStart);
+        sstvRxReset();
+      }
+    }
   }
 }
 function updateRxMute(){
@@ -2733,7 +2835,8 @@ function connectAudio(resetStats=true){
     if(payload instanceof ArrayBuffer){
       audioPackets++;lastAudioAt=performance.now();
       if(context?.state!=='running'&&!audioResumePending)ensureAudioRunning().catch(()=>{});
-      try{node.port.postMessage({type:'rx',pcm:payload});audioDeliveryError='';}
+      try{node.port.postMessage({type:'rx',pcm:payload});audioDeliveryError='';
+        if(typeof feedSstvAudio==='function')feedSstvAudio(payload);}
       catch(error){audioDeliveryError='播放线程未接收音频：'+(error.message||String(error));}
       if(isAppleMobile())scheduleDirectRx(payload);
       drawAudioInfo();
@@ -2799,7 +2902,12 @@ async function setupAudio({capture=false}={}){
             return;
           }
           txSkipping=false;
-          try{ws.send(data.pcm);}catch(error){release();message('控制连接已失效，发射结束',true);}
+          try{
+            if(data.bypass&&vcEnabled()){
+              vcQueue.push(new Int16Array(data.pcm));
+              if(vcQueue.length>=4)vcFlushQueue();
+            }else ws.send(data.pcm);
+          }catch(error){release();message('控制连接已失效，发射结束',true);}
         }
         if(data.type==='buffer'){playStats=data;playStatsAt=performance.now();drawAudioInfo();}
       };
@@ -2845,56 +2953,10 @@ function cleanupVoiceEffect(){
   voiceNodes=[];
   source=null;filter=null;
 }
-function applyVoicePreset(tail,preset){
-  for(const spec of preset.filters){
-    const filter=trackVoiceNode(context.createBiquadFilter());
-    filter.type=spec.type;filter.frequency.value=spec.frequency;
-    if(spec.q!==undefined)filter.Q.value=spec.q;
-    if(spec.gain!==undefined)filter.gain.value=spec.gain;
-    tail.connect(filter);tail=filter;
-  }
-  if(preset.gain!==1){
-    const gain=trackVoiceNode(context.createGain());gain.gain.value=preset.gain;
-    tail.connect(gain);tail=gain;
-  }
-  return tail;
-}
-function createNaturalVoiceNode(input,preset){
-  if(!window.NaturalVoice||typeof window.NaturalVoice.shift!=='function')throw new Error('自然变声组件未加载，请刷新页面后重试');
-  if(typeof context.createScriptProcessor!=='function')throw new Error('当前浏览器不支持自然变声，请换用新版浏览器');
-  const processor=trackVoiceNode(context.createScriptProcessor(NATURAL_BLOCK,1,1));
-  const history=[];let previousTail=null;
-  processor.onaudioprocess=({inputBuffer,outputBuffer})=>{
-    const inputChannel=inputBuffer.getChannelData(0),output=outputBuffer.getChannelData(0);
-    output.fill(0);
-    for(const value of inputChannel)history.push(value);
-    if(history.length>NATURAL_HISTORY)history.splice(0,history.length-NATURAL_HISTORY);
-    if(history.length<NATURAL_HISTORY)return;
-    const shifted=window.NaturalVoice.shift(history,{sampleRate:context.sampleRate,pitch:preset.pitch,formant:preset.formant,fadeEdges:false});
-    const start=NATURAL_HISTORY-2*NATURAL_BLOCK;
-    for(let i=0;i<NATURAL_BLOCK;i++){
-      let value=shifted[start+i]||0;
-      if(i<NATURAL_CROSSFADE&&previousTail){
-        const amount=i/NATURAL_CROSSFADE;
-        value=previousTail[i]*(1-amount)+value*amount;
-      }
-      output[i]=Math.max(-1,Math.min(1,value));
-    }
-    previousTail=output.slice(output.length-NATURAL_CROSSFADE);
-  };
-  input.connect(processor);
-  return processor;
-}
-function setupVoiceGraph(stream,effect){
+function setupVoiceGraph(stream){
   const input=trackVoiceNode(context.createMediaStreamSource(stream));source=input;
-  let tail=input;
-  const preset=VOICE_PRESETS[effect];
-  if(preset){
-    tail=createNaturalVoiceNode(input,preset);
-    tail=applyVoicePreset(tail,preset);
-  }
   const lowpass=trackVoiceNode(context.createBiquadFilter());lowpass.type='lowpass';lowpass.frequency.value=6500;filter=lowpass;
-  tail.connect(lowpass);lowpass.connect(node);
+  input.connect(lowpass);lowpass.connect(node);
 }
 function micActive(){
   return !!mic&&mic.getAudioTracks().some(track=>track.readyState==='live');
@@ -2971,6 +3033,8 @@ function release({discardPreparation=false}={}){
   held=false;active=false;txPressure=0;txSkipping=false;
   if(awaitingCapture)setAudioSessionType('play-and-record');else restorePlaybackAudio();
   if(node)node.port.postMessage({type:'tx',active:false});
+  if(node)node.port.postMessage({type:'txbypass',enabled:false});
+  vcQueue=[];vcBusy=false;
   if(ws?.readyState===1)ws.send(JSON.stringify({type:'ptt_stop'}));
   cleanupVoiceEffect();
   if(discardPreparation)discardPTTPreparation();
@@ -2980,7 +3044,6 @@ function release({discardPreparation=false}={}){
 async function press(e){
   e.preventDefault();if(held||starting||!radioState?.ready||!radioState.tx_enabled)return;
   txPressure=0;txSkipping=false;lastPttEndReason=null;
-  lockedVoiceEffect=$('voiceEffect').value||'original';
   held=true;starting=true;awaitingCapture=!pttPrepared;setAudioSessionType('play-and-record');
   try{
     if(e.pointerId!==undefined)$('ptt').setPointerCapture(e.pointerId);
@@ -2992,7 +3055,8 @@ async function press(e){
     if(!held)return;
     if(!micActive())throw Error('准备好的麦克风已失效，请重新准备');
     setAudioSessionType('play-and-record');pauseIOSMediaPlaybackForCapture();
-    setupVoiceGraph(mic,lockedVoiceEffect);
+    setupVoiceGraph(mic);
+    node.port.postMessage({type:'txbypass',enabled:vcEnabled()});
     if(!listening){listening=true;$('listen').textContent='恢复接收';setHeaderListen(true);connectAudio();}
     $('ptt').textContent='正在唤醒音频…';
     if(!(await ensureAudioRunning(true)))throw Error('iPhone 音频未启动，请轻触页面后重试');
@@ -3010,7 +3074,6 @@ async function press(e){
     updatePttPrepareUI();
   }
 }
-$('voiceEffect').onchange=()=>{const label=$('voiceEffect').selectedOptions[0]?.text||'原声';message(label==='原声'?'原声将在下一次按住 PTT 时生效':'变声「'+label+'」将在下一次按住 PTT 时生效');};
 $('ptt').onpointerdown=press;
 ['pointerup','pointercancel','lostpointercapture'].forEach(event=>$('ptt').addEventListener(event,()=>release()));
 window.addEventListener('pointerup',()=>{if(held)release();});
@@ -4122,6 +4185,47 @@ for(const [id,key,minValue,maxValue,apply] of [
   slider.addEventListener('input',apply);
 }
 syncMorseSettings();
+updateVcControls();
+for(const [id,event2,handler] of [
+  ['vcUrl','change',()=>{vcSettings.url=$('vcUrl').value.trim();saveVcSettings();updateVcInline();}],
+  ['vcRate','change',()=>{vcSettings.rate=Number($('vcRate').value);saveVcSettings();updateVcInline();}],
+  ['vcEnabled','change',()=>{vcSettings.enabled=$('vcEnabled').checked;vcFailures=0;vcWarned=false;saveVcSettings();updateVcInline();
+    message(vcEnabled()?'VCClient 变声已启用：按住 PTT 后语音将经 PC 转换。':'VCClient 变声已停用，恢复原声。');}],
+]){
+  const el=$(id);
+  if(el)el.addEventListener(event2,handler);
+}
+$('vcTest').onclick=async()=>{
+  const url=$('vcUrl').value.trim();
+  if(!url){message('请先填写 VCClient 地址。',true);return;}
+  $('vcTest').disabled=true;$('vcTest').textContent='测试中…';
+  try{
+    const resp=await fetch(url.replace(/\/$/,'')+'/api/hello');
+    if(resp.ok){const body=await resp.json().catch(()=>({}));
+      message('VCClient 连接成功'+(body.result?'（'+body.result+'）':'')+'。');}
+    else message('VCClient 返回 HTTP '+resp.status+'。',true);
+  }catch(error){
+    message('VCClient 连接失败：'+error.message+'。常见原因是地址不对、服务未启动，或浏览器跨域被拒。',true);
+  }finally{
+    $('vcTest').disabled=false;$('vcTest').textContent='测试';
+  }
+};
+$('sstvFile').addEventListener('change',async event=>{
+  const file=event.target.files&&event.target.files[0];
+  if(!file)return;
+  const mode=$('sstvMode').value;
+  try{
+    sstvState.image=await sstvPrepareImage(file,mode);sstvState.name=file.name;
+    const canvas=$('sstvCanvas'),ctx=canvas.getContext('2d');
+    const spec=SSTV_MODES[mode];
+    canvas.width=spec.width;canvas.height=spec.height;
+    const temp=document.createElement('canvas');temp.width=spec.width;temp.height=spec.height;
+    temp.getContext('2d').putImageData(sstvState.image,0,0);
+    ctx.drawImage(temp,0,0);
+    message('已加载图片 '+file.name+'，模式 '+mode+'，可点击发射。');
+  }catch(error){message('图片加载失败：'+error.message,true);}
+});
+$('sstvSend').onclick=()=>transmitSstv();
 $('aprsWatchSwitch').addEventListener('change',event=>{
   try{send({type:'aprs_watch',enabled:event.target.checked});}
   catch(error){commandMessage('APRS 守候切换失败：'+error.message,true);event.target.checked=!event.target.checked;}

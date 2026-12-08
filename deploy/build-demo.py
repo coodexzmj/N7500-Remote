@@ -17,18 +17,21 @@ MARKER = "if (location.pathname === '/demo' || location.pathname === '/simulator
 index = (STATIC / 'index.html').read_text(encoding='utf-8')
 mock = (STATIC / 'demo-mock.js').read_text(encoding='utf-8')
 worklet = (STATIC / 'pcm-worklet.js').read_text(encoding='utf-8')
-voice = (STATIC / 'natural-voice.js').read_text(encoding='utf-8')
-for name, source in (('demo-mock.js', mock), ('pcm-worklet.js', worklet), ('natural-voice.js', voice)):
+voice = None
+voice_path = STATIC / 'natural-voice.js'
+if voice_path.is_file():
+    voice = voice_path.read_text(encoding='utf-8')
+for name, source in (('demo-mock.js', mock), ('pcm-worklet.js', worklet)):
     assert '</script' not in source.lower(), f'{name} contains a script terminator'
 
 loader_start = index.index('<script>\n' + MARKER)
 loader_end = index.index('</script>', loader_start) + len('</script>')
 built = index[:loader_start] + '<script>\n' + mock + '\n</script>' + index[loader_end:]
 
-# natural voice engine inlined (was /natural-voice.js)
+# natural voice engine inlined when the page still references it
 voice_tag = re.search(r'<script src="/natural-voice\.js\?v=[^"]+"></script>', built)
-assert voice_tag, 'natural voice script tag not found'
-built = built.replace(voice_tag.group(0), '<script>\n' + voice + '\n</script>', 1)
+if voice_tag and voice:
+    built = built.replace(voice_tag.group(0), '<script>\n' + voice + '\n</script>', 1)
 
 # audio worklet served from a blob so addModule works offline
 worklet_ref = re.search(r"'/pcm-worklet\.js\?v=[^']+'", built)

@@ -28,7 +28,7 @@ except Exception:  # optional at runtime; the UI also has a browser voice fallba
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.40-n1'
+SERVER_VERSION = '0.2.41-n1'
 
 
 
@@ -944,8 +944,8 @@ class Radio:
             if self.last_rx and now-self.last_rx > 2:
                 await self.finish_rx()
             if self.owner is not None:
-                if now-self.started > 60:
-                    await self.release_ptt('按住超过 60 秒上限')
+                if now-self.started > 200:
+                    await self.release_ptt('按住超过 200 秒上限（数据模式允许更长）')
                 elif now-self.last_pcm > 1:
                     await self.release_ptt('超过 1 秒没有收到麦克风音频')
 
