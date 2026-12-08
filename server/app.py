@@ -905,7 +905,7 @@ class Radio:
                 try:
                     await self.read_battery()
                 except Exception as error:
-                    LOG.debug('Battery read skipped: %s', error)
+                    LOG.warning('Battery read failed: %s: %s', type(error).__name__, error)
 
     async def lease_loop(self):
         """Keep the gateway transmit lease alive on a fixed cadence.
