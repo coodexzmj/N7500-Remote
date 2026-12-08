@@ -18,6 +18,13 @@ from streaming import AudioSubscriber,VoiceEncoder
 from protocol import gaia, GaiaParser, AudioParser, audio_data, status_dict, decode_channel, empty_channel, patch_channel_frequencies, channel_power, patch_channel_power, patch_channel_settings, patch_channel_sub_audios, patch_channel_name, patch_dual_watch, patch_selected_vfo, patch_channel_slot, patch_watch_channel, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, p, END
 
 
+def settings_dict_without_squelch(raw):
+    """settings_dict now carries squelch_level; legacy fixtures do not model it."""
+    data = settings_dict(raw)
+    data.pop('squelch_level', None)
+    return data
+
+
 class CodecTests(unittest.TestCase):
     def test_voice_stream_is_quarter_pcm_bandwidth_and_decodes(self):
         pcm=struct.pack('<'+'h'*32000,*[round(8000*math.sin(2*math.pi*1000*n/RATE)) for n in range(32000)])
@@ -63,20 +70,20 @@ class CodecTests(unittest.TestCase):
 
         selected_a=patch_selected_vfo(original,'A')
         selected_b=patch_selected_vfo(original,'B')
-        self.assertEqual(settings_dict(selected_a),dict(channel_a=4,channel_b=43,selected_vfo=1,dual_watch=True,scan=False))
-        self.assertEqual(settings_dict(selected_b),dict(channel_a=4,channel_b=43,selected_vfo=2,dual_watch=True,scan=False))
+        self.assertEqual(settings_dict_without_squelch(selected_a),dict(channel_a=4,channel_b=43,selected_vfo=1,dual_watch=True,scan=False))
+        self.assertEqual(settings_dict_without_squelch(selected_b),dict(channel_a=4,channel_b=43,selected_vfo=2,dual_watch=True,scan=False))
 
         a_slot=patch_channel_slot(selected_a,'A',19)
         b_slot=patch_channel_slot(selected_b,'B',18)
-        self.assertEqual(settings_dict(a_slot),dict(channel_a=19,channel_b=43,selected_vfo=1,dual_watch=True,scan=False))
-        self.assertEqual(settings_dict(b_slot),dict(channel_a=4,channel_b=18,selected_vfo=2,dual_watch=True,scan=False))
+        self.assertEqual(settings_dict_without_squelch(a_slot),dict(channel_a=19,channel_b=43,selected_vfo=1,dual_watch=True,scan=False))
+        self.assertEqual(settings_dict_without_squelch(b_slot),dict(channel_a=4,channel_b=18,selected_vfo=2,dual_watch=True,scan=False))
         for updated in (selected_a,selected_b,a_slot,b_slot):
             self.assertEqual(updated[2:9]+updated[10:],original[2:9]+original[10:])
 
         active_a=patch_active_channel(original,19)
         watch_b=patch_watch_channel(original,18)
-        self.assertEqual(settings_dict(active_a),dict(channel_a=19,channel_b=43,selected_vfo=2,dual_watch=True,scan=False))
-        self.assertEqual(settings_dict(watch_b),dict(channel_a=4,channel_b=18,selected_vfo=2,dual_watch=True,scan=False))
+        self.assertEqual(settings_dict_without_squelch(active_a),dict(channel_a=19,channel_b=43,selected_vfo=2,dual_watch=True,scan=False))
+        self.assertEqual(settings_dict_without_squelch(watch_b),dict(channel_a=4,channel_b=18,selected_vfo=2,dual_watch=True,scan=False))
         with self.assertRaises(ValueError):patch_selected_vfo(original,'C')
         with self.assertRaises(ValueError):patch_channel_slot(original,'C',1)
         with self.assertRaises(ValueError):patch_channel_slot(original,'A',-1)
@@ -84,14 +91,14 @@ class CodecTests(unittest.TestCase):
     def test_dual_watch_patch_keeps_selected_vfo_and_stops_scan(self):
         original=bytearray(range(22));original[0]=0x4b;original[9]=0x02;original[1]=0xe5;original=bytes(original)
         enabled=patch_dual_watch(original,True);disabled=patch_dual_watch(original,False)
-        self.assertEqual(settings_dict(enabled),dict(channel_a=4,channel_b=43,selected_vfo=2,dual_watch=True,scan=False))
-        self.assertEqual(settings_dict(disabled),dict(channel_a=4,channel_b=43,selected_vfo=0,dual_watch=False,scan=False))
+        self.assertEqual(settings_dict_without_squelch(enabled),dict(channel_a=4,channel_b=43,selected_vfo=2,dual_watch=True,scan=False))
+        self.assertEqual(settings_dict_without_squelch(disabled),dict(channel_a=4,channel_b=43,selected_vfo=0,dual_watch=False,scan=False))
         for updated in (enabled,disabled):
             self.assertEqual(updated[2:9]+updated[10:],original[2:9]+original[10:])
 
         off=bytearray(range(22));off[0]=0x4b;off[9]=0x02;off[1]=0x80
         turned_on=patch_dual_watch(bytes(off),True)
-        self.assertEqual(settings_dict(turned_on),dict(channel_a=4,channel_b=43,selected_vfo=1,dual_watch=True,scan=False))
+        self.assertEqual(settings_dict_without_squelch(turned_on),dict(channel_a=4,channel_b=43,selected_vfo=1,dual_watch=True,scan=False))
         with self.assertRaises(ValueError):patch_dual_watch(bytes(9),True)
 
     def test_channel_name_patch_writes_gb18030_and_rejects_overlong_names(self):
@@ -455,7 +462,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
                             info=p.DevInfo.from_bytes(bytes(10));info.product_id=1;info.channel_count=1
                             reply=info.to_bytes()
                         elif command==20:
-                            settings=settings_dict(bytes(self.settings))
+                            settings=settings_dict_without_squelch(bytes(self.settings))
                             active=settings['channel_b'] if settings['selected_vfo']==2 else settings['channel_a']
                             if self.forced_status is not None:
                                 active=self.forced_status
@@ -658,7 +665,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         ws=await self.control();await self.receive(ws,'status')
         await ws.send_json({'type':'tune','channel':2,'rx':439.5,'tx':439.5,'region':'家里'})
         self.assertIn('读回',(await self.receive(ws,'ok'))['message'])
-        now=settings_dict(bytes(self.settings))
+        now=settings_dict_without_squelch(bytes(self.settings))
         self.assertEqual(now['channel_b'],2,'dual watch with B selected must switch B, not A')
         self.assertEqual(now['channel_a'],0,'the other slot must stay untouched')
         self.assertEqual(now['selected_vfo'],2,'the transmit VFO must not move')
@@ -990,7 +997,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.2.37-n1')
+        self.assertEqual(data['server']['version'], '0.2.39-n1')
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])
@@ -1043,19 +1050,19 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         await ws.send_json({'type':'dual_watch','enabled':True})
         ok=await self.receive(ws,'ok')
         self.assertIn('双守候已开启',ok['message'])
-        self.assertEqual(settings_dict(bytes(self.settings)),dict(channel_a=0,channel_b=0,selected_vfo=1,dual_watch=True,scan=False))
+        self.assertEqual(settings_dict_without_squelch(bytes(self.settings)),dict(channel_a=0,channel_b=0,selected_vfo=1,dual_watch=True,scan=False))
         self.assertEqual((radio.active_channel(),radio.snapshot()['rx_channel'],radio.snapshot()['tx_channel']),(0,4,0))
         self.assertEqual(len(list(radio.backups.glob('*-settings-dual-watch.json'))),1)
 
         await ws.send_json({'type':'set_watch_channel','side':'A','channel':1})
         ok=await self.receive(ws,'ok')
         self.assertIn('A 路守候信道已切换',ok['message'])
-        self.assertEqual(settings_dict(bytes(self.settings)),dict(channel_a=1,channel_b=0,selected_vfo=1,dual_watch=True,scan=False))
+        self.assertEqual(settings_dict_without_squelch(bytes(self.settings)),dict(channel_a=1,channel_b=0,selected_vfo=1,dual_watch=True,scan=False))
 
         await ws.send_json({'type':'set_watch_channel','side':'B','channel':1})
         ok=await self.receive(ws,'ok')
         self.assertIn('B 路守候信道已切换',ok['message'])
-        self.assertEqual(settings_dict(bytes(self.settings)),dict(channel_a=1,channel_b=1,selected_vfo=1,dual_watch=True,scan=False))
+        self.assertEqual(settings_dict_without_squelch(bytes(self.settings)),dict(channel_a=1,channel_b=1,selected_vfo=1,dual_watch=True,scan=False))
         self.assertEqual(radio.active_channel(),1)
         self.forced_status=1
         radio.status=status_dict(await radio.rpc(20))
@@ -1072,7 +1079,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.channel.name_str,'RELAY')
         self.assertEqual(radio.channels[1]['name'],'RELAY')
         self.assertFalse(radio.channels[1]['empty'])
-        self.assertEqual(settings_dict(bytes(self.settings))['channel_a'],1)
+        self.assertEqual(settings_dict_without_squelch(bytes(self.settings))['channel_a'],1)
         await ws.close()
 
     async def test_single_watch_card_switch_preserves_both_lines(self):
@@ -1084,24 +1091,24 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         await ws.send_json({'type':'select_single_watch','side':'B'})
         ok=await self.receive(ws,'ok')
         self.assertIn('单守线路已切换到 B',ok['message'])
-        self.assertEqual(settings_dict(bytes(self.settings)),dict(channel_a=1,channel_b=0,selected_vfo=0,dual_watch=False,scan=False))
+        self.assertEqual(settings_dict_without_squelch(bytes(self.settings)),dict(channel_a=1,channel_b=0,selected_vfo=0,dual_watch=False,scan=False))
         snap=radio.snapshot()
         self.assertEqual((snap['single_watch_side'],snap['active_channel']),('B',1))
 
         await ws.send_json({'type':'dual_watch','enabled':True})
         await self.receive(ws,'ok')
-        self.assertEqual(settings_dict(bytes(self.settings)),dict(channel_a=0,channel_b=1,selected_vfo=2,dual_watch=True,scan=False))
+        self.assertEqual(settings_dict_without_squelch(bytes(self.settings)),dict(channel_a=0,channel_b=1,selected_vfo=2,dual_watch=True,scan=False))
         self.assertEqual(radio.snapshot()['single_watch_side'],'A')
         self.assertEqual(radio.active_channel(),1)
 
         await ws.send_json({'type':'dual_watch','enabled':False})
         await self.receive(ws,'ok')
-        self.assertEqual(settings_dict(bytes(self.settings)),dict(channel_a=0,channel_b=1,selected_vfo=0,dual_watch=False,scan=False))
+        self.assertEqual(settings_dict_without_squelch(bytes(self.settings)),dict(channel_a=0,channel_b=1,selected_vfo=0,dual_watch=False,scan=False))
         await ws.send_json({'type':'select_single_watch','side':'B'})
         await self.receive(ws,'ok')
         await ws.send_json({'type':'select_single_watch','side':'A'})
         await self.receive(ws,'ok')
-        self.assertEqual(settings_dict(bytes(self.settings)),dict(channel_a=0,channel_b=1,selected_vfo=0,dual_watch=False,scan=False))
+        self.assertEqual(settings_dict_without_squelch(bytes(self.settings)),dict(channel_a=0,channel_b=1,selected_vfo=0,dual_watch=False,scan=False))
         self.assertEqual(radio.snapshot()['single_watch_side'],'A')
         await ws.close()
 
@@ -1117,7 +1124,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         ok=await self.receive(ws,'ok')
         self.assertIn('单守线路已切换到 B',ok['message'])
         self.assertIn('重同步',ok['message'])
-        self.assertEqual(settings_dict(bytes(self.settings)),
+        self.assertEqual(settings_dict_without_squelch(bytes(self.settings)),
                          dict(channel_a=1,channel_b=0,selected_vfo=0,dual_watch=False,scan=False))
         self.assertEqual((radio.snapshot()['tx_side'],radio.snapshot()['tx_channel']),('B',1))
         # The re-latch round trip writes dual watch on and off again.
@@ -1128,7 +1135,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         await ws.send_json({'type':'select_single_watch','side':'A'})
         ok=await self.receive(ws,'ok')
         self.assertNotIn('重同步',ok['message'])
-        self.assertEqual(settings_dict(bytes(self.settings)),
+        self.assertEqual(settings_dict_without_squelch(bytes(self.settings)),
                          dict(channel_a=0,channel_b=1,selected_vfo=0,dual_watch=False,scan=False))
         self.assertEqual(radio.snapshot()['tx_side'],'A')
         self.assertEqual(len(list(radio.backups.glob('*-settings-single-watch-tx-latch.json'))),2)
@@ -1210,7 +1217,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         await self.receive(ws,'ok')
         await ws.send_json({'type':'select_tx_vfo','vfo':'B'})
         await self.receive(ws,'ok')
-        self.assertEqual(settings_dict(bytes(self.settings)),dict(channel_a=0,channel_b=1,selected_vfo=2,dual_watch=True,scan=False))
+        self.assertEqual(settings_dict_without_squelch(bytes(self.settings)),dict(channel_a=0,channel_b=1,selected_vfo=2,dual_watch=True,scan=False))
         self.assertEqual(radio.active_channel(),1)
 
         # currChId returning to A while B is the selected VFO must not move PTT.
@@ -1219,7 +1226,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         ptt=await self.receive(ws,'ptt')
         self.assertTrue(ptt['active'])
         self.assertIn('arm',self.received)
-        self.assertEqual(settings_dict(bytes(self.settings)),dict(channel_a=0,channel_b=1,selected_vfo=2,dual_watch=True,scan=False))
+        self.assertEqual(settings_dict_without_squelch(bytes(self.settings)),dict(channel_a=0,channel_b=1,selected_vfo=2,dual_watch=True,scan=False))
         self.assertEqual(radio.active_channel(),1)
         self.assertEqual(self.channel_writes,0)
         await ws.send_json({'type':'ptt_stop'})
@@ -1242,7 +1249,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         await ws.send_json({'type':'select_tx_vfo','vfo':'B'})
         await self.receive(ws,'ok')
         expected=dict(channel_a=1,channel_b=2,selected_vfo=2,dual_watch=True,scan=False)
-        self.assertEqual(settings_dict(bytes(self.settings)),expected)
+        self.assertEqual(settings_dict_without_squelch(bytes(self.settings)),expected)
         self.assertEqual((radio.active_channel(),radio.snapshot()['rx_channel']),(2,4))
         self.forced_status=1
         radio.status=status_dict(await radio.rpc(20))
@@ -1257,7 +1264,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         await ws.send_json({'type':'set_watch_channel','side':'A','channel':0})
         ok=await self.receive(ws,'ok')
         self.assertIn('A 路守候信道已切换',ok['message'])
-        self.assertEqual(settings_dict(bytes(self.settings)),dict(channel_a=0,channel_b=2,selected_vfo=2,dual_watch=True,scan=False))
+        self.assertEqual(settings_dict_without_squelch(bytes(self.settings)),dict(channel_a=0,channel_b=2,selected_vfo=2,dual_watch=True,scan=False))
         self.assertEqual((radio.active_channel(),radio.snapshot()['rx_channel']),(2,4))
         self.assertEqual(self.channel_writes,0)
         await ws.close()
@@ -1395,7 +1402,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         ok = await self.receive(ws, 'ok')
         self.assertIn('第 1 信道已从电台删除', ok['message'])
         self.assertEqual(self.channel_writes, 1)  # settings migration then target channel clear
-        migrated = settings_dict(bytes(self.settings))
+        migrated = settings_dict_without_squelch(bytes(self.settings))
         self.assertEqual((migrated['channel_a'], migrated['channel_b']), (1, 1))
 
         radio.owner = object()

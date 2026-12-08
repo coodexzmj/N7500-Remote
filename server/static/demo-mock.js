@@ -19,7 +19,7 @@
     settings: { channel_a: 0, channel_b: 1, selected_vfo: 1, dual_watch: true, scan: false },
     single_watch_side: 'A',
     regions: { '0': '演示' },
-    recording: true, txEnabled: true, ptt: false,
+    recording: true, txEnabled: true, ptt: false, squelch: 3, battery: { voltage: 7.42, percent: 80 },
     monitor: { enabled: false, available: true, analyzing: false, error: '', event_count: 0,
                frequency: 144.64, latest: {}, events: [], history: [] },
     operation: null
@@ -44,7 +44,8 @@
       operation: state.operation,
       channel_count: state.channels.length, regions: state.regions,
       channels: state.channels,
-      monitor: Object.assign({}, state.monitor)
+      monitor: Object.assign({}, state.monitor),
+      battery: { voltage: state.battery.voltage, percent: state.battery.percent, at: Date.now() / 1000 }
     };
   }
 
@@ -198,6 +199,10 @@
         reply('ok', '地区已保存（演示模式）');
         break;
       case 'record': state.recording = !!data.enabled; break;
+      case 'squelch':
+        state.squelch = Math.max(0, Math.min(9, Number(data.level) || 0));
+        reply('ok', '禁噪等级已设为 ' + state.squelch + '（演示模式）');
+        break;
       case 'monitor_set':
         state.monitor.enabled = !!data.enabled;
         if (data.frequency) state.monitor.frequency = data.frequency;

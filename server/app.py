@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web, WSMsgType
-from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, empty_channel, patch_channel_power, patch_channel_settings, patch_dual_watch, patch_selected_vfo, patch_channel_slot, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, patch_watch_channel, UNSET, END, p
+from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, empty_channel, patch_channel_power, patch_channel_settings, patch_dual_watch, patch_selected_vfo, patch_channel_slot, patch_squelch_level, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, patch_watch_channel, UNSET, END, p
 from audio import SbcDecoder, SbcEncoder, Recorder, RATE, uplink_pcm
 from transcribe import Transcriber
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
@@ -28,7 +28,7 @@ except Exception:  # optional at runtime; the UI also has a browser voice fallba
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.2.37-n1'
+SERVER_VERSION = '0.2.39-n1'
 
 
 
@@ -89,6 +89,8 @@ class Radio:
         self.regions = self._load_regions()
         self.signal_monitor = SignalMonitor()
         self._signal_revision = 0
+        self.battery = {'voltage': None, 'percent': None, 'at': 0}
+        self.last_battery = 0
         self.reset_parsers()
 
     def _load_regions(self):
@@ -153,6 +155,7 @@ class Radio:
                     operation=self.last_operation,
                     channel_count=self.info.get('channel_count', len(self.channels)),
                     regions=self.regions,
+                    battery=self.battery,
                     channels=list(self.channels.values()),
                     monitor=self.signal_monitor.snapshot())
 
@@ -615,6 +618,35 @@ class Radio:
                 and not settings.get('scan')))
         await self.read_channel(channel_id)
 
+    async def read_battery(self):
+        """READ_STATUS with a power-status body; keep the latest values for the page."""
+        raw = await self.rpc(20, bytes([0x00, 0x02]))  # BATTERY_VOLTAGE
+        voltage = float(p.BatteryVoltageStatus.from_bytes(raw).battery_voltage)
+        raw = await self.rpc(20, bytes([0x00, 0x04]))  # BATTERY_LEVEL_AS_PERCENTAGE
+        percent = int(p.BatteryLevelPercentageStatus.from_bytes(raw).battery_level_as_percentage)
+        self.battery = {'voltage': round(voltage, 2), 'percent': percent, 'at': time.time()}
+        await self.broadcast(self.snapshot())
+
+    async def set_squelch(self, level):
+        async with self.operation_lock:
+            if not self.ready or self.owner is not None or self.status.get('is_in_tx'):
+                raise RuntimeError('请等待电台就绪并结束发射')
+            level = int(level)
+            if not 0 <= level <= 15:
+                raise ValueError('禁噪等级必须在 0-15 之间')
+            original = await self.read_settings()
+            current = settings_dict(original)
+            payload = patch_squelch_level(original, level)
+            await self._write_settings(
+                payload, original, 'squelch',
+                lambda settings: (
+                    settings.get('squelch_level') == level
+                    and settings.get('channel_a') == current['channel_a']
+                    and settings.get('channel_b') == current['channel_b']
+                    and settings.get('selected_vfo') == current['selected_vfo']
+                    and not settings.get('scan')))
+            await self.broadcast(self.snapshot())
+
     async def _select_tx_slot(self, channel_id):
         """Put channel_id on the slot this radio transmits from, keeping the other slot."""
         original = await self.read_settings()
@@ -857,6 +889,12 @@ class Radio:
                     await self.release_ptt('按住超过 60 秒上限')
                 elif now-self.last_pcm > 1:
                     await self.release_ptt('超过 1 秒没有收到麦克风音频')
+            if now-self.last_battery > 15:
+                self.last_battery = now
+                try:
+                    await self.read_battery()
+                except Exception as error:
+                    LOG.debug('Battery read skipped: %s', error)
 
     async def lease_loop(self):
         """Keep the gateway transmit lease alive on a fixed cadence.
@@ -1138,7 +1176,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             await ws.send_json(dict(type='pong',sent=data.get('sent')))
                         elif action in ('tune','select','select_tx_channel','select_rx_channel','set_watch_channel',
                                         'power','clear_channel','dual_watch','select_tx_vfo','select_single_watch',
-                                        'region'):
+                                        'region','squelch'):
                             channel_id=(data['channel'] if action not in ('dual_watch','select_tx_vfo','select_single_watch')
                                         else radio.active_channel())
                             operation=dict(id=secrets.token_hex(8), action=action,
@@ -1193,6 +1231,12 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                 side=side.strip().upper()
                                 await radio.set_watch_channel(side,channel_id)
                                 result=f'{side} 路守候信道已切换到第 {channel_id+1} 信道，PTT VFO 不变'
+                            elif action=='squelch':
+                                level=data.get('level')
+                                if not isinstance(level,int) or isinstance(level,bool):
+                                    raise ValueError('禁噪等级必须是 0-15 的整数')
+                                await radio.set_squelch(level)
+                                result=f'禁噪等级已设为 {level}（回读验证通过）'
                             elif action=='region':
                                 region=data.get('region','')
                                 if not isinstance(region,str):

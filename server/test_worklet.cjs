@@ -180,7 +180,15 @@ assert.match(html, /只分析已经收到的接收音频，不打开 PTT、不�
 assert.match(uiScript, /\$\('monitorClear'\)\.onclick=[\s\S]*?send\(\{type:'monitor_clear'\}\)/, 'clearing monitor history must use the read-only monitor command');
 assert.doesNotMatch(uiScript.slice(uiScript.indexOf("$('monitorClear').onclick"), uiScript.indexOf('function connect()')), /ptt_start|tune|set_watch_channel|select_tx_vfo/, 'monitor clearing must not transmit or write radio settings');
 assert.ok(html.indexOf('id="liveTxRadio0"')<html.indexOf('id="voiceEffect"'), 'the A/B transmit pickers must sit above the PTT button inside the Live Radio card');
-assert.match(html, /\.ptt-action-grid\{display:grid;grid-template-columns:minmax\(0,4fr\) minmax\(88px,1fr\);[\s\S]*?\}/, 'PTT and voice effect must share a row at roughly 4:1');
+assert.match(html, /\.ptt-action-grid\{display:grid;grid-template-columns:56px minmax\(0,4fr\) minmax\(88px,1fr\);[\s\S]*?\}/, 'PTT row must be [mode switch | hold-to-talk | voice effect]');
+assert.match(html, /id="pttMode"/, 'the PTT row needs the WeChat-style mode switch');
+assert.match(uiScript, /PTT_MODES=/, 'the mode switch must cycle voice, tts and morse');
+assert.match(html, /id="pttTextInline"/, 'text modes must show a transmit text box');
+assert.match(html, /id="liveTxSquelch"/, 'each line needs a squelch slider under its signal meter');
+assert.match(uiScript, /send\(\{type:'squelch',level:value\}\)/, 'moving the squelch slider must write the radio setting');
+assert.match(html, /id="batteryReadout"/, 'device voltage must be shown under the volume row');
+assert.match(html, /id="aprsMap"/, 'the APRS panel needs a map on top');
+assert.match(html, /unpkg\.com\/leaflet/, 'the map uses Leaflet tiles from a CDN');
 assert.ok(!html.includes('按下 PTT 会让电台真实发射'), 'the old PTT warning sentence must be removed');
 assert.match(html, /\.status-hero \.live-status-pills\{[\s\S]*?grid-template-columns:1fr;gap:6px;/, 'Live radio statuses must use an outer one-column two-row layout');
 assert.match(uiScript, /for\(const \[id,side\] of \[\['liveTxCard','A'\],\['liveRxCard','B'\]\]\)\{[\s\S]*?const card=\$\(id\),active=dualWatch\|\|singleWatchSide===side;[\s\S]*?card\.classList\.toggle\('watch-active',active\);[\s\S]*?card\.classList\.toggle\('disabled',!dualWatch&&!active\);[\s\S]*?\}/, 'dual watch must light both lines while single watch keeps only the selected line active');

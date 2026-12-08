@@ -307,6 +307,7 @@ def settings_dict(raw):
     return dict(channel_a=(raw[0] >> 4) | (raw[9] & 0xf0),
                 channel_b=(raw[0] & 15) | ((raw[9] & 15) << 4),
                 selected_vfo=double_channel, dual_watch=double_channel != 0,
+                squelch_level=raw[1] & 0x0f,
                 scan=bool(raw[1] & 0x80))
 
 
@@ -318,6 +319,19 @@ def patch_active_channel(original, channel_id):
 def patch_watch_channel(original, channel_id):
     """Compatibility alias: change the B slot without selecting A."""
     return patch_channel_slot(original, 'B', channel_id)
+
+
+def patch_squelch_level(original, level):
+    """Set the radio-wide squelch level (low nibble of settings byte 1).
+
+    The firmware keeps one squelch level for the whole radio, not per VFO.
+    """
+    _validate_settings(original)
+    value = max(0, min(15, int(level)))
+    result = bytearray(original)
+    result[1] = (result[1] & 0xf0) | value
+    _stop_scan(result)
+    return bytes(result)
 
 
 def status_dict(data):

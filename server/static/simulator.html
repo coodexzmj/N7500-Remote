@@ -23,7 +23,7 @@
     settings: { channel_a: 0, channel_b: 1, selected_vfo: 1, dual_watch: true, scan: false },
     single_watch_side: 'A',
     regions: { '0': '演示' },
-    recording: true, txEnabled: true, ptt: false,
+    recording: true, txEnabled: true, ptt: false, squelch: 3, battery: { voltage: 7.42, percent: 80 },
     monitor: { enabled: false, available: true, analyzing: false, error: '', event_count: 0,
                frequency: 144.64, latest: {}, events: [], history: [] },
     operation: null
@@ -48,7 +48,8 @@
       operation: state.operation,
       channel_count: state.channels.length, regions: state.regions,
       channels: state.channels,
-      monitor: Object.assign({}, state.monitor)
+      monitor: Object.assign({}, state.monitor),
+      battery: { voltage: state.battery.voltage, percent: state.battery.percent, at: Date.now() / 1000 }
     };
   }
 
@@ -202,6 +203,10 @@
         reply('ok', '地区已保存（演示模式）');
         break;
       case 'record': state.recording = !!data.enabled; break;
+      case 'squelch':
+        state.squelch = Math.max(0, Math.min(9, Number(data.level) || 0));
+        reply('ok', '禁噪等级已设为 ' + state.squelch + '（演示模式）');
+        break;
       case 'monitor_set':
         state.monitor.enabled = !!data.enabled;
         if (data.frequency) state.monitor.frequency = data.frequency;
@@ -349,7 +354,10 @@ a:hover{text-decoration:underline}
 .meter>div{height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,#30d158,#ffcc00,#ff9f0a);transition:width .24s ease}
 .hero-details{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:18px;font-size:12px;color:var(--tertiary)}
 .radio-error{margin:7px 0 0}
-.ptt-action-grid{display:grid;grid-template-columns:minmax(0,4fr) minmax(88px,1fr);gap:10px;align-items:stretch}
+.ptt-action-grid{display:grid;grid-template-columns:56px minmax(0,4fr) minmax(88px,1fr);gap:10px;align-items:stretch}
+.ptt-main{min-width:0}
+.ptt-text-inline[hidden]{display:none}
+.ptt-voice-inline[hidden]{display:none}
 .ptt-voice-inline{min-width:0;display:grid;grid-template-rows:auto minmax(46px,1fr);gap:5px}
 .ptt-voice-inline label{font-size:11.5px;font-weight:650;color:var(--secondary);white-space:nowrap}
 .ptt-voice-inline select{width:100%;min-height:46px;padding:8px;font-size:11.5px}
@@ -1010,7 +1018,7 @@ dialog{border-radius:26px}
 .live-status-line .status-pill>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .live-toolbar{margin-top:8px}
 .live-channel-grid{margin-top:8px}
-.ptt-action-grid{grid-template-columns:minmax(0,4fr) minmax(80px,1fr)}
+.ptt-action-grid{grid-template-columns:52px minmax(0,4fr) minmax(80px,1fr)}
 .ptt-voice-inline{display:flex}
 .ptt-voice-inline select{height:100%;min-height:104px;padding:8px;text-align:left;white-space:normal;font-size:12px;line-height:1.35}
 .voice-tools{margin-top:12px;padding:11px 12px;border:1px solid var(--separator);border-radius:14px;background:var(--surface-2)}
@@ -1064,7 +1072,10 @@ dialog{border-radius:26px}
  .live-status-line.status-line-sub{grid-template-columns:repeat(4,minmax(0,1fr))}
  .live-channel-grid{margin-top:4px;gap:4px}
  .live-channel{padding:7px}
- .ptt-action-grid{margin-top:0;grid-template-columns:minmax(0,4fr) minmax(70px,1fr)}
+ .ptt-action-grid{margin-top:0;grid-template-columns:44px minmax(0,4fr) minmax(70px,1fr)}
+ .ptt-mode{min-height:82px}
+ .ptt-text-inline{min-height:82px}
+ .ptt-text-inline .input{min-height:82px}
  .ptt-voice-inline select{min-height:82px;font-size:9.5px}
  .ptt-button{min-height:82px!important;font-size:15px}
  .voice-tools{padding:8px;margin-top:8px}
@@ -1144,6 +1155,8 @@ body:has(#panel-channels:not([hidden])) .shell{padding-bottom:0}
  .ptt-voice-inline select{min-height:76px}
 }
 </style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4BxA4T4wdpDqZ5FZnSdSmUZbJbsI9dnfCVUaWC1v00=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 </head>
 <body><script type="text/plain" id="workletSource">function encodeMulaw(sample){
   // ITU-T G.711 mu-law encoder, matching the decoder table used for receive.
@@ -1352,6 +1365,11 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
               <span>场强</span><strong id="liveTxRssi">等待信号</strong>
             </div>
             <div class="meter"><div id="liveTxRssiMeter"></div></div>
+            <div class="live-meter-row squelch-row">
+              <span>禁噪</span>
+              <input type="range" class="squelch-slider" id="liveTxSquelch" min="0" max="9" step="1" value="3" aria-label="禁噪等级（全机共用）">
+              <strong id="liveTxSquelchValue">—</strong>
+            </div>
             <div class="live-channel-actions">
               <select id="liveTxChannelSelect" aria-label="选择 A 路信道"></select>
               <button class="secondary" id="liveTxChannelApply" type="button">写入 A 路</button>
@@ -1376,6 +1394,11 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
               <span>场强</span><strong id="liveRxRssi">等待信号</strong>
             </div>
             <div class="meter"><div id="liveRxRssiMeter"></div></div>
+            <div class="live-meter-row squelch-row">
+              <span>禁噪</span>
+              <input type="range" class="squelch-slider" id="liveRxSquelch" min="0" max="9" step="1" value="3" aria-label="禁噪等级（全机共用）">
+              <strong id="liveRxSquelchValue">—</strong>
+            </div>
             <div class="live-channel-actions">
               <select id="liveRxChannelSelect" aria-label="选择 B 路信道"></select>
               <button class="secondary" id="liveRxChannelApply" type="button">写入 B 路</button>
@@ -1384,7 +1407,14 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
         </div>
         <div class="live-ptt-block">
           <div class="ptt-action-grid">
+            <button class="ptt-mode" id="pttMode" type="button" aria-label="切换发射模式：语音直出、文字转语音、字母转摩尔斯">
+              <span class="ptt-mode-icon">🎤</span><small id="pttModeLabel">语音</small>
+            </button>
             <button class="ptt-button" id="ptt" type="button" disabled>按住讲话 · PTT</button>
+            <div class="ptt-text-inline" id="pttTextInline" hidden>
+              <input class="input" id="pttText" maxlength="120" autocomplete="off" placeholder="输入要发射的文字（功能即将开放）">
+              <button class="secondary ptt-send" id="pttTextSend" type="button">发射</button>
+            </div>
             <div class="ptt-voice-inline">
               <select id="voiceEffect" aria-label="选择变声效果" disabled>
                 <option value="original">原声</option>
@@ -1436,6 +1466,10 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
             <span class="volume-label">接收音量</span>
             <input type="range" id="rxVolume" min="0" max="100" step="5" value="100" aria-label="接收音量百分比">
             <span class="volume-value" id="rxVolumeValue">100%</span>
+          </div>
+          <div class="volume-row battery-row" aria-label="设备电压">
+            <span class="volume-label">设备电压</span>
+            <strong class="volume-value" id="batteryReadout">等待电台回报…</strong>
           </div>
         </div>
       </div>
@@ -1503,6 +1537,13 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
   </section>
 
   <section class="tab-panel monitor-panel" id="panel-monitor" role="tabpanel" aria-labelledby="tab-monitor" hidden>
+  <article class="card" id="aprsMapCard">
+        <div class="card-head">
+          <div><div class="card-kicker">APRS map</div><h2 class="card-title">APRS 位置图</h2></div>
+        </div>
+        <div class="aprs-map" id="aprsMap"></div>
+        <p class="message" id="aprsMapHint">识别到带位置的 APRS 报文后会标注在这里。</p>
+      </article>
     <article class="card monitor-hero">
       <div class="card-head">
         <div>
@@ -2106,6 +2147,7 @@ const VOICE_PRESETS={
 };
 const NATURAL_HISTORY=8192,NATURAL_BLOCK=2048,NATURAL_CROSSFADE=256;
 let directGain=null;
+let pttModeState='voice',squelchLocalAt=-9999,aprsMapInstance=null,aprsMapMarkers=[];
 let rxVolume=100;
 try{
   // Number(null) is 0, so a missing entry must be filtered before conversion.
@@ -2213,6 +2255,73 @@ function setHeaderTx(enabled,pttActive=false){
 function setHeaderListen(enabled=listening){
   if(!enabled)setPill('headerListen','接收准备中','plain');
   else setPill('headerListen',rxMuted?'接收中 · 静音':'接收中 · 有声',rxMuted?'good':'good');
+}
+const PTT_MODES=[['voice','🎤','语音'],['tts','💬','文字'],['morse','·−·','电码']];
+function applyPttMode(){
+  const mode=PTT_MODES.find(item=>item[0]===pttModeState)||PTT_MODES[0];
+  const modeIcon=$('pttModeIcon'),modeLabel=$('pttModeLabel');
+  if(modeIcon)modeIcon.textContent=mode[1];
+  if(modeLabel)modeLabel.textContent=mode[2];
+  const textMode=pttModeState!=='voice';
+  if($('ptt'))$('ptt').hidden=textMode;
+  if($('pttTextInline'))$('pttTextInline').hidden=!textMode;
+  if($('pttVoiceInline'))$('pttVoiceInline').hidden=textMode;
+  const input=$('pttText');
+  if(input)input.placeholder=pttModeState==='tts'?'输入要转语音的文字（功能即将开放）':'输入要转摩尔斯的字母数字（功能即将开放）';
+}
+function updateSquelchControls(level,force){
+  // The firmware keeps one squelch level for the whole radio; show the same value on both lines.
+  if(!force&&performance.now()-squelchLocalAt<1500)return;
+  const value=Number.isFinite(Number(level))?Number(level):null;
+  for(const pair of [['liveTxSquelch','liveTxSquelchValue'],['liveRxSquelch','liveRxSquelchValue']]){
+    const input=$(pair[0]),text=$(pair[1]);
+    if(!input||!text)continue;
+    if(value!==null){input.value=Math.min(9,Math.max(0,value));text.textContent=String(value);}
+    else text.textContent='—';
+  }
+}
+function updateBatteryReadout(){
+  const out=$('batteryReadout');
+  if(!out)return;
+  const battery=radioState?.battery;
+  if(!battery||battery.voltage==null){out.textContent='等待电台回报…';return;}
+  const age=Math.round((Date.now()-(battery.at*1000))/1000);
+  out.textContent=battery.voltage.toFixed(2)+' V'+(battery.percent!=null?' · '+battery.percent+'%':'')+'（'+(age<60?age+' 秒前':Math.round(age/60)+' 分钟前')+'）';
+}
+function ensureAprsMap(){
+  if(typeof L==='undefined')return null;
+  if(aprsMapInstance)return aprsMapInstance;
+  const host=$('aprsMap');
+  if(!host)return null;
+  aprsMapInstance=L.map(host,{center:[31.23,121.47],zoom:9,scrollWheelZoom:false});
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:18}).addTo(aprsMapInstance);
+  return aprsMapInstance;
+}
+function renderAprsMap(){
+  if(typeof L==='undefined'||!$('aprsMapCard')||$('aprsMapCard').hidden)return;
+  const map=ensureAprsMap();
+  if(!map)return;
+  const monitor=radioState?.monitor||{},positions=[];
+  const collect=item=>{const pos=item?.data?.position;if(pos&&Number.isFinite(pos.latitude)&&Number.isFinite(pos.longitude))positions.push(pos);};
+  (monitor.events||[]).forEach(collect);
+  (monitor.history||[]).forEach(collect);
+  const latest=monitor.latest;
+  if(latest&&latest.data&&latest.data.position)collect(latest);
+  if(!positions.length){
+    const freq=Number(monitor.frequency)||144.64;
+    const onFreq=(radioState?.channels||[]).some(item=>!item.empty&&Math.abs((item.rx||0)-freq)<0.001);
+    $('aprsMapHint').textContent='还没有识别到带位置的 APRS 报文。'+(onFreq?'':'当前守候信道不在 '+freq+' MHz 上，电台收不到该频率的信号，识别自然为空。');
+    return;
+  }
+  $('aprsMapHint').textContent='已标注 '+positions.length+' 个位置';
+  for(const marker of aprsMapMarkers)map.removeLayer(marker);
+  aprsMapMarkers=positions.map(pos=>{
+    const marker=L.marker([pos.latitude,pos.longitude]).addTo(map);
+    marker.bindPopup(pos.display||'APRS 位置');
+    return marker;
+  });
+  if(aprsMapMarkers.length===1)map.setView([positions[0].latitude,positions[0].longitude],11);
+  setTimeout(()=>map.invalidateSize(),50);
 }
 function updateRxMute(){
   applyRxVolume();
@@ -2947,6 +3056,9 @@ function renderSignalMonitor(monitor,s){
 function render(s){
   radioState=s;
   const r=s.radio||{},info=s.info||{},settings=s.settings||{},channels=s.channels||[];
+  updateSquelchControls(settings.squelch_level);
+  updateBatteryReadout();
+  if(!$('panel-monitor')?.hidden)renderAprsMap();
   setPill('headerServer',s.ready?'电台在线':s.connected?'正在初始化':'网关离线',s.ready?'good':s.connected?'warn':'bad');
   $('radioerror').textContent=s.error||'';
   const dualWatch=!!s.dual_watch;
@@ -3854,12 +3966,37 @@ $('channelregion').onchange=()=>{
   try{send({type:'region',channel:channelId,region:$('channelregion').value.trim()});}
   catch(error){commandMessage(error.message,true);}
 };
+for(const sliderId of ['liveTxSquelch','liveRxSquelch']){
+  const slider=$(sliderId);
+  if(!slider)continue;
+  slider.addEventListener('input',()=>{
+    squelchLocalAt=performance.now();
+    const value=Number(slider.value);
+    updateSquelchControls(value,true);
+  });
+  slider.addEventListener('change',()=>{
+    const value=Number(slider.value);
+    squelchLocalAt=performance.now();
+    try{send({type:'squelch',level:value});}
+    catch(error){commandMessage('禁噪等级保存失败：'+error.message,true);}
+  });
+}
+$('pttMode').addEventListener('click',()=>{
+  const index=PTT_MODES.findIndex(item=>item[0]===pttModeState);
+  pttModeState=PTT_MODES[(index+1)%PTT_MODES.length][0];
+  applyPttMode();
+});
+$('pttTextSend').addEventListener('click',()=>{
+  const mode=pttModeState==='tts'?'文字转语音':'字母转摩尔斯';
+  message(mode+'发射功能即将开放，当前版本支持语音直出。',true);
+});
 $('rxVolume').addEventListener('input',event=>{
   rxVolume=Number(event.target.value);
   try{localStorage.setItem('n7500.rxVolume',String(rxVolume));}catch(error){}
   applyRxVolume();
 });
 applyRxVolume();
+applyPttMode();
 $('recordingChannelFilter').onchange=()=>{
   applyRecordingView();
   scheduleRecordingToBottom();
@@ -3910,6 +4047,7 @@ fetch('/recordings').then(response=>{if(response.ok)connect();}).catch(()=>{});
       scheduleRecordingToBottom();
       if (recordingRefreshPending) scheduleRecordingRefresh(0);
     }
+    if (name === 'monitor') renderAprsMap();
     if (scrollTarget) setTimeout(() => document.getElementById(scrollTarget)?.scrollIntoView({ block: 'start' }), 0);
   }
 
