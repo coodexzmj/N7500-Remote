@@ -1,9 +1,25 @@
 # 验证记录
 
 验证日期：2026-12-08
-发布版本：`0.2.36-n1`（服务端/网页 `0.2.36-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
+发布版本：`0.2.37-n1`（服务端/网页 `0.2.37-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.2.37 接收音量 + 可分享演示页
+
+```text
+PASS: 64 Python tests (test_radio) + 11 (test_signal_monitor)
+PASS: Node checks (volume slider, directGain path, Number(null) guard, demo wiring)
+PASS: Playwright: volume 100 -> set 60 -> localStorage '60' -> survives reload; one-screen still holds 390/375/360
+PASS: deployed 0.2.37-n1; /demo, /demo-mock.js, /simulator.html all HTTP 200 over Tailscale
+PASS: live /demo opened in Chromium: auto-connects, title [演示], 4 channels, 3 fake recordings, volume 100%
+```
+
+- iOS 音量链路实测：iPhone 走 `scheduleDirectRx()` 逐包 `AudioBufferSourceNode` 直连 destination，**无增益节点**；Worklet 路径在 Apple 设备上增益恒 0（防双路重复播放）。原软件音量只有“静音”开关。
+- 音量模块：控制页底部 0–100% 滑杆，`directGain`（iOS）与 Worklet 系数共用一个值，静音走同一函数，localStorage 记忆；修复 `Number(null)=0` 导致首次打开音量为 0 的缺陷。
+- 单文件模拟器 `server/static/simulator.html`（222 KB）由 `deploy/build-demo.py` 生成：内联 demo mock、音频 Worklet（blob）与自然语音引擎，零外部依赖，可发给任何人在浏览器打开。
+- 演示页不触碰真实电台：mock 响应全部指令，音频为合成提示音；访问者按 PTT 需浏览器麦克风权限，但音频不会发给任何真实设备。
+- 现场待确认：iPhone 实机拖动音量滑杆是否线性有效（含蓝牙耳机）；访客打开模拟器的完整体验。
 
 ## 0.2.36 标题栏、信道名、录音筛选、地区分组、发射线路语义
 
