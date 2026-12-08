@@ -1,9 +1,25 @@
 # 验证记录
 
 验证日期：2026-12-08
-发布版本：`0.2.37-n1`（服务端/网页 `0.2.37-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
+发布版本：`0.2.39-n1`（服务端/网页 `0.2.39-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.2.39 禁噪等级 / 电压结论 / APRS 地图 / 微信式发射模式
+
+```text
+PASS: 64 Python tests (test_radio) + 11 (test_signal_monitor), Node checks
+PASS: N1 hardware: {type:'squelch'} write+readback ok (current level 1); battery probe removed
+PASS: Playwright: squelch sliders sync on both lines, mode button cycles 语音→文字→电码→语音
+PASS: deployed 0.2.39-n1, gateway connected/ready
+```
+
+- 禁噪等级：固件 settings 字节 1 低 4 位为**全机共用** squelch_level；两路线路各放滑杆，写同一值（`{type:'squelch'}`，无 channel id，已在指令白名单豁免）。真机回读验证通过。
+- 设备电压：**固件不支持**——READ_STATUS + power-status body 用 4 种编码探测（16bit/8bit、type 2/4），全部只回普通 StatusExt（`88 03 00 00`）。已移除电压行与轮询，避免无效流量。换支持该命令的固件后可按 `deploy` 历史里的探测代码恢复。
+- APRS 地图：面板顶部 Leaflet/OSM 地图，标注带位置报文；识别为空的主因是**守候信道不在标注频率**（当前 145.1/145.775/144.775，标注 144.640），提示语直接写明。
+- 发射模式：PTT 行改为 [模式切换 | 按住讲话/文字框 | 变声或发送]；文字/电码为占位（按发送提示“即将开放”）。
+- 频谱：RF 频谱不可行（固件无扫频接口，只有当前信道 RSSI）；音频频谱可行（AnalyserNode FFT），待确认后再做。
+- 现场待确认：真机拖动禁噪滑杆电台行为（0=常开？）与期望一致；APRS 地图在收到位置报文后标注正确。
 
 ## 0.2.37 接收音量 + 可分享演示页
 
