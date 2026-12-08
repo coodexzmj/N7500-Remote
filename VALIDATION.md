@@ -1,9 +1,25 @@
 # 验证记录
 
 验证日期：2026-12-08
-发布版本：`0.2.33-n1`（服务端/网页 `0.2.33-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
+发布版本：`0.2.34-n1`（服务端/网页 `0.2.34-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.2.34 上行降带宽（F）
+
+```text
+PASS: 60 Python regression tests (test_radio) + 11 (test_signal_monitor)
+PASS: Node worklet checks: 16 kHz capture, 320-byte mu-law packets, G.711 tolerance
+PASS: N1 in-box check: uplink_pcm(320B) -> 1280 bytes / 640 samples @32 kHz, legacy 1280 B passthrough
+PASS: deploy/n1-update.ps1 deployed 0.2.34-n1 over Tailscale; gateway connected/ready; tailscale online
+PASS: served page references pcm-worklet.js?v=20261208-audio10
+```
+
+- 上行流量：64 kB/s（32 kHz PCM）→ **16 kB/s**（16 kHz mu-law），发射时与接收争带宽的问题从源头减半到四分之一。
+- 录音仍按 32 kHz 存档（服务端升采样后同时送 SBC 与录音），与旧录音格式一致。
+- 页面拥塞阈值随码率下调：跳帧 12 KB（≈0.75 s）、结束 24 KB 且连续 3 包。
+- 现场待确认：真实对讲的语音清晰度与变声音色（16 kHz 上限会裁掉 8 kHz 以上频段），以及弱网下接收是否还出现 `audio subscriber failed`。
+- 部署后网关未再出现 0.2.33 时的进程消失问题（connected/ready 立即可用）。
 
 ## 0.2.33 PTT 防误断（A + B）
 
