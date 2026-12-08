@@ -619,12 +619,23 @@ class Radio:
         await self.read_channel(channel_id)
 
     async def read_battery(self):
-        """READ_STATUS with a power-status body; keep the latest values for the page."""
+        """READ_STATUS with a power-status body; keep the latest values for the page.
+
+        The reply is ReadPowerStatusReplyBody: [reply_status][status_type][value].
+        """
+        voltage = percent = None
         raw = await self.rpc(20, bytes([0x00, 0x02]))  # BATTERY_VOLTAGE
-        voltage = float(p.BatteryVoltageStatus.from_bytes(raw).battery_voltage)
+        parsed = p.ReadPowerStatusReplyBody.from_bytes(raw)
+        if parsed.reply_status == p.ReplyStatus.SUCCESS and parsed.status:
+            voltage = float(parsed.status.value.battery_voltage)
         raw = await self.rpc(20, bytes([0x00, 0x04]))  # BATTERY_LEVEL_AS_PERCENTAGE
-        percent = int(p.BatteryLevelPercentageStatus.from_bytes(raw).battery_level_as_percentage)
-        self.battery = {'voltage': round(voltage, 2), 'percent': percent, 'at': time.time()}
+        parsed = p.ReadPowerStatusReplyBody.from_bytes(raw)
+        if parsed.reply_status == p.ReplyStatus.SUCCESS and parsed.status:
+            percent = int(parsed.status.value.battery_level_as_percentage)
+        if voltage is None and percent is None:
+            raise RuntimeError('电台未回报电源状态')
+        self.battery = {'voltage': None if voltage is None else round(voltage, 2),
+                        'percent': percent, 'at': time.time()}
         await self.broadcast(self.snapshot())
 
     async def set_squelch(self, level):
@@ -1177,7 +1188,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                         elif action in ('tune','select','select_tx_channel','select_rx_channel','set_watch_channel',
                                         'power','clear_channel','dual_watch','select_tx_vfo','select_single_watch',
                                         'region','squelch'):
-                            channel_id=(data['channel'] if action not in ('dual_watch','select_tx_vfo','select_single_watch')
+                            channel_id=(data['channel'] if action not in ('dual_watch','select_tx_vfo','select_single_watch','squelch')
                                         else radio.active_channel())
                             operation=dict(id=secrets.token_hex(8), action=action,
                                            channel=channel_id, state='running', message='正在等待电台确认…')
