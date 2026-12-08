@@ -1,9 +1,26 @@
 # 验证记录
 
 验证日期：2026-12-08
-发布版本：`0.2.34-n1`（服务端/网页 `0.2.34-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
+发布版本：`0.2.35-n1`（服务端/网页 `0.2.35-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.2.35 录音列表不再阻塞音频 + 保留策略
+
+```text
+BEFORE: GET /recordings TTFB 2.41-2.44s ; small request during scan 1.55s
+AFTER : GET /recordings TTFB 0.094-0.124s ; small request during fetch 0.107s
+PASS  : prune removed 2546 wav, kept 174 files / 99.9 MB (limit 200 files / 100 MB)
+PASS  : /recordings returns 138 items / 99.1 MB, newest 20261208T045456
+PASS  : 63 Python tests (test_radio) + 11 (test_signal_monitor), Node checks
+PASS  : deployed via deploy/n1-update.ps1, gateway connected/ready, tailscale online
+```
+
+- 根因：`Recorder.files()` 在事件循环里遍历 2719 个 wav 并逐个开 WAV 读时长；页面每段接收/每次 PTT 结束都会刷新。
+- 修复：时长/来源按「name+mtime+size」缓存 + 1 秒 TTL（录音关闭即失效）、扫描改 `asyncio.to_thread`、页面仅在录音页可见时刷新。
+- 保留策略：`Recorder(max_files=200, quota_bytes=100MB)`，启动与每次新建录音前裁剪，同步删除 `.json`。
+- 首次升级一次性删除 2546 个旧录音（862 MB → 102 MB 目录占用）。备份里不含录音文件，删除不可恢复，这是按用户明确要求执行的。
+- 现场待确认：连续对讲两句之间是否还有停顿；录音页翻看是否即时。
 
 ## 0.2.34 上行降带宽（F）
 

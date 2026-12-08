@@ -180,7 +180,7 @@ Windows 使用 `gradlew.bat assembleDebug`。调试 APK 输出在 `android/app/b
 
 本发布前的本机与 N1 实机回归结果：
 
-- Python 3.13（含 audioop-lts）：`0.2.34-n1` 的 `60/60` + 信令 `11/11` 自动测试通过；Node 页面/音频工作线程检查通过（含 16 kHz mu-law 上行与 G.711 幅度容差）；N1 由 `deploy/n1-update.ps1` 经 Tailscale 部署并回读 `0.2.34-n1`，网关 connected / ready，Tailscale online，`ptt_active=false`。
+- Python 3.13（含 audioop-lts）：`0.2.35-n1` 的 `63/63` + 信令 `11/11` 自动测试通过；Node 检查通过；N1 经 `deploy/n1-update.ps1` 部署并回读 `0.2.35-n1`；`GET /recordings` TTFB 由 2.4 s 降到 0.09–0.12 s；录音保留 200 条 / 100 MB。
 - Python 3.12：`56/56` 项自动测试通过；Node 页面/音频工作线程检查通过；Python 语法编译通过。
 - 已实测 N1 登录、`/api/system`、`/api/morse` 和 `/api/tts`。服务端与网页版本为 `0.2.28-n1`；网关 connected / ready，Tailscale online 且 Serve 开启，`ptt_active=false`。
 - 网页最终文件 SHA-256 为 `068ED2BEFEE685AF76B0667AC82C6B0546AB48BE57949B01612F28F4ECDCCE6E`；本机 WebView 页为 `D55CFB6283518301AEA5B5C93B8F53A2BF149F6029E8CA5DC63E89294F4BC7CC`。
