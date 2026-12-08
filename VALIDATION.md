@@ -1,9 +1,26 @@
 # 验证记录
 
 验证日期：2026-12-08
-发布版本：`0.2.35-n1`（服务端/网页 `0.2.35-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
+发布版本：`0.2.36-n1`（服务端/网页 `0.2.36-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.2.36 标题栏、信道名、录音筛选、地区分组、发射线路语义
+
+```text
+PASS: 64 Python tests (test_radio) + 11 (test_signal_monitor)
+PASS: Node page checks (region field, name budget, IME guard, recording filter, no paging, bar plinth)
+PASS: Playwright 390x844 render: optgroups 家里/公司, name clamp 6 chars -> 5 chars (10/10 字节), filter 4 -> 2 rows
+PASS: N1 live: region write ok and persisted in data/channel_regions.json; snapshot exposes regions at root
+PASS: deployed 0.2.36-n1, gateway connected/ready, tailscale online
+```
+
+- 名称：固件 GB18030 固定 10 字节（=5 汉字或 10 ASCII），页面实时显示字节预算并截断；`isComposing` 期间不截断，避免打断中文输入法。
+- 录音：去掉下拉加载提示，一次渲染全部（保留上限 200 条）；标题右侧新增信道筛选。
+- APRS：确认 `monitor.frequency=144.640`、`enabled=true`、`available=true`；该值只是**频率标注**，识别的是当前接收音频，电台不会自动调到 144.640（文案已改，原“监听频率”有误导）。
+- 地区：存 N1 侧 `data/channel_regions.json`，不写电台；信道上“改了即存”。
+- “修改信道并切换”：已改为切到**当前发射线路**的槽位（双守 B 时写 B 槽），另一槽与 `selected_vfo` 不动；原实现固定写 A 槽。
+- 现场待确认：手机滚动时标签栏是否还透字；中文/英文/数字混输是否顺手；录音筛选切换是否即时。
 
 ## 0.2.35 录音列表不再阻塞音频 + 保留策略
 
