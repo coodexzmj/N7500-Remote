@@ -1,9 +1,23 @@
 # 验证记录
 
 验证日期：2026-12-08
-发布版本：`0.2.40-n1`（服务端/网页 `0.2.40-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
+发布版本：`0.2.41-n1`（服务端/网页 `0.2.41-n1`，安卓 APK `0.2.5-n1` / versionCode 7）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.2.41 VCClient 变声 / SSTV 收发 / 本地预设移除
+
+```text
+PASS: 64 Python tests + 11 signaling + Node checks (voice assertions rewritten for VCClient)
+PASS: deployed 0.2.41-n1; live page carries sstvInline/vcUrl/sstvRxCard and no natural-voice reference
+PASS: worklet txbypass path unit-verified via script syntax + integration page render
+```
+
+- **VCClient 变声**：状态页新增 VCClient 卡（地址/采样率/启用/测试）。工作流：PTT 时 worklet 以 `txbypass` 上行裸 16 kHz PCM → 页面按 80 ms 批量 POST `/test`（base64 int16）→ 回传音频双向重采样 → 以 16 kHz PCM 帧回注上行。失败自动回退原声，连续 25 次失败自动停用。**需要 VCClient 端允许跨域**；测试按钮报告具体失败原因。
+- **本地预设移除**：TD-PSOLA 引擎、12 个预设、natural-voice.js 引用全部删除（node 断言改为“必须不出现”）。
+- **SSTV 发射**：第 4 个发射模式；相册选图 → 居中裁剪到模式分辨率 → VIS 头 + Robot36/Martin M1/M2/Scottie 1/2 编码 → 32 kHz PCM 流式发射。PTT 上限 60→200 秒。
+- **SSTV 接收**：状态页新增接收卡：检测 1900/1200 引导序列与 VIS 头（含偶校验），缓冲整幅音频后按模式时序逐线解码到画布；支持同 5 种模式。质量定位为业余级（零交叉鉴频）。
+- 现场待确认：VCClient 实机转换（需在 PC 启动 VCClient 并加载 RVC 模型）；SSTV 实际收发对齐（首次使用可能有斜调，用同步脉冲自动纠正）。
 
 ## 0.2.40 地图修复 / APRS 守候开关 / 摩尔斯发射 / 页签去遮挡
 
