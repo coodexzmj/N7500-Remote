@@ -1538,6 +1538,11 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     async def natural_voice(request):
         return web.FileResponse(ROOT / 'static' / 'natural-voice.js', headers={'Cache-Control':'no-cache'})
 
+    async def keytest_page(request):
+        # Diagnostic page: proves whether a Bluetooth page-turner actually
+        # reaches a web page on this phone, before building anything on it.
+        return web.FileResponse(ROOT / 'static' / 'keytest.html', headers={'Cache-Control':'no-cache'})
+
     async def lifetime(app):
         task = asyncio.create_task(radio.watchdog())
         lease_task = asyncio.create_task(radio.lease_loop())
@@ -1570,6 +1575,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app.router.add_get('/local-webview', local_webview)
     app.router.add_get('/pcm-worklet.js', worklet)
     app.router.add_get('/natural-voice.js', natural_voice)
+    app.router.add_get('/keytest', keytest_page)
     app.router.add_post('/login', login)
     app.router.add_get('/api/system', system_status)
     app.router.add_post('/api/settings/tx', update_tx)

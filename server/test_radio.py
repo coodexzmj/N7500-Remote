@@ -11,7 +11,7 @@ import unittest
 import wave
 from aiohttp import ClientSession, CookieJar, WSMsgType
 from aiohttp.test_utils import TestServer
-from app import create_app, Radio
+from app import create_app, Radio, SERVER_VERSION
 from audio import SbcEncoder, SbcDecoder, Recorder, RATE
 from transcribe import Transcriber
 from streaming import AudioSubscriber,VoiceEncoder
@@ -997,7 +997,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertTrue(data['server']['online'])
-        self.assertEqual(data['server']['version'], '0.3.1-n1')
+        self.assertEqual(data['server']['version'], SERVER_VERSION)
         self.assertEqual(data['server']['lan_url'], 'http://127.0.0.1:8081')
         self.assertFalse(data['gateway']['connected'])
         self.assertTrue(data['radio']['recording'])
