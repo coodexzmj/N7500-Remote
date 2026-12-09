@@ -1,7 +1,7 @@
 # 交接文档
 
-更新日期：2026-12-09 13:10
-当前版本：**`0.3.3-n1`**（服务端/网页 `0.3.3-n1`；网关应用仍是 `0.3.1-n1` / versionCode 9，本轮未改 APK）
+更新日期：2026-12-09 13:30
+当前版本：**`0.3.4-n1`**（服务端/网页 `0.3.4-n1`；网关应用仍是 `0.3.1-n1` / versionCode 9，本轮未改 APK）
 
 ---
 
@@ -22,13 +22,13 @@ VR-N7500 ──蓝牙──▶ 安卓设备
 
 | 项 | 值 |
 | --- | --- |
-| 服务端版本 | `0.3.3-n1`（`/api/system` 回读） |
+| 服务端版本 | `0.3.4-n1`（`/api/system` 回读） |
 | 网关 | `connected / ready = True / True` |
 | 电台 | 已连接，`ptt_active=false`，`tx_enabled=true` |
 | Tailscale | online，Serve 开启，`https://n7500-n1.tail7f8d52.ts.net/` 返回 200 |
 | 网关应用 | `0.3.1-n1`（versionCode 9），首页显示「蓝牙与服务器已连接」；服务端卡显示「运行中 · 127.0.0.1:8081」 |
 | 开机自启 | 网关应用内「开机自动启动服务端」**已开启** |
-| 最近备份 | `/data/n7500-server/backups/pre-0.3.3-n1-20261209-130334`（18 文件，SHA-256 全一致） |
+| 最近备份 | `/data/n7500-server/backups/pre-0.3.4-n1-20261209-132033`（18 文件，SHA-256 全一致） |
 
 > **关闭电脑不影响这套系统**：服务端与网关都跑在那台安卓设备上，PC 只是部署工具。
 
@@ -82,7 +82,16 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 
 > 仓库**不提交** `.env`、证书、APK 签名材料。
 
-## 5. 本轮（0.3.3）做了什么
+## 5. 本轮（0.3.4）做了什么
+
+**修掉「结束音从不响、第二次起没有开始音」**
+
+- 根因：`release()` 在松手瞬间就把本地 `active` 置 false，服务端 `ptt:false` 到达时 `wasActive` 已是 false，结束音判断 `!active && wasActive` 永远为假；同时 `pttCueOn` 卡在 true，把后续 start 全去重掉了。
+- 修法：提示音不再看 `wasActive`，`ptt:true` → start、`ptt:false` → end，去重交给 `pttCue()` 内部状态机。
+- 加固：`playPttCue()` 在 context 非 running 时 `resume()` + 120 ms 后再排音符（iOS 松手会切音频会话）。
+- 回归：`node work/ptt_cue_volume_test.cjs` 13 项，含两轮真实时序与 suspend 场景。
+
+## 5a. 上一轮（0.3.3）做了什么
 
 **发射提示音 + 接收音量 200%**
 
@@ -91,7 +100,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 接收音量滑杆 0–200%，>100% 显示「增强」；`DynamicsCompressor` 限幅（−4 dB / 12:1）防削波。
 - 测试：`node work/ptt_cue_volume_test.cjs`（11 项）、`node work/volume_live.cjs <CONTROL_TOKEN>`（线上 5 项）。
 
-## 5a. 上一轮（0.3.2）做了什么
+## 5b. 上一轮（0.3.2）做了什么
 
 **网页后台释放麦克风与扬声器**：
 
@@ -101,7 +110,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 关掉开关即恢复旧行为（后台继续收听）。
 - 测试：`work/bg_release_test.cjs`（本地 15 项）、`work/bg_release_live.cjs`（线上 6 项，第一参数传 `CONTROL_TOKEN`）。
 
-## 5b. 上一轮（0.3.0 → 0.3.1）做了什么
+## 5c. 上一轮（0.3.0 → 0.3.1）做了什么
 
 1. **0.3.0 首个发布包**：版本统一、`dist/` 产物、`deploy/make-release.sh`、`docs/INSTALL.md` + `docs/FEATURES.md`。
 2. **文档术语统一**：全部说明改为「一台安卓设备」，不再区分手机 / N1 盒子。
@@ -136,6 +145,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 | **0.3.1** | 网关应用内管理服务端（启停 / 日志 / 开机自启） |
 | **0.3.2** | 网页切后台自动释放麦克风与扬声器（可开关） |
 | **0.3.3** | 发射起止提示音、接收音量 200% + 软限幅 |
+| **0.3.4** | 修复提示音时序（结束音丢失 / 只响第一次） |
 
 ## 8. 建议的下一步
 

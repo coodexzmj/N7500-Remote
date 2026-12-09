@@ -155,7 +155,7 @@ assert.match(html, /id="rxVolume"[^>]*max="200"/, 'receive volume must reach 200
 assert.match(uiScript, /if\(Number\.isFinite\(parsed\)&&parsed>=0&&parsed<=200\)rxVolume=parsed;/, 'a stored 200 percent volume must survive a reload');
 assert.match(uiScript, /function playPttCue\(kind\)\{[\s\S]*?cueGain\|\|context\.destination[\s\S]*?createOscillator\(\)/, 'PTT cues must be synthesised into the cue gain, not the receive chain');
 assert.match(uiScript, /function pttCue\(kind\)\{[\s\S]*?if\(kind==='start'\)\{if\(pttCueOn\)return;pttCueOn=true;\}/, 'a spammed grant must not replay the start cue');
-assert.match(uiScript, /if\(active&&!wasActive\)pttCue\('start'\);[\s\S]{0,80}?else if\(!active&&wasActive\)pttCue\('end'\);/, 'the PTT status message must drive both cues');
+assert.match(uiScript, /if\(active\)pttCue\('start'\);[\s\S]{0,40}?else pttCue\('end'\);/, 'the PTT status message must drive both cues without depending on local active');
 assert.match(uiScript, /limiter=context\.createDynamicsCompressor\(\);[\s\S]*?playbackGain\.connect\(limiter\);[\s\S]*?directGain\.connect\(limiter\);/, 'the 200 percent boost must pass through the limiter');
 assert.match(uiScript,/if\(s\.ready&&s\.tx_enabled&&!pttAutoTried\)\{[\s\S]*?preparePTTAudio\(\)\.catch/,'the page must start PTT prewarm as soon as transmit is ready');
 assert.match(setupBlock,/const captureMode=capture\|\|held\|\|preparingPTT\|\|pttPrepared;[\s\S]*?if\(captureMode\)pauseIOSMediaPlaybackForCapture\(\);[\s\S]*?else prepareIOSMediaPlayback\(\)\.catch/,'capture setup must not start playback media while PTT is prepared or preparing');

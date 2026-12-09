@@ -2922,22 +2922,29 @@ async function testSpeaker(){
 function playPttCue(kind){
   // Two short sine notes: rising means the radio granted PTT, falling means the
   // transmission is over. Synthesised on the spot, so there is no asset to load.
-  if(!context||context.state!=='running')return;
-  const target=cueGain||context.destination,now=context.currentTime;
-  const notes=kind==='start'
-    ?[[740,0,.085],[1180,.075,.1]]
-    :[[1180,0,.085],[740,.075,.13]];
-  for(const [freq,offset,length] of notes){
-    const at=now+offset,osc=context.createOscillator(),env=context.createGain();
-    osc.type='sine';osc.frequency.value=freq;
-    env.gain.setValueAtTime(0,at);
-    env.gain.linearRampToValueAtTime(1,at+.008);
-    env.gain.setValueAtTime(1,at+Math.max(.01,length-.02));
-    env.gain.linearRampToValueAtTime(0,at+length);
-    osc.connect(env);env.connect(target);
-    osc.start(at);osc.stop(at+length+.01);
-    osc.onended=()=>{try{env.disconnect();}catch(error){}};
-  }
+  if(!context)return;
+  const schedule=()=>{
+    const target=cueGain||context.destination,now=context.currentTime;
+    const notes=kind==='start'
+      ?[[740,0,.085],[1180,.075,.1]]
+      :[[1180,0,.085],[740,.075,.13]];
+    for(const [freq,offset,length] of notes){
+      const at=now+offset,osc=context.createOscillator(),env=context.createGain();
+      osc.type='sine';osc.frequency.value=freq;
+      env.gain.setValueAtTime(0,at);
+      env.gain.linearRampToValueAtTime(1,at+.008);
+      env.gain.setValueAtTime(1,at+Math.max(.01,length-.02));
+      env.gain.linearRampToValueAtTime(0,at+length);
+      osc.connect(env);env.connect(target);
+      osc.start(at);osc.stop(at+length+.01);
+      osc.onended=()=>{try{env.disconnect();}catch(error){}};
+    }
+  };
+  if(context.state==='running'){schedule();return;}
+  // Releasing PTT flips the iOS audio session back to playback, which
+  // interrupts the context for a moment; resume and let the switch settle
+  // instead of dropping the end tone.
+  context.resume().then(()=>setTimeout(schedule,120)).catch(()=>{});
 }
 function pttCue(kind){
   // ptt_end and ptt(active:false) both close a transmission; only one tone.
@@ -3444,8 +3451,11 @@ function connect(){
     else if(data.type==='ptt'){
       if(data.active&&!held){send({type:'ptt_stop'});return;}
       const wasActive=active;active=data.active;node?.port.postMessage({type:'tx',active});
-      if(active&&!wasActive)pttCue('start');
-      else if(!active&&wasActive)pttCue('end');
+      // Do not gate the cues on wasActive: release() clears `active` locally the
+      // moment the finger lifts, so the server's ptt:false always arrives with
+      // wasActive already false and the end tone would never play.
+      if(active)pttCue('start');
+      else pttCue('end');
       $('ptt').classList.toggle('on',active);$('ptt').textContent=active?'正在讲话 · 松开结束':'按住讲话 · PTT';
       if(active)message('PTT 已授予');
       else if(lastPttEndReason){message(lastPttEndReason.startsWith('发射已结束')?lastPttEndReason:'发射已结束：'+lastPttEndReason,true);lastPttEndReason=null;}
