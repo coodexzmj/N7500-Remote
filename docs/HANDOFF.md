@@ -158,7 +158,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 加固：`playPttCue()` 在 context 非 running 时 `resume()` + 120 ms 后再排音符（iOS 松手会切音频会话）。
 - 回归：`node work/ptt_cue_volume_test.cjs` 13 项，含两轮真实时序与 suspend 场景。
 
-## 5a. 上一轮（0.3.3）做了什么
+## 5h. 上一轮（0.3.3）做了什么
 
 **发射提示音 + 接收音量 200%**
 
@@ -167,7 +167,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 接收音量滑杆 0–200%，>100% 显示「增强」；`DynamicsCompressor` 限幅（−4 dB / 12:1）防削波。
 - 测试：`node work/ptt_cue_volume_test.cjs`（11 项）、`node work/volume_live.cjs <CONTROL_TOKEN>`（线上 5 项）。
 
-## 5d. 上一轮（0.3.2）做了什么
+## 5i. 上一轮（0.3.2）做了什么
 
 **网页后台释放麦克风与扬声器**：
 
@@ -177,7 +177,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 关掉开关即恢复旧行为（后台继续收听）。
 - 测试：`work/bg_release_test.cjs`（本地 15 项）、`work/bg_release_live.cjs`（线上 6 项，第一参数传 `CONTROL_TOKEN`）。
 
-## 5e. 上一轮（0.3.0 → 0.3.1）做了什么
+## 5j. 上一轮（0.3.0 → 0.3.1）做了什么
 
 1. **0.3.0 首个发布包**：版本统一、`dist/` 产物、`deploy/make-release.sh`、`docs/INSTALL.md` + `docs/FEATURES.md`。
 2. **文档术语统一**：全部说明改为「一台安卓设备」，不再区分手机 / N1 盒子。
