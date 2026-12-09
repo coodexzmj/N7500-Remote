@@ -1,9 +1,21 @@
 # 验证记录
 
 验证日期：2026-12-09
-发布版本：`0.3.7-n1`（服务端/网页 `0.3.7-n1`，安卓 APK 仍为 `0.3.1-n1` / versionCode 9）
+发布版本：`0.3.8-n1`（服务端/网页 `0.3.8-n1`，安卓 APK 仍为 `0.3.1-n1` / versionCode 9）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.3.8 摩尔斯/SSTV 发码握手
+
+```text
+PASS: 本地 Playwright 8/8：只发一次 ptt_start、实际发出 112 帧码音、末尾只松一次 PTT、按钮回到「发射」
+PASS: 服务端不授权时不发任何码音、明确报错、仍释放 PTT
+PASS: 无 pageerror
+PASS: Node 页面断言全过（含新增的 expectingPttGrant / active&&held 检查）
+PASS: Python 80 项
+PASS: 线上 0.3.8-n1：expectingPttGrant=5 处、旧取消逻辑=0、SSTV 走 waitForPttGrant
+NOT VERIFIED: 真机射频发射（需用户手动按 PTT）
+```
 
 ## 0.3.7 摩尔斯尾音与碎片
 

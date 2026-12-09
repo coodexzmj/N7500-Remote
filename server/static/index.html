@@ -1577,6 +1577,7 @@ function applyRxVolume(){
 let commandPending=false,lastOperation='',powerOptionsKey='',channelFormDirty=false,channelFormKey='',audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0,txPressure=0,txSkipping=false,lastPttEndReason=null;
 let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,playStatsAt=0,audioDeliveryError='';
 let pttCueOn=false;
+let expectingPttGrant=false;
 let systemState=null,systemTimer=null,lastSystemError='',systemLoadBusy=false,tsBusy=false,tailscaleLoginUrl='';
 let pendingDeleteChannel=null;
 let recordingFilesByName=new Map(),recordingOrder=[],recordingMessageNodes=new Map(),recordingDays=new Map();
@@ -1784,15 +1785,20 @@ function stopMorseTransmit(){
   const button=$('pttTextSend');
   if(button){button.disabled=false;button.textContent='发射';}
 }
-async function waitForPttGrant(timeout=2500){
+async function waitForPttGrant(timeout=4000){
   // A fixed 180 ms guess was too short on a slow arm: frames went out while the
   // radio was still keying, and the first character never made it on air.
-  const started=performance.now();
-  while(performance.now()-started<timeout){
-    if(active)return true;
-    await new Promise(resolve=>setTimeout(resolve,50));
-  }
-  return false;
+  // The server itself waits up to 2 s for the gateway to arm, so allow for that
+  // plus network round trips.
+  expectingPttGrant=true;
+  try{
+    const started=performance.now();
+    while(performance.now()-started<timeout){
+      if(active)return true;
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    return false;
+  }finally{expectingPttGrant=false;}
 }
 async function transmitMorse(text){
   if(!text){message('请先输入要发射的字母或数字。',true);return;}
@@ -1811,7 +1817,7 @@ async function transmitMorse(text){
     if(seconds>55){message('电码约 '+Math.round(seconds)+' 秒，超过 55 秒上限，请缩短文本。',true);return;}
     if(bytes.byteLength%2)throw Error('音频帧长度无效');
     send({type:'ptt_start'});
-    if(!await waitForPttGrant(2500)){
+    if(!await waitForPttGrant()){
       stopMorseTransmit();try{send({type:'ptt_stop'});}catch(error){}
       message('电台没有及时进入发射状态，电码未发送。',true);
       return;
@@ -1962,7 +1968,10 @@ async function transmitSstv(){
     const seconds=bytes.length/2/32000;
     if(seconds>195)throw Error('SSTV 音频过长（'+Math.round(seconds)+' 秒）');
     send({type:'ptt_start'});
-    await new Promise(resolve=>setTimeout(resolve,180));
+    if(!await waitForPttGrant()){
+      try{send({type:'ptt_stop'});}catch(error){}
+      throw Error('电台没有及时进入发射状态，SSTV 未发送');
+    }
     let offset=0;
     sstvSetSending(true);
     message('正在发送 SSTV，约 '+Math.round(seconds)+' 秒；可点「停止发射」随时中止。');
@@ -3115,17 +3124,25 @@ function connect(){
       held=false;cleanupVoiceEffect();
     }
     else if(data.type==='ptt'){
-      if(data.active&&!held){send({type:'ptt_stop'});return;}
-      const wasActive=active;active=data.active;node?.port.postMessage({type:'tx',active});
+      // Morse and SSTV ask for PTT without holding the button, so a grant inside
+      // that window is expected. Treating it as a stray grant cancelled it on the
+      // very first frame and the tone/data never went out.
+      if(data.active&&!held&&!expectingPttGrant){send({type:'ptt_stop'});return;}
+      const wasActive=active;active=data.active;
+      // Only a held button opens the microphone: Morse/SSTV key the radio without
+      // capture, and capture there would mix room noise into the code.
+      node?.port.postMessage({type:'tx',active:active&&held});
       // Do not gate the cues on wasActive: release() clears `active` locally the
       // moment the finger lifts, so the server's ptt:false always arrives with
       // wasActive already false and the end tone would never play.
       if(active)pttCue('start');
       else pttCue('end');
-      $('ptt').classList.toggle('on',active);$('ptt').textContent=active?'正在讲话 · 松开结束':'按住讲话 · PTT';
-      if(active)message('PTT 已授予');
-      else if(lastPttEndReason){message(lastPttEndReason.startsWith('发射已结束')?lastPttEndReason:'发射已结束：'+lastPttEndReason,true);lastPttEndReason=null;}
-      else message('PTT 已结束');
+      if(!expectingPttGrant){
+        $('ptt').classList.toggle('on',active);$('ptt').textContent=active?'正在讲话 · 松开结束':'按住讲话 · PTT';
+        if(active)message('PTT 已授予');
+        else if(lastPttEndReason){message(lastPttEndReason.startsWith('发射已结束')?lastPttEndReason:'发射已结束：'+lastPttEndReason,true);lastPttEndReason=null;}
+        else message('PTT 已结束');
+      }
       setHeaderTx(radioState?.tx_enabled,active);
       if(!active){held=false;cleanupVoiceEffect();if(wasActive)scheduleRecordingRefresh();}
       updateVoiceControl();
