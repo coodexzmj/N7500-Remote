@@ -1,9 +1,24 @@
 # 验证记录
 
-验证日期：2026-12-08
-发布版本：`0.3.1-n1`（服务端/网页 `0.3.1-n1`，安卓 APK `0.3.1-n1` / versionCode 9）
+验证日期：2026-12-09
+发布版本：`0.3.2-n1`（服务端/网页 `0.3.2-n1`，安卓 APK 仍为 `0.3.1-n1` / versionCode 9）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.3.2 网页后台释放麦克风与扬声器
+
+```text
+PASS: 本地 Chromium（模拟麦克风）— 开始收听 → context.state=running、音频 socket=1、麦克风 track=live
+PASS: 页面转 hidden → bgAudioReleased=true、context.state=suspended、socket=null、麦克风 track 全部停止、pttPrepared=false
+PASS: 回到 visible → released=false、context.state=running、音频 socket 重新连接（无需刷新）
+PASS: 关闭「后台释放音频」后转 hidden → context 仍 running、socket 保持连接
+PASS: 开关状态跨刷新持久化（localStorage n7500.backgroundRelease）
+PASS: 线上 0.3.2-n1（https://n7500-n1.tail7f8d52.ts.net）同一流程 6/6，无 pageerror
+PASS: Node 页面断言 4 条新增项全过；Python 75 项全过
+```
+
+- 说明：Playwright 无法让真实标签页进入 hidden（每个 page 独立窗口且始终保持可见），测试用重定义 `document.hidden` + 触发 `visibilitychange` 的方式走同一条处理路径；真实浏览器的可见性事件由内核保证。
+- 尚未闭环：真机（iPhone Safari / Android Chrome）切 App 后长于 1 分钟再回来，iOS 偶发要求一次点触才能恢复播放（既有的自动播放策略限制，沿用 pointerdown 兜底）。
 
 ## 0.3.1 网关应用内管理服务端
 

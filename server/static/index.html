@@ -1357,6 +1357,16 @@ html,body{overflow-y:auto;overflow-x:hidden}
         <div class="audio-level-track" aria-hidden="true"><div id="audioLevelBar"></div></div>
       </div>
       <p class="audio-hint" id="audioHint">首次按 PTT 会自动开启接收。iPhone 的侧边静音拨片和媒体音量会影响网页声音；网页内音量在控制页底部调节，只影响本机收听。</p>
+      <div class="switch-row" style="margin-top:12px">
+        <div class="switch-copy">
+          <div class="switch-title">后台释放音频</div>
+          <p>网页切到后台时关闭麦克风与扬声器占用，回到页面自动恢复接收</p>
+        </div>
+        <label class="switch" for="bgRelease">
+          <input type="checkbox" id="bgRelease" checked>
+          <span class="switch-track"></span>
+        </label>
+      </div>
       <div class="settings-note">音质选择只影响网页收听，录音保留原始格式。网页所在手机或电脑才是麦克风来源。</div>
     </article>
 
@@ -1536,6 +1546,11 @@ try{
   const parsed=stored===null?NaN:Number(stored);
   if(Number.isFinite(parsed)&&parsed>=0&&parsed<=100)rxVolume=parsed;
 }catch(error){}
+// Background release: a hidden tab must hand the microphone and the speaker
+// back to the system, otherwise the phone keeps a media session open and the
+// battery drains while nobody can hear anything.
+let bgAudioRelease=true,bgAudioReleased=false;
+try{if(localStorage.getItem('n7500.backgroundRelease')==='0')bgAudioRelease=false;}catch(error){}
 function applyRxVolume(){
   // The worklet path stays silent on Apple mobile: iOS plays through the
   // per-packet direct chain, so one shared gain node per path avoids echo.
@@ -2177,6 +2192,7 @@ $('channel').addEventListener('change',()=>{
 });
 function audioEngineLabel(){
   const state=context?.state;
+  if(bgAudioReleased)return '后台已释放';
   if(!state)return '未启动';
   if(isAppleMobile()&&preparingPTT)return '正在准备麦克风';
   if(isAppleMobile()&&awaitingCapture)return '正在申请麦克风';
@@ -2377,6 +2393,27 @@ function stopAudio(){
   if(old)old.close();
   stopDirectPlayback();
   node?.port.postMessage({type:'listen',active:false});drawAudioInfo();
+}
+function suspendAudioForBackground(){
+  if(!bgAudioRelease||bgAudioReleased)return;
+  bgAudioReleased=true;
+  // A transmission cannot survive the page going invisible: the operator can no
+  // longer see the PTT state, and the microphone must be handed back at once.
+  if(held||starting)release({discardPreparation:true});
+  discardPTTPreparation();          // stops mic tracks and the capture graph
+  stopDirectPlayback();
+  if(iosWarmup&&!iosWarmup.paused){try{iosWarmup.pause();}catch(error){}}
+  stopAudio();                      // no audio traffic while hidden
+  if(context&&context.state==='running')context.suspend().catch(()=>{});
+  drawAudioInfo();
+}
+function restoreAudioAfterBackground(){
+  if(!bgAudioReleased)return;
+  bgAudioReleased=false;
+  if(!listening)return;
+  ensureAudioRunning().catch(()=>{});
+  if(!audioWS||audioWS.readyState>1)connectAudio();
+  drawAudioInfo();
 }
 function connectAudio(resetStats=true){
   stopAudio();if(!listening||!node)return;
@@ -2634,9 +2671,14 @@ $('ptt').onpointerdown=press;
 ['pointerup','pointercancel','lostpointercapture'].forEach(event=>$('ptt').addEventListener(event,()=>release()));
 window.addEventListener('pointerup',()=>{if(held)release();});
 window.addEventListener('blur',()=>{if(held)release();});
-window.addEventListener('pagehide',()=>release({discardPreparation:true}));
+window.addEventListener('pagehide',()=>{release({discardPreparation:true});suspendAudioForBackground();});
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){release({discardPreparation:true});return;}
+  if(document.hidden){
+    release({discardPreparation:true});
+    suspendAudioForBackground();
+    return;
+  }
+  restoreAudioAfterBackground();
   if(pttAutoTried&&!pttPrepared&&!pttPrepareError)preparePTTAudio().catch(()=>{});
   if(listening){ensureAudioRunning();if(!audioWS||audioWS.readyState>1)connectAudio();}
 });
@@ -3781,6 +3823,13 @@ $('rxVolume').addEventListener('input',event=>{
   rxVolume=Number(event.target.value);
   try{localStorage.setItem('n7500.rxVolume',String(rxVolume));}catch(error){}
   applyRxVolume();
+});
+$('bgRelease').checked=bgAudioRelease;
+$('bgRelease').addEventListener('change',event=>{
+  bgAudioRelease=event.target.checked;
+  try{localStorage.setItem('n7500.backgroundRelease',bgAudioRelease?'1':'0');}catch(error){}
+  if(bgAudioRelease){if(document.hidden)suspendAudioForBackground();}
+  else restoreAudioAfterBackground();
 });
 applyRxVolume();
 applyPttMode();

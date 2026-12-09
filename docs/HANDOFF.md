@@ -1,7 +1,7 @@
 # 交接文档
 
-更新日期：2026-12-08 22:57
-当前版本：**`0.3.1-n1`**（服务端/网页 `0.3.1-n1`，网关应用 `0.3.1-n1` / versionCode 9）
+更新日期：2026-12-09 12:30
+当前版本：**`0.3.2-n1`**（服务端/网页 `0.3.2-n1`；网关应用仍是 `0.3.1-n1` / versionCode 9，本轮未改 APK）
 
 ---
 
@@ -22,13 +22,13 @@ VR-N7500 ──蓝牙──▶ 安卓设备
 
 | 项 | 值 |
 | --- | --- |
-| 服务端版本 | `0.3.1-n1`（`/api/system` 回读） |
+| 服务端版本 | `0.3.2-n1`（`/api/system` 回读） |
 | 网关 | `connected / ready = True / True` |
 | 电台 | 已连接，`ptt_active=false`，`tx_enabled=true` |
 | Tailscale | online，Serve 开启，`https://n7500-n1.tail7f8d52.ts.net/` 返回 200 |
 | 网关应用 | `0.3.1-n1`（versionCode 9），首页显示「蓝牙与服务器已连接」；服务端卡显示「运行中 · 127.0.0.1:8081」 |
 | 开机自启 | 网关应用内「开机自动启动服务端」**已开启** |
-| 最近备份 | `/data/n7500-server/backups/pre-0.3.1-n1-20261208-225250` |
+| 最近备份 | `/data/n7500-server/backups/pre-0.3.2-n1-20261209-121657`（17 文件，SHA-256 全一致） |
 
 > **关闭电脑不影响这套系统**：服务端与网关都跑在那台安卓设备上，PC 只是部署工具。
 
@@ -82,7 +82,17 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 
 > 仓库**不提交** `.env`、证书、APK 签名材料。
 
-## 5. 本轮（0.3.0 → 0.3.1）做了什么
+## 5. 本轮（0.3.2）做了什么
+
+**网页后台释放麦克风与扬声器**：
+
+- 「收听音频」卡片新增开关（默认开启，`localStorage` 键 `n7500.backgroundRelease`）。
+- 页面 `hidden` 时：结束发射 → `discardPTTPreparation()` 停麦克风 track → 清 iPhone 直推节点 → 暂停 iOS 静音保活音频 → 关音频 WebSocket → `AudioContext.suspend()`。
+- 页面可见时：`ensureAudioRunning()` + `connectAudio()` 自动恢复，无需刷新；诊断面板显示「后台已释放」。
+- 关掉开关即恢复旧行为（后台继续收听）。
+- 测试：`work/bg_release_test.cjs`（本地 15 项）、`work/bg_release_live.cjs`（线上 6 项，第一参数传 `CONTROL_TOKEN`）。
+
+## 5b. 上一轮（0.3.0 → 0.3.1）做了什么
 
 1. **0.3.0 首个发布包**：版本统一、`dist/` 产物、`deploy/make-release.sh`、`docs/INSTALL.md` + `docs/FEATURES.md`。
 2. **文档术语统一**：全部说明改为「一台安卓设备」，不再区分手机 / N1 盒子。
@@ -115,9 +125,11 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 | 0.2.42–0.2.46 | 全页签滚动、面板归位、电码输入框修复、SSTV 引擎恢复、停止发射 |
 | **0.3.0** | 首个完整发布包 + 安装/功能文档 + 术语统一 |
 | **0.3.1** | 网关应用内管理服务端（启停 / 日志 / 开机自启） |
+| **0.3.2** | 网页切后台自动释放麦克风与扬声器（可开关） |
 
 ## 8. 建议的下一步
 
+- 真机（手机）切 App 数分钟后返回，确认自动恢复收听；iOS 若只出画面没声音，点一下页面即可（自动播放策略）。
 - 真机断电重启一次，确认「开机自启」按 服务端 → 网关 的顺序拉起（目前只验证了手动启停）。
 - 现场验证 SSTV 实收质量与 APRS 报文（守候需在 144.640，可用 APRS 页开关一键设置）。
 - 若继续"完全合并"：B) Kotlin 重写服务端（重、风险高）；C) Chaquopy 内嵌 Python（中等，包体 +40–60 MB）。

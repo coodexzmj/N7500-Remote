@@ -146,7 +146,11 @@ assert.ok(pressBlock.indexOf('await ensureAudioRunning(true)')<pressBlock.indexO
 assert.match(releaseBlock,/cleanupVoiceEffect\(\);[\s\S]*?if\(discardPreparation\)discardPTTPreparation\(\);/,'normal release must tear down the TX graph but preserve the prepared microphone');
 assert.doesNotMatch(releaseBlock,/stopPreparedMic\(\)/,'normal release must not stop the prepared microphone');
 assert.match(uiScript,/\['pointerup','pointercancel','lostpointercapture'\]\.forEach\(event=>\$\('ptt'\)\.addEventListener\(event,\(\)=>release\(\)\)\);/,'pointer events must not pass Event objects into release options');
-assert.match(uiScript,/if\(document\.hidden\)\{release\(\{discardPreparation:true\}\);return;\}/,'hiding the page must release PTT and stop the prepared microphone');
+assert.match(uiScript,/if\(document\.hidden\)\{[\s\S]{0,120}?release\(\{discardPreparation:true\}\);[\s\S]{0,120}?return;/,'hiding the page must release PTT and stop the prepared microphone');
+assert.match(html, /id="bgRelease"[^>]*checked/, 'the receive card must offer the background-release switch');
+assert.match(uiScript, /function suspendAudioForBackground\(\)\{[\s\S]*?discardPTTPreparation\(\)[\s\S]*?context\.suspend\(\)/, 'background release must stop the microphone and suspend the speaker');
+assert.match(uiScript, /function restoreAudioAfterBackground\(\)\{[\s\S]*?connectAudio\(\)/, 'returning to the page must reconnect the audio socket');
+assert.match(uiScript, /localStorage\.setItem\('n7500\.backgroundRelease'/, 'the background-release preference must persist across reloads');
 assert.match(uiScript,/if\(s\.ready&&s\.tx_enabled&&!pttAutoTried\)\{[\s\S]*?preparePTTAudio\(\)\.catch/,'the page must start PTT prewarm as soon as transmit is ready');
 assert.match(setupBlock,/const captureMode=capture\|\|held\|\|preparingPTT\|\|pttPrepared;[\s\S]*?if\(captureMode\)pauseIOSMediaPlaybackForCapture\(\);[\s\S]*?else prepareIOSMediaPlayback\(\)\.catch/,'capture setup must not start playback media while PTT is prepared or preparing');
 assert.match(uiScript,/function scheduleRecordingToBottom\(\)[\s\S]*?requestAnimationFrame\(\(\)=>requestAnimationFrame\(scrollRecordingToBottom\)\)/,'recording tab must schedule a post-layout scroll');
