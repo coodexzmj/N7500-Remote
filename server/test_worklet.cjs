@@ -189,7 +189,7 @@ assert.match(html, /<article class="card status-hero">[\s\S]*?class="live-status
 assert.match(html, /\.live-status-line\.status-line-sub\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)\}/, 'Live radio status must keep two adaptive rows with four secondary statuses');
 assert.match(html, /id="headerListen"><span class="dot"><\/span><span>接收准备中<\/span>/, 'listening status must start with a reconnect-ready label');
 assert.match(uiScript, /\$\('dualWatch'\)\.onclick=\(\)=>\{[\s\S]*?send\(\{type:'dual_watch',enabled:!enabled\}\);/, 'the remote dual-watch button must send the toggle command');
-assert.match(html, /\.theme-toggle\{[\s\S]*?bottom:calc\(14px \+ env\(safe-area-inset-bottom\)\);[\s\S]*?top:auto;/, 'the day/night button must be fixed at the bottom');
+assert.doesNotMatch(html, /\.theme-toggle\{/, 'the floating day/night button must stay removed');
 assert.match(html, /\.app-tabbar\{[\s\S]*?grid-template-columns:repeat\(5,minmax\(0,1fr\)\);/, 'all five tabs must fit one row');
 assert.match(html, /\.app-tab\{[\s\S]*?white-space:nowrap;/, 'tab labels must not wrap on phones');
 assert.match(html, /id="tab-monitor"[^>]*data-tab="monitor"[^>]*aria-controls="panel-monitor"/, 'the APRS/signaling tab must exist');
@@ -293,8 +293,9 @@ assert.ok(uiScript.includes('source=file?.source||null,sourceLabel=recordingSour
 assert.ok(uiScript.includes("file.name+':'+file.size+':'+file.sourceLabel"), 'recording list refreshes must detect source changes');
 assert.ok(recordingBubbleBlock.includes("meta.sourceLabel&&meta.sourceLabel!=='来源未记录'?' · '+meta.sourceLabel:''"), 'recording bubbles must show the channel source');
 assert.doesNotMatch(html, /class="topbar"|N1 网关系统 · 蓝牙电台控制台/, 'the old N7500 title row must stay removed');
-assert.match(html, /id="themeToggle"[^>]*aria-label="切换日夜模式"/, 'the web console must expose a day/night toggle');
-assert.match(uiScript, /THEME_STORAGE_KEY='n7500-theme';[\s\S]*?applyTheme\(next\)/, 'day/night choice must apply immediately and persist in local storage');
+assert.match(html, /id="tab-status"[\s\S]{0,2000}?<span>设置<\/span>/, 'the status tab must be renamed to 设置');
+assert.match(html, /<section class="tab-panel status-panel" id="panel-status"[\s\S]{0,900}?id="themeSwitch"/, 'the day/night switch must live in the settings tab');
+assert.match(uiScript, /THEME_STORAGE_KEY='n7500-theme';[\s\S]*?\$\('themeSwitch'\)\.onchange/, 'day/night choice must apply immediately and persist in local storage');
 assert.match(html, /\.ptt-button\{[\s\S]*?background:linear-gradient\(180deg,#ff4b43,#d70015\)/, 'idle PTT must be red');
 assert.match(html, /\.ptt-button\.on\{[\s\S]*?background:linear-gradient\(180deg,#30d158,#248a3d\)/, 'transmitting PTT must be green');
 assert.match(html, /\.voice-transcript\{/, 'recording bubbles must style transcript text');

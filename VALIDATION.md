@@ -1,9 +1,20 @@
 # 验证记录
 
 验证日期：2026-12-09
-发布版本：`0.3.4-n1`（服务端/网页 `0.3.4-n1`，安卓 APK 仍为 `0.3.1-n1` / versionCode 9）
+发布版本：`0.3.5-n1`（服务端/网页 `0.3.5-n1`，安卓 APK 仍为 `0.3.1-n1` / versionCode 9）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.3.5 日夜切换移入设置页
+
+```text
+PASS: 浮动 #themeToggle 已移除（HTML 与 CSS 均无）
+PASS: 五页签文案 = 控制|信道|APRS|录音|设置
+PASS: 开关位于 panel-status 的「界面显示」卡片；切换 → data-theme=dark、localStorage=n7500-theme=dark
+PASS: 刷新后仍为深色且开关保持开启；再切回浅色正常
+PASS: 线上 0.3.5-n1：themeSwitch=1、themeToggle=0、设置页签存在
+PASS: Node 断言更新通过；Python 75 项
+```
 
 ## 0.3.4 修复发射提示音
 

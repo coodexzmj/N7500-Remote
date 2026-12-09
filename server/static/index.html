@@ -454,14 +454,6 @@ body{
 }
 body::before{display:none}
 .shell{width:min(1180px,calc(100% - 36px));padding:calc(16px + env(safe-area-inset-top)) 0 calc(42px + env(safe-area-inset-bottom))}
-.theme-toggle{
-  position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));top:auto;right:calc(14px + env(safe-area-inset-right));z-index:40;
-  width:42px;height:42px;display:grid;place-items:center;border:1px solid var(--separator);border-radius:50%;
-  background:var(--surface);color:var(--label);backdrop-filter:blur(20px) saturate(160%);
-  -webkit-backdrop-filter:blur(20px) saturate(160%);box-shadow:var(--shadow-soft);font-size:18px;line-height:1;
-}
-.theme-toggle:active{transform:scale(.94)}
-@media (max-width:680px){.theme-toggle{width:39px;height:39px;bottom:calc(11px + env(safe-area-inset-bottom));top:auto;right:calc(10px + env(safe-area-inset-right))}}
 
 .status-hero .live-status-pills{
   display:grid;grid-template-columns:1fr;gap:6px;
@@ -708,7 +700,6 @@ dialog{border-radius:26px}
 }
 @media (max-width:390px){
   .app-tab span{font-size:10px;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-  .theme-toggle{width:37px;height:37px}
   .card{padding:18px}
   .freq{font-size:40px}
 }
@@ -935,7 +926,6 @@ html,body{overflow-y:auto;overflow-x:hidden}
 </head>
 <body>
 <main class="shell">
-<button class="theme-toggle" id="themeToggle" type="button" aria-label="切换日夜模式" title="切换日夜模式">🌙</button>
 <section class="login-view" id="login">
   <div class="login-card">
     <div class="login-emblem" aria-hidden="true">⌁</div>
@@ -971,8 +961,8 @@ html,body{overflow-y:auto;overflow-x:hidden}
       <span>录音</span>
     </button>
     <button class="app-tab" id="tab-status" type="button" role="tab" data-tab="status" aria-selected="false" aria-controls="panel-status" tabindex="-1">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M7 17a5 5 0 1 1 10 0"/><path d="M10 17a2 2 0 1 1 4 0"/><path d="M12 15.5 15.5 9"/></svg>
-      <span>状态</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      <span>设置</span>
     </button>
   </nav>
 
@@ -1292,6 +1282,22 @@ html,body{overflow-y:auto;overflow-x:hidden}
   </section>
 
   <section class="tab-panel status-panel" id="panel-status" role="tabpanel" aria-labelledby="tab-status" hidden>
+  <article class="card" id="appearanceCard">
+    <div class="card-head">
+      <div><div class="card-kicker">Appearance</div><h2 class="card-title">界面显示</h2></div>
+      <span class="tool-safety">保存在本机浏览器</span>
+    </div>
+    <div class="switch-row">
+      <div class="switch-copy">
+        <div class="switch-title">深色模式</div>
+        <p>打开为深色，关闭为浅色；首次打开会跟随系统</p>
+      </div>
+      <label class="switch" for="themeSwitch">
+        <input type="checkbox" id="themeSwitch">
+        <span class="switch-track"></span>
+      </label>
+    </div>
+  </article>
   <article class="card" id="morseSettingsCard">
     <div class="card-head">
       <div><div class="card-kicker">CW TX</div><h2 class="card-title">电码发射参数</h2></div>
@@ -1513,7 +1519,7 @@ function systemTheme(){return window.matchMedia&&window.matchMedia('(prefers-col
 function applyTheme(theme){
   document.documentElement.dataset.theme=theme;
   const meta=document.getElementById('themeColorMeta');if(meta)meta.content=theme==='dark'?'#000000':'#f2f2f7';
-  const button=$('themeToggle');if(button)button.textContent=theme==='dark'?'☀️':'🌙';
+  const box=$('themeSwitch');if(box)box.checked=theme==='dark';
 }
 function initTheme(){
   let theme=systemTheme();
@@ -1525,8 +1531,8 @@ function initTheme(){
   });
 }
 initTheme();
-$('themeToggle').onclick=()=>{
-  const next=document.documentElement.dataset.theme==='dark'?'light':'dark';
+$('themeSwitch').onchange=event=>{
+  const next=event.target.checked?'dark':'light';
   applyTheme(next);
   try{localStorage.setItem(THEME_STORAGE_KEY,next);}catch(error){}
 };
