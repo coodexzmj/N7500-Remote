@@ -3797,15 +3797,8 @@ async function playMorseSidetone(bytes){
   try{
     if(!morsePreviewContext)morsePreviewContext=new Ctor();
     await morsePreviewContext.resume();
-    const frames=bytes.byteLength/2;
-    const buffer=morsePreviewContext.createBuffer(1,frames,32000);
-    const channel=buffer.getChannelData(0);
-    for(let i=0;i<frames;i++){
-      const value=bytes[i*2]|(bytes[i*2+1]<<8);
-      channel[i]=value/32768;
-    }
     const source=morsePreviewContext.createBufferSource();
-    source.buffer=buffer;
+    source.buffer=morsePcmToBuffer(bytes);
     source.connect(morsePreviewContext.destination);
     source.start();
     morseSidetoneNodes=[source];
@@ -3817,25 +3810,23 @@ async function playMorseCode(code){
   if(typeof Ctor!=='function')throw Error('当前浏览器不支持电码试听');
   if(!morsePreviewContext)morsePreviewContext=new Ctor();
   await morsePreviewContext.resume();
-  const unit=1.2/morseSpeed,now=morsePreviewContext.currentTime+.04;
-  let cursor=now;
-  const mark=length=>{
-    const oscillator=morsePreviewContext.createOscillator(),gain=morsePreviewContext.createGain();
-    const end=cursor+length*unit;
-    oscillator.type='sine';oscillator.frequency.value=morsePitch;
-    gain.gain.setValueAtTime(0,cursor);gain.gain.linearRampToValueAtTime(.22,cursor+.006);
-    gain.gain.setValueAtTime(.22,Math.max(cursor+.007,end-.006));gain.gain.linearRampToValueAtTime(0,end);
-    oscillator.connect(gain);gain.connect(morsePreviewContext.destination);
-    oscillator.start(cursor);oscillator.stop(end+.01);
-    morsePreviewNodes.push(oscillator);cursor=end;
-  };
-  const gap=length=>{cursor+=length*unit;};
-  for(const symbol of code){
-    if(symbol==='.'){mark(1);gap(1);}
-    else if(symbol==='-'){mark(3);gap(1);}
-    else if(symbol===' '){gap(2);}
-    else if(symbol==='/'){gap(4);}
-  }
+  // Preview must match the transmitter exactly: reuse the same PCM encoder
+  // (same pitch, envelope, timing and silence) that produces the TX frames.
+  // A separate oscillator chain used to drift when pitch/speed changed.
+  const bytes=morsePcmBytes(code);
+  const buffer=morsePcmToBuffer(bytes);
+  const source=morsePreviewContext.createBufferSource();
+  source.buffer=buffer;
+  source.connect(morsePreviewContext.destination);
+  source.start();
+  morsePreviewNodes=[source];
+}
+function morsePcmToBuffer(bytes){
+  const frames=bytes.byteLength/2;
+  const buffer=morsePreviewContext.createBuffer(1,frames,32000);
+  const channel=buffer.getChannelData(0);
+  for(let i=0;i<frames;i++)channel[i]=(bytes[i*2]|(bytes[i*2+1]<<8))/32768;
+  return buffer;
 }
 $('ttsPreview').onclick=async()=>{
   const button=$('ttsPreview'),text=$('ttsText').value.trim(),voice=$('ttsVoice').value;
@@ -3867,7 +3858,7 @@ $('morseEncode').onclick=async()=>{
 $('morsePlay').onclick=async()=>{
   const code=$('morseOutput').dataset.code||'';
   if(!code)return;
-  try{await playMorseCode(code);setVoiceToolMessage('正在播放 700 Hz 电码试听，不会触发 PTT。');}
+  try{await playMorseCode(code);setVoiceToolMessage('正在播放 '+morsePitch+' Hz 电码试听（与发射一致），不会触发 PTT。');}
   catch(error){setVoiceToolMessage('电码试听失败：'+error.message,true);}
 };
 function openTailscaleLogin(){

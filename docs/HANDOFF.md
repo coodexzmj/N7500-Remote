@@ -1,7 +1,7 @@
 # 交接文档
 
-更新日期：2026-12-09 20:35
-当前版本：**`0.4.0-n1`**（服务端/网页 `0.4.0-n1`；网关应用仍是 `0.3.1-n1` / versionCode 9，本轮未改 APK）
+更新日期：2026-12-09 20:43
+当前版本：**`0.4.1-n1`**（服务端/网页 `0.4.1-n1`；网关应用仍是 `0.3.1-n1` / versionCode 9，本轮未改 APK）
 
 ---
 
@@ -22,13 +22,13 @@ VR-N7500 ──蓝牙──▶ 安卓设备
 
 | 项 | 值 |
 | --- | --- |
-| 服务端版本 | `0.4.0-n1`（`/api/system` 回读） |
+| 服务端版本 | `0.4.1-n1`（`/api/system` 回读） |
 | 网关 | `connected / ready = True / True` |
 | 电台 | 已连接，`ptt_active=false`，`tx_enabled=true` |
 | Tailscale | online，Serve 开启，`https://n7500-n1.tail7f8d52.ts.net/` 返回 200 |
 | 网关应用 | `0.3.1-n1`（versionCode 9），首页显示「蓝牙与服务器已连接」；服务端卡显示「运行中 · 127.0.0.1:8081」 |
 | 开机自启 | 网关应用内「开机自动启动服务端」**已开启** |
-| 最近备份 | `/data/n7500-server/backups/pre-0.4.0-n1-20261209-203447`（18 文件，SHA-256 全一致） |
+| 最近备份 | `/data/n7500-server/backups/pre-0.4.1-n1-20261209-204215`（18 文件，SHA-256 全一致） |
 
 > **关闭电脑不影响这套系统**：服务端与网关都跑在那台安卓设备上，PC 只是部署工具。
 
@@ -82,7 +82,17 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 
 > 仓库**不提交** `.env`、证书、APK 签名材料。
 
-## 5. 本轮（0.4.0）做了什么
+## 5. 本轮（0.4.1）做了什么
+
+**试听电码音高跟随发射**
+
+- 根因：试听用独立 oscillator 链、发射用 PCM 编码，两条路径参数变化时会漂移；提示写死 700 Hz。
+- 试听改为 `morsePcmBytes(code)` + 共用 `morsePcmToBuffer()`，与发射/侧音逐样本一致。
+- 测试：`node work/morse_preview_match_test.cjs`（6 项，含 bit-exact 逐样本对比）、
+  侧音 9/9、发码 8/8、Node 断言新增 2 项、Python 80 项。
+- 部署：18 文件 SHA-256 全一致，`VERSION=0.4.1-n1`，备份 `pre-0.4.1-n1-20261209-204215`。
+
+## 5a. 上一轮（0.4.0）做了什么
 
 **摩尔斯发射本地侧音**
 
@@ -93,7 +103,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 测试：`node work/morse_sidetone_test.cjs`（9 项）、Node 断言新增 4 项、Python 80 项。
 - 部署：18 文件 SHA-256 全一致，`VERSION=0.4.0-n1`，备份 `pre-0.4.0-n1-20261209-203447`。
 
-## 5a. 上一轮（0.3.9）做了什么
+## 5b. 上一轮（0.3.9）做了什么
 
 **电码音高 10 Hz 一档**
 
@@ -101,7 +111,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 测试：Node 断言新增 step="10"；Python 80 项。
 - 部署：18 文件 SHA-256 全一致，`VERSION=0.3.9-n1`，备份 `pre-0.3.9-n1-20261209-200225`。
 
-## 5b. 上一轮（0.3.8）做了什么
+## 5c. 上一轮（0.3.8）做了什么
 
 **修复摩尔斯/SSTV 发码被自己取消**
 
@@ -111,7 +121,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 测试：`node work/morse_tx_test.cjs`（8 项）、Python 80 项、Node 断言。
 - 部署：18 文件 SHA-256 全一致，`VERSION=0.3.8-n1`，备份 `pre-0.3.8-n1-20261209-193323`。
 
-## 5c. 上一轮（0.3.7）做了什么
+## 5d. 上一轮（0.3.7）做了什么
 
 **摩尔斯尾音与碎片过滤**
 
@@ -120,7 +130,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 起因：15:29 那批是相邻两条录音（0.64 s + 5.46 s），碎片被单独解成 E，看起来像多了一个尾字母。
 - 测试：Python 80 项，新增 2 项。
 
-## 5d. 上一轮（0.3.6）做了什么
+## 5e. 上一轮（0.3.6）做了什么
 
 **摩尔斯解码重写 + 发码增强**
 
@@ -130,7 +140,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 发码：幅度 0.32→0.68；`ptt_start` 后轮询等确认（≤2.5 s）；末帧后延迟 260 ms 再 `ptt_stop`。
 - 测试：`work/morse/synth_test.py`（21 组合成）、`test_radio.MorseDecoderTests`（3 项）、真实录音线上复核。
 
-## 5e. 上一轮（0.3.5）做了什么
+## 5f. 上一轮（0.3.5）做了什么
 
 **日夜切换移入设置页**
 
@@ -139,7 +149,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 登录页不再有主题按钮（跟随系统）。
 - 测试：`node work/theme_switch_test.cjs` 8 项（浮动按钮已移除、页签文案、开关位置、切换与持久化、刷新保持、切回浅色）。
 
-## 5b. 上一轮（0.3.4）做了什么
+## 5g. 上一轮（0.3.4）做了什么
 
 **修掉「结束音从不响、第二次起没有开始音」**
 
@@ -209,6 +219,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 | **0.3.8** | 修复发码握手：授权不再被当成杂散而取消 |
 | **0.3.9** | 电码音高 10 Hz 一档 |
 | **0.4.0** | 摩尔斯发射本地侧音（可开关） |
+| **0.4.1** | 试听电码音高跟随发射（同一份 PCM） |
 
 ## 8. 建议的下一步
 

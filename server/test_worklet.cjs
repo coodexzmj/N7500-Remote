@@ -181,7 +181,9 @@ assert.match(uiScript, /function transmitMorse\(/, 'morse mode must transmit gen
 assert.match(uiScript, /silence\(rate\*\.4\)/, 'morse audio must start with lead silence so the head is not cut');
 assert.match(html, /id="morsePitch"[^>]*step="10"/, 'the morse pitch slider must move in 10 Hz steps');
 assert.match(html, /id="morseSidetone"[^>]*checked/, 'the local transmit sidetone toggle must default on');
-assert.match(uiScript, /function playMorseSidetone\(bytes\)\{[\s\S]*?createBuffer\(1,frames,32000\)[\s\S]*?channel\[i\]=value\/32768/, 'sidetone must play the exact PCM sent to the radio');
+assert.match(uiScript, /function morsePcmToBuffer\(bytes\)\{[\s\S]*?createBuffer\(1,frames,32000\)[\s\S]*?channel\[i\]=\(bytes\[i\*2\]\|\(bytes\[i\*2\+1\]<<8\)\)\/32768/, 'PCM decode must be shared by preview and sidetone');
+assert.match(uiScript, /function playMorseCode\(code\)\{[\s\S]*?const bytes=morsePcmBytes\(code\)[\s\S]*?morsePcmToBuffer\(bytes\)/, 'preview must replay the exact TX PCM, not a separate oscillator');
+assert.match(uiScript, /function playMorseSidetone\(bytes\)\{[\s\S]*?morsePcmToBuffer\(bytes\)/, 'sidetone must play the exact PCM sent to the radio');
 assert.match(uiScript, /stopMorseTransmit\(\)\{[\s\S]*?stopMorseSidetone\(\)/, 'stopping transmit must halt the sidetone');
 assert.match(uiScript, /localStorage\.setItem\('n7500\.morseSidetone'/, 'the sidetone preference must persist');
 assert.match(html, /id="morseSpeed"/, 'the status tab needs a morse speed slider');

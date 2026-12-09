@@ -1,9 +1,19 @@
 # 验证记录
 
 验证日期：2026-12-09
-发布版本：`0.4.0-n1`（服务端/网页 `0.4.0-n1`，安卓 APK 仍为 `0.3.1-n1` / versionCode 9）
+发布版本：`0.4.1-n1`（服务端/网页 `0.4.1-n1`，安卓 APK 仍为 `0.3.1-n1` / versionCode 9）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.4.1 试听电码音高跟随发射
+
+```text
+PASS: Playwright 6/6：试听 buffer 长度 = TX PCM 帧数、sampleRate=32 kHz、
+      逐样本误差=0（bit-exact）、音高 700→1000 Hz 时 TX 音确有变化、无 pageerror
+PASS: 回归 morse_sidetone_test 9/9、morse_tx_test 8/8
+PASS: Node 断言新增 2 条、Python 80 项
+PASS: 线上 0.4.1-n1：试听走 morsePcmBytes、共用 morsePcmToBuffer、旧 oscillator 路径=0、提示动态 Hz
+```
 
 ## 0.4.0 摩尔斯发射本地侧音
 
