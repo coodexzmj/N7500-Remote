@@ -727,6 +727,7 @@ body::before{display:none}
 .volume-row input[type=range]{flex:1;min-width:0;accent-color:var(--tint)}
 .volume-label{font-size:11px;font-weight:700;color:var(--secondary);white-space:nowrap}
 .volume-value{font-size:11px;font-weight:700;min-width:40px;text-align:right}
+.volume-value.boost{color:var(--orange,#ff9f0a)}
 .live-meter-row.squelch-row{display:flex;align-items:center;gap:8px}
 .live-meter-row.squelch-row input[type=range]{flex:1;min-width:0;accent-color:var(--tint);height:22px}
 .live-meter-row.squelch-row strong{min-width:26px;text-align:right;font-size:11.5px}
@@ -1476,7 +1477,7 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
           </section>
           <div class="volume-row" aria-label="接收音量">
             <span class="volume-label">接收音量</span>
-            <input type="range" id="rxVolume" min="0" max="100" step="5" value="100" aria-label="接收音量百分比">
+            <input type="range" id="rxVolume" min="0" max="200" step="5" value="100" aria-label="接收音量百分比，可增强到 200%">
             <span class="volume-value" id="rxVolumeValue">100%</span>
           </div>
         </div>
@@ -1892,6 +1893,8 @@ let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmu
 let voiceNodes=[];
 let pttModeState='voice',squelchLocalAt=-9999,aprsMapInstance=null,aprsMapMarkers=[];
 let directGain=null;
+let limiter=null;
+let cueGain=null;
 let rxVolume=100,morsePitch=700,morseSpeed=15,morseTxTimer=null,sstvTxTimer=null;
 try{
   const storedPitch=Number(localStorage.getItem('n7500.morsePitch'));
@@ -1903,7 +1906,7 @@ try{
   // Number(null) is 0, so a missing entry must be filtered before conversion.
   const stored=localStorage.getItem('n7500.rxVolume');
   const parsed=stored===null?NaN:Number(stored);
-  if(Number.isFinite(parsed)&&parsed>=0&&parsed<=100)rxVolume=parsed;
+  if(Number.isFinite(parsed)&&parsed>=0&&parsed<=200)rxVolume=parsed;
 }catch(error){}
 // Background release: a hidden tab must hand the microphone and the speaker
 // back to the system, otherwise the phone keeps a media session open and the
@@ -1913,14 +1916,20 @@ try{if(localStorage.getItem('n7500.backgroundRelease')==='0')bgAudioRelease=fals
 function applyRxVolume(){
   // The worklet path stays silent on Apple mobile: iOS plays through the
   // per-packet direct chain, so one shared gain node per path avoids echo.
+  // Above 100% the gain really does exceed unity; the limiter in the audio
+  // graph keeps that from turning into hard clipping.
   const value=rxMuted?0:rxVolume/100;
   if(playbackGain)playbackGain.gain.value=isAppleMobile()?0:value;
   if(directGain)directGain.gain.value=value;
   const label=$('rxVolumeValue');
-  if(label)label.textContent=Math.round(rxVolume)+'%';
+  if(label){
+    label.textContent=Math.round(rxVolume)+'%'+(rxVolume>100?' 增强':'');
+    label.classList.toggle('boost',rxVolume>100);
+  }
 }
 let commandPending=false,lastOperation='',powerOptionsKey='',channelFormDirty=false,channelFormKey='',audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0,txPressure=0,txSkipping=false,lastPttEndReason=null;
 let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,playStatsAt=0,audioDeliveryError='';
+let pttCueOn=false;
 let systemState=null,systemTimer=null,lastSystemError='',systemLoadBusy=false,tsBusy=false,tailscaleLoginUrl='';
 let pendingDeleteChannel=null;
 let recordingFilesByName=new Map(),recordingOrder=[],recordingMessageNodes=new Map(),recordingDays=new Map();
@@ -2835,10 +2844,21 @@ async function setupAudio({capture=false}={}){
       node=new AudioWorkletNode(context,'radio-pcm',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
       playbackGain=context.createGain();
       playbackGain.gain.value=rxMuted?0:(isAppleMobile()?0:rxVolume/100);
-      node.connect(playbackGain);playbackGain.connect(context.destination);
+      // One soft limiter in front of the speaker: the 200% boost must not turn
+      // into hard clipping, and below 100% a -4 dB threshold stays transparent.
+      limiter=context.createDynamicsCompressor();
+      limiter.threshold.value=-4;limiter.knee.value=0;limiter.ratio.value=12;
+      limiter.attack.value=.003;limiter.release.value=.25;
+      limiter.connect(context.destination);
+      node.connect(playbackGain);playbackGain.connect(limiter);
       directGain=context.createGain();
       directGain.gain.value=rxMuted?0:rxVolume/100;
-      directGain.connect(context.destination);
+      directGain.connect(limiter);
+      // PTT cue tones bypass the receive volume: they are operator feedback,
+      // not radio audio, so muting the receiver must not silence them.
+      cueGain=context.createGain();
+      cueGain.gain.value=.22;
+      cueGain.connect(context.destination);
       // A disconnected one-input worklet may be treated as inactive by iOS Safari.
       // Keep a silent source connected so microphone capture and receive diagnostics keep running.
       try{keepAlive=context.createConstantSource();keepAlive.offset.value=0;keepAlive.connect(node);keepAlive.start();}catch(error){keepAlive=null;}
@@ -2899,8 +2919,33 @@ async function testSpeaker(){
     message('测试音已通过接收播放线路播放；若无声音，请检查 iPhone 侧边静音拨片、媒体音量和蓝牙耳机。');
   }catch(error){message('扬声器测试失败：'+error.message,true);drawAudioInfo();}
 }
-function trackVoiceNode(value){voiceNodes.push(value);return value;}
-function cleanupVoiceEffect(){
+function playPttCue(kind){
+  // Two short sine notes: rising means the radio granted PTT, falling means the
+  // transmission is over. Synthesised on the spot, so there is no asset to load.
+  if(!context||context.state!=='running')return;
+  const target=cueGain||context.destination,now=context.currentTime;
+  const notes=kind==='start'
+    ?[[740,0,.085],[1180,.075,.1]]
+    :[[1180,0,.085],[740,.075,.13]];
+  for(const [freq,offset,length] of notes){
+    const at=now+offset,osc=context.createOscillator(),env=context.createGain();
+    osc.type='sine';osc.frequency.value=freq;
+    env.gain.setValueAtTime(0,at);
+    env.gain.linearRampToValueAtTime(1,at+.008);
+    env.gain.setValueAtTime(1,at+Math.max(.01,length-.02));
+    env.gain.linearRampToValueAtTime(0,at+length);
+    osc.connect(env);env.connect(target);
+    osc.start(at);osc.stop(at+length+.01);
+    osc.onended=()=>{try{env.disconnect();}catch(error){}};
+  }
+}
+function pttCue(kind){
+  // ptt_end and ptt(active:false) both close a transmission; only one tone.
+  if(kind==='start'){if(pttCueOn)return;pttCueOn=true;}
+  else{if(!pttCueOn)return;pttCueOn=false;}
+  playPttCue(kind);
+}
+function trackVoiceNode(value){voiceNodes.push(value);return value;}function cleanupVoiceEffect(){
   for(const value of voiceNodes){
     if(value.onaudioprocess)value.onaudioprocess=null;
     try{value.disconnect();}catch(error){}
@@ -3393,11 +3438,14 @@ function connect(){
     else if(data.type==='ptt_end'){
       lastPttEndReason=data.reason||'服务器结束了发射';
       message('发射已结束：'+lastPttEndReason,true);
+      pttCue('end');
       held=false;cleanupVoiceEffect();
     }
     else if(data.type==='ptt'){
       if(data.active&&!held){send({type:'ptt_stop'});return;}
       const wasActive=active;active=data.active;node?.port.postMessage({type:'tx',active});
+      if(active&&!wasActive)pttCue('start');
+      else if(!active&&wasActive)pttCue('end');
       $('ptt').classList.toggle('on',active);$('ptt').textContent=active?'正在讲话 · 松开结束':'按住讲话 · PTT';
       if(active)message('PTT 已授予');
       else if(lastPttEndReason){message(lastPttEndReason.startsWith('发射已结束')?lastPttEndReason:'发射已结束：'+lastPttEndReason,true);lastPttEndReason=null;}

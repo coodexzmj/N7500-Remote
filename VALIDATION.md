@@ -1,9 +1,24 @@
 # 验证记录
 
 验证日期：2026-12-09
-发布版本：`0.3.2-n1`（服务端/网页 `0.3.2-n1`，安卓 APK 仍为 `0.3.1-n1` / versionCode 9）
+发布版本：`0.3.3-n1`（服务端/网页 `0.3.3-n1`，安卓 APK 仍为 `0.3.1-n1` / versionCode 9）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.3.3 发射提示音与 200% 音量
+
+```text
+PASS: 滑杆 max=200；拉到 200% → playbackGain/directGain 增益 2.0，标签「200% 增强」，localStorage 持久化
+PASS: ptt:true（已在按住状态）→ 两声 740→1180 Hz；重复 ptt:true 不重放
+PASS: ptt:false → 1180→740 Hz；紧随其后的 ptt_end 不再响第二遍
+PASS: 静音接收时提示音仍播放（cueGain 独立于 rxVolume/rxMuted）
+PASS: limiter（DynamicsCompressor −4 dB / 12:1）串在两条播放链路前
+PASS: 线上 0.3.3-n1 只接收验证 5/5：版本、滑杆、节点、150%→1.5 增益、无 pageerror
+PASS: Node 断言新增 6 条；Python 75 项
+```
+
+- 现场未做：真实 RF 发射（按项目原则只由使用者手动 PTT），所以提示音在真机扬声器上的听感、以及提示音是否被上行轻微拾取，需现场确认。
+- 若现场觉得提示音偏大或偏小，改 `cueGain.gain.value`（当前 0.22）即可。
 
 ## 0.3.2 网页后台释放麦克风与扬声器
 
