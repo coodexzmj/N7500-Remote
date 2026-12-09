@@ -1589,6 +1589,43 @@ class MorseDecoderTests(unittest.TestCase):
         self.assertEqual(len(morse.MORSE_DECODE), len(morse.MORSE_CODE))
         self.assertEqual(self._decode('W A', 800.0), 'W A')
 
+    def test_lone_trailing_dot_is_not_a_letter(self):
+        # 'DE BR4AA' plus a PTT release click a word gap later must not become 'DE BR4AAE'.
+        samples = self._render('DE BR4AA', 880.0)
+        unit = 1.2 / 20.0
+        samples.extend([0.0] * int(self.RATE * unit * 7))
+        samples.extend([0.16 * math.sin(2 * math.pi * 880 * i / self.RATE)
+                        for i in range(int(self.RATE * unit))])
+        samples.extend([0.0] * int(self.RATE * 0.1))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'tail.wav'
+            with wave.open(str(path), 'wb') as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(self.RATE)
+                wav.writeframes(b''.join(
+                    int(max(-1.0, min(1.0, value)) * 32767).to_bytes(2, 'little', signed=True)
+                    for value in samples))
+            self.assertEqual(morse.decode_wav(path), 'DE BR4AA')
+
+    def test_short_fragment_is_not_reported_as_a_letter(self):
+        # A 0.6 s slice of a longer transmission decoded to a bare 'E' and read
+        # like a stray letter in the recording list.
+        samples = [0.0] * int(self.RATE * 0.3)
+        samples.extend([0.5 * math.sin(2 * math.pi * 880 * i / self.RATE)
+                        for i in range(int(self.RATE * 0.06))])
+        samples.extend([0.0] * int(self.RATE * 0.25))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'fragment.wav'
+            with wave.open(str(path), 'wb') as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(self.RATE)
+                wav.writeframes(b''.join(
+                    int(max(-1.0, min(1.0, value)) * 32767).to_bytes(2, 'little', signed=True)
+                    for value in samples))
+            self.assertEqual(morse.decode_wav(path), '')
+
 
 if __name__=='__main__':
     unittest.main(verbosity=2)

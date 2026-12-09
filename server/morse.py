@@ -265,6 +265,13 @@ def decode_wav(path):
         else:
             collapsed.append([state, count, level])
     runs = collapsed
+    # Where the first mark starts, so absolute timings stay meaningful after the
+    # edge silence is trimmed.
+    offset = 0.0
+    for state, count, _level in runs:
+        if state:
+            break
+        offset += count * hop
     # Drop the leading/trailing silence so the gap statistics stay honest.
     while runs and not runs[0][0]:
         runs.pop(0)
@@ -283,6 +290,16 @@ def decode_wav(path):
         while runs and not runs[-1][0]:
             runs.pop()
     symbols = []
+    # A lone dot sitting at the very end of the recording, a full word gap away
+    # from the previous letter, is the PTT release transient far more often than
+    # it is a letter. Dropping it turns 'DE BR4AAE' back into 'DE BR4AA'.
+    if len(runs) >= 3 and runs[-1][0] and runs[-1][1] * hop < dot * 1.6:
+        previous_gap = runs[-2][1] * hop if not runs[-2][0] else 0.0
+        end_time = offset + sum(count * hop for _state, count, _level in runs)
+        if previous_gap >= dot * 5.0 and end_time >= len(samples) / work_rate - 0.35:
+            runs.pop()
+            while runs and not runs[-1][0]:
+                runs.pop()
     for state, count, _level in runs:
         length = count * hop
         if state:
@@ -299,7 +316,12 @@ def decode_wav(path):
         letters = [MORSE_DECODE.get(code, '□') for code in token.split()]
         if letters:
             words.append(''.join(letters))
-    return ' '.join(words)
+    text = ' '.join(words)
+    # A sub-second slice that yields a single dot is a fragment of a longer
+    # transmission (the radio split it), not an answer worth showing.
+    if text == 'E' and len(samples) / work_rate < 1.2:
+        return ''
+    return text
 
 
 def morse_for_recording(path):
