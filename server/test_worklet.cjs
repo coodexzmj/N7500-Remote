@@ -157,6 +157,8 @@ assert.match(uiScript, /function playPttCue\(kind\)\{[\s\S]*?cueGain\|\|context\
 assert.match(uiScript, /function pttCue\(kind\)\{[\s\S]*?if\(kind==='start'\)\{if\(pttCueOn\)return;pttCueOn=true;\}/, 'a spammed grant must not replay the start cue');
 assert.match(uiScript, /if\(active\)pttCue\('start'\);[\s\S]{0,40}?else pttCue\('end'\);/, 'the PTT status message must drive both cues without depending on local active');
 assert.match(uiScript, /limiter=context\.createDynamicsCompressor\(\);[\s\S]*?playbackGain\.connect\(limiter\);[\s\S]*?directGain\.connect\(limiter\);/, 'the 200 percent boost must pass through the limiter');
+assert.match(uiScript, /samples\.push\(Math\.sin\(phase\)\*\.68/, 'Morse TX needs a full-deviation tone, not a thin whistle');
+assert.match(uiScript, /\},20\);\s*\n\s*\},\s*\n\s*\);|\},260\)/, 'Morse TX must let the tail silence reach the radio before ptt_stop');
 assert.match(uiScript,/if\(s\.ready&&s\.tx_enabled&&!pttAutoTried\)\{[\s\S]*?preparePTTAudio\(\)\.catch/,'the page must start PTT prewarm as soon as transmit is ready');
 assert.match(setupBlock,/const captureMode=capture\|\|held\|\|preparingPTT\|\|pttPrepared;[\s\S]*?if\(captureMode\)pauseIOSMediaPlaybackForCapture\(\);[\s\S]*?else prepareIOSMediaPlayback\(\)\.catch/,'capture setup must not start playback media while PTT is prepared or preparing');
 assert.match(uiScript,/function scheduleRecordingToBottom\(\)[\s\S]*?requestAnimationFrame\(\(\)=>requestAnimationFrame\(scrollRecordingToBottom\)\)/,'recording tab must schedule a post-layout scroll');

@@ -14,6 +14,7 @@ from aiohttp.test_utils import TestServer
 from app import create_app, Radio, SERVER_VERSION
 from audio import SbcEncoder, SbcDecoder, Recorder, RATE
 from transcribe import Transcriber
+import morse
 from streaming import AudioSubscriber,VoiceEncoder
 from protocol import gaia, GaiaParser, AudioParser, audio_data, status_dict, decode_channel, empty_channel, patch_channel_frequencies, channel_power, patch_channel_power, patch_channel_settings, patch_channel_sub_audios, patch_channel_name, patch_dual_watch, patch_selected_vfo, patch_channel_slot, patch_watch_channel, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, p, END
 
@@ -1520,6 +1521,74 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(data['tailscale']['serve_enabled'])
         self.assertEqual(self.app['radio'].tx_samples, 0)
         self.assertNotIn('arm', self.received)
+
+class MorseDecoderTests(unittest.TestCase):
+    """The decoder must not assume a 700 Hz sidetone: BR4AA sent at 880 Hz and the
+    old fixed-frequency slice heard two dots out of 'DE BR4AA'."""
+
+    RATE = 32000
+
+    def _render(self, text, freq, wpm=20.0, amp=0.5):
+        unit = 1.2 / wpm
+        samples = []
+        ramp = max(1, int(self.RATE * 0.005))
+
+        def tone(seconds):
+            count = int(self.RATE * seconds)
+            for index in range(count):
+                value = amp * math.sin(2 * math.pi * freq * index / self.RATE)
+                if index < ramp:
+                    value *= index / ramp
+                elif index > count - ramp:
+                    value *= (count - index) / ramp
+                samples.append(value)
+
+        def silence(seconds):
+            samples.extend([0.0] * int(self.RATE * seconds))
+
+        silence(0.2)
+        words = text.upper().split()
+        for w_index, word in enumerate(words):
+            if w_index:
+                silence(unit * 7)
+            for c_index, char in enumerate(word):
+                if c_index:
+                    silence(unit * 3)
+                for e_index, element in enumerate(morse.MORSE_CODE[char]):
+                    if e_index:
+                        silence(unit)
+                    tone(unit * (3 if element == '-' else 1))
+        silence(unit * 7 + 0.2)
+        return samples
+
+    def _decode(self, text, freq, wpm=20.0):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'sample.wav'
+            with wave.open(str(path), 'wb') as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(self.RATE)
+                wav.writeframes(b''.join(
+                    int(max(-1.0, min(1.0, value)) * 32767).to_bytes(2, 'little', signed=True)
+                    for value in self._render(text, freq, wpm)))
+            return morse.decode_wav(path)
+
+    def test_sidetone_is_found_not_assumed(self):
+        for freq in (600.0, 700.0, 880.0, 1000.0):
+            with self.subTest(freq=freq):
+                self.assertEqual(self._decode('DE BR4AA', freq), 'DE BR4AA')
+
+    def test_speed_is_taken_from_the_signal(self):
+        for wpm in (12.0, 20.0, 28.0):
+            with self.subTest(wpm=wpm):
+                self.assertEqual(self._decode('DE BR4AA K', 880.0, wpm), 'DE BR4AA K')
+
+    def test_w_is_not_a(self):
+        self.assertEqual(morse.MORSE_CODE['W'], '.--')
+        self.assertEqual(morse.MORSE_DECODE['.--'], 'W')
+        self.assertEqual(len(morse.MORSE_DECODE), len(morse.MORSE_CODE))
+        self.assertEqual(self._decode('W A', 800.0), 'W A')
+
 
 if __name__=='__main__':
     unittest.main(verbosity=2)

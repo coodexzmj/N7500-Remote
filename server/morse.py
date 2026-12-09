@@ -2,18 +2,22 @@
 
 Encoding is only used to create a local preview. Decoding reads a completed WAV
 file and never touches the radio transport or PTT path.
+
+The decoder deliberately avoids a fixed sidetone: stations use anything from
+600 to 900 Hz, and a decoder locked to 700 Hz simply hears nothing from an
+880 Hz operator. It finds the dominant tone first, then slices the envelope
+with hysteresis and a two-cluster estimate of the dot length.
 """
 
 import math
 import wave
-from collections import Counter
 from pathlib import Path
 
 MORSE_CODE = {
     'A': '.-', 'B': '-...', 'C': '-.-.', 'D': '-..', 'E': '.', 'F': '..-.',
     'G': '--.', 'H': '....', 'I': '..', 'J': '.---', 'K': '-.-', 'L': '.-..',
     'M': '--', 'N': '-.', 'O': '---', 'P': '.--.', 'Q': '--.-', 'R': '.-.',
-    'S': '...', 'T': '-', 'U': '..-', 'V': '...-', 'W': '.-', 'X': '-..-',
+    'S': '...', 'T': '-', 'U': '..-', 'V': '...-', 'W': '.--', 'X': '-..-',
     'Y': '-.--', 'Z': '--..', '0': '-----', '1': '.----', '2': '..---',
     '3': '...--', '4': '....-', '5': '.....', '6': '-....', '7': '--...',
     '8': '---..', '9': '----.', '.': '.-.-.-', ',': '--..--', '?': '..--..',
@@ -21,6 +25,10 @@ MORSE_CODE = {
     '-': '-....-', '@': '.--.-.',
 }
 MORSE_DECODE = {value: key for key, value in MORSE_CODE.items()}
+if len(MORSE_DECODE) != len(MORSE_CODE):
+    # A duplicate pattern silently shadows a letter: W once shipped as '.-' and
+    # every decoded A came back as W.
+    raise RuntimeError('Morse table contains duplicate patterns')
 
 
 def encode_text(text):
@@ -37,31 +45,163 @@ def encode_text(text):
     return ' / '.join(words)
 
 
-def _tone_frames(samples, rate, center_hz=700.0):
-    frame_size = max(32, int(rate * 0.02))
-    step = frame_size // 2
-    frames = []
-    for start in range(0, max(0, len(samples) - frame_size + 1), step):
-        chunk = samples[start:start + frame_size]
-        rms = math.sqrt(sum(value * value for value in chunk) / len(chunk))
-        phase = 0.0
-        real = imag = 0.0
-        omega = 2.0 * math.pi * center_hz / rate
-        for value in chunk:
-            real += value * math.cos(phase)
-            imag -= value * math.sin(phase)
-            phase += omega
-        tone = math.sqrt(real * real + imag * imag) / len(chunk)
-        frames.append((rms, tone, start + frame_size / 2.0))
-    if not frames:
+def _resample(samples, rate, target=8000.0):
+    """Decimate with a boxcar; the envelope only needs 8 kHz."""
+    factor = max(1, int(round(rate / target)))
+    if factor <= 1:
+        return samples, float(rate)
+    out = []
+    for start in range(0, len(samples) - factor + 1, factor):
+        chunk = samples[start:start + factor]
+        out.append(sum(chunk) / factor)
+    return out, rate / factor
+
+
+def _goertzel(chunk, rate, freq):
+    omega = 2.0 * math.pi * freq / rate
+    coeff = 2.0 * math.cos(omega)
+    s1 = s2 = 0.0
+    for value in chunk:
+        s0 = value + coeff * s1 - s2
+        s2 = s1
+        s1 = s0
+    return max(0.0, s1 * s1 + s2 * s2 - coeff * s1 * s2)
+
+
+def _dominant_frequency(samples, rate, low=300.0, high=1400.0):
+    """Find the CW sidetone by scanning the loudest window."""
+    window = min(len(samples), max(64, int(rate * 0.25)))
+    if window < 64:
+        return None
+    stride = max(1, window // 4)
+    best_start, best_energy = 0, -1.0
+    for start in range(0, max(1, len(samples) - window + 1), stride):
+        energy = 0.0
+        for value in samples[start:start + window]:
+            energy += abs(value)
+        if energy > best_energy:
+            best_energy, best_start = energy, start
+    chunk = samples[best_start:best_start + window]
+    best_freq, best_power = None, -1.0
+    freq = low
+    while freq <= high:
+        power = _goertzel(chunk, rate, freq)
+        if power > best_power:
+            best_power, best_freq = power, freq
+        freq += 10.0
+    if best_freq is None:
+        return None
+    # Refine around the coarse peak.
+    centre = best_freq
+    freq = centre - 10.0
+    while freq <= centre + 10.0:
+        power = _goertzel(chunk, rate, freq)
+        if power > best_power:
+            best_power, best_freq = power, freq
+        freq += 2.5
+    return best_freq
+
+
+def _envelope(samples, rate, freq, frame_ms=20.0, hop_ms=10.0):
+    """Tone-band energy and RMS per frame, tolerant of a small carrier offset."""
+    frame = max(16, int(rate * frame_ms / 1000.0))
+    hop = max(1, int(rate * hop_ms / 1000.0))
+    offsets = (-40.0, 0.0, 40.0)
+    tones, levels = [], []
+    for start in range(0, len(samples) - frame + 1, hop):
+        chunk = samples[start:start + frame]
+        power = 0.0
+        for offset in offsets:
+            power += _goertzel(chunk, rate, freq + offset)
+        tones.append(math.sqrt(power) / frame)
+        levels.append(math.sqrt(sum(value * value for value in chunk) / frame))
+    return tones, levels
+
+
+def _slice(tones, low, high):
+    """Two-level slicer: enter above `high`, leave below `low`."""
+    states = []
+    on = False
+    for value in tones:
+        if on:
+            if value < low:
+                on = False
+        elif value > high:
+            on = True
+        states.append(on)
+    return states
+
+
+def _runs(states, tones, min_frames):
+    """Collapse to runs of (is_on, frames, mean tone energy).
+
+    Runs shorter than min_frames are absorbed, so a one-frame dropout inside a
+    dash cannot split it in two.
+    """
+    if not states:
         return []
-    peak = max(tone for _, tone, _ in frames)
-    if peak <= 1e-5:
-        return []
-    threshold = peak * 0.28
-    noise = sorted(rms for rms, _, _ in frames)[max(0, len(frames) // 5 - 1)]
-    return [(tone >= threshold and rms >= max(noise * 1.35, 1e-4), position / rate)
-            for rms, tone, position in frames]
+    runs = []
+    current, count, total = states[0], 1, tones[0]
+    for state, tone in zip(states[1:], tones[1:]):
+        if state == current:
+            count += 1
+            total += tone
+        else:
+            runs.append([current, count, total / count])
+            current, count, total = state, 1, tone
+    runs.append([current, count, total / count])
+    changed = True
+    while changed and len(runs) > 1:
+        changed = False
+        for index, run in enumerate(runs):
+            if run[1] >= min_frames or index == 0 or index == len(runs) - 1:
+                continue
+            run[0] = runs[index - 1][0]
+            del runs[index]
+            previous = runs[index - 1]
+            absorbed = runs[index]
+            previous[2] = (previous[1] * previous[2] + run[1] * run[2] + absorbed[1] * absorbed[2]) / (
+                previous[1] + run[1] + absorbed[1])
+            previous[1] += run[1] + absorbed[1]
+            changed = True
+            break
+    merged = []
+    for state, count, level in runs:
+        if merged and merged[-1][0] == state:
+            merged[-1][2] = ((merged[-1][1] * merged[-1][2] + count * level) / (merged[-1][1] + count))
+            merged[-1][1] += count
+        else:
+            merged.append([state, count, level])
+    return merged
+
+
+def _estimate_dot(marks, gaps):
+    """Dot length in seconds: two-cluster split of marks, capped by the typical gap."""
+    marks = sorted(m for m in marks if m > 0)
+    if not marks:
+        return None
+    low, high = marks[0], marks[-1]
+    if high / max(low, 1e-6) < 1.9:
+        dot = low
+    else:
+        centre_low, centre_high = low, high
+        for _ in range(30):
+            group_low = [m for m in marks if abs(m - centre_low) <= abs(m - centre_high)]
+            group_high = [m for m in marks if abs(m - centre_low) > abs(m - centre_high)]
+            next_low = sum(group_low) / len(group_low) if group_low else centre_low
+            next_high = sum(group_high) / len(group_high) if group_high else centre_high
+            if abs(next_low - centre_low) < 1e-6 and abs(next_high - centre_high) < 1e-6:
+                centre_low, centre_high = next_low, next_high
+                break
+            centre_low, centre_high = next_low, next_high
+        dot = min(centre_low, centre_high)
+    short_gaps = sorted(g for g in gaps if g > 0)
+    if short_gaps:
+        # The minimum gap is usually a glitch; the low quantile is the real
+        # inter-element spacing.
+        reference = short_gaps[min(len(short_gaps) - 1, max(0, len(short_gaps) // 4))]
+        dot = min(dot, reference)
+    return max(dot, 1e-6)
 
 
 def decode_wav(path):
@@ -88,44 +228,78 @@ def decode_wav(path):
     if channels > 1:
         samples = [sum(samples[i:i + channels]) / channels
                    for i in range(0, len(samples), channels)]
-    frames = _tone_frames(samples, rate)
-    if not frames:
+    samples, work_rate = _resample(samples, rate)
+    if len(samples) < 32:
         return ''
-    runs = []
-    current = frames[0][0]
-    count = 1
-    for active, _ in frames[1:]:
-        if active == current:
-            count += 1
+    freq = _dominant_frequency(samples, work_rate)
+    if not freq:
+        return ''
+    tones, levels = _envelope(samples, work_rate, freq)
+    if not tones:
+        return ''
+    ordered = sorted(tones)
+    noise = ordered[max(0, int(len(ordered) * 0.2) - 1)]
+    peak = ordered[max(0, int(len(ordered) * 0.97) - 1)]
+    if peak <= 0 or peak / max(noise, 1e-9) < 3.0:
+        return ''
+    hop = 0.01
+    span = peak - noise
+    states = _slice(tones, noise + span * 0.28, noise + span * 0.45)
+    runs = _runs(states, tones, 2)
+    # A hiss at the edge of a recording can look exactly like a dot. A real
+    # element carries close to the tone energy of its neighbours, so anything
+    # far below the median mark is dropped before the timing maths runs.
+    mark_levels = sorted(level for state, _, level in runs if state)
+    if not mark_levels:
+        return ''
+    floor = mark_levels[len(mark_levels) // 2] * 0.55
+    for run in runs:
+        if run[0] and run[2] < floor:
+            run[0] = False
+    collapsed = []
+    for state, count, level in runs:
+        if collapsed and collapsed[-1][0] == state:
+            previous = collapsed[-1]
+            previous[2] = (previous[1] * previous[2] + count * level) / (previous[1] + count)
+            previous[1] += count
         else:
-            runs.append((current, count))
-            current, count = active, 1
-    runs.append((current, count))
-    active_counts = [count for active, count in runs if active and count >= 2]
-    silence_counts = [count for active, count in runs if not active and count >= 1]
-    if not active_counts:
+            collapsed.append([state, count, level])
+    runs = collapsed
+    # Drop the leading/trailing silence so the gap statistics stay honest.
+    while runs and not runs[0][0]:
+        runs.pop(0)
+    while runs and not runs[-1][0]:
+        runs.pop()
+    if not any(state for state, _, _ in runs):
         return ''
-    unit = max(1.0, min(Counter(active_counts).most_common(1)[0][0],
-                        sorted(silence_counts)[len(silence_counts) // 2] if silence_counts else 2))
-    output = []
-    word_gap = False
-    for active, count in runs:
-        if active:
-            output.append('.' if count < unit * 1.8 else '-')
-            word_gap = False
-        elif output:
-            if count >= unit * 5.0:
-                output.append(' / ')
-                word_gap = True
-            elif count >= unit * 2.5:
-                output.append(' ')
-    text = []
-    for token in ''.join(output).split(' / '):
-        chars = []
-        for code in token.split():
-            chars.append(MORSE_DECODE.get(code, '□'))
-        text.append(''.join(chars))
-    return ' '.join(text).replace('□□', '□').strip()
+    marks = [count * hop for state, count, _ in runs if state]
+    gaps = [count * hop for state, count, _ in runs if not state]
+    dot = _estimate_dot(marks, gaps)
+    if not dot:
+        return ''
+    # A mark shorter than half a dot at the very end is usually a truncated tail.
+    while runs and runs[-1][0] and runs[-1][1] * hop < dot * 0.55:
+        runs.pop()
+        while runs and not runs[-1][0]:
+            runs.pop()
+    symbols = []
+    for state, count, _level in runs:
+        length = count * hop
+        if state:
+            if length < dot * 0.55:
+                continue
+            symbols.append('.' if length < dot * 2.0 else '-')
+        elif symbols:
+            if length >= dot * 5.0:
+                symbols.append(' / ')
+            elif length >= dot * 2.0:
+                symbols.append(' ')
+    words = []
+    for token in ''.join(symbols).split(' / '):
+        letters = [MORSE_DECODE.get(code, '□') for code in token.split()]
+        if letters:
+            words.append(''.join(letters))
+    return ' '.join(words)
 
 
 def morse_for_recording(path):

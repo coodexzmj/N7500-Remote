@@ -2119,7 +2119,9 @@ function morsePcmBytes(code){
     for(let i=0;i<count;i++){
       const phase=2*Math.PI*morsePitch*(start+i)/rate;
       const env=Math.min(1,i/(rate*.006),(count-i)/(rate*.006));
-      samples.push(Math.sin(phase)*.32*Math.max(0,Math.min(1,env)));
+      // 0.32 left the FM deviation shallow; the far end heard a thin whistle and
+      // its decoder could not slice it reliably.
+      samples.push(Math.sin(phase)*.68*Math.max(0,Math.min(1,env)));
     }
   };
   silence(rate*.4);
@@ -2142,6 +2144,16 @@ function stopMorseTransmit(){
   const button=$('pttTextSend');
   if(button){button.disabled=false;button.textContent='发射';}
 }
+async function waitForPttGrant(timeout=2500){
+  // A fixed 180 ms guess was too short on a slow arm: frames went out while the
+  // radio was still keying, and the first character never made it on air.
+  const started=performance.now();
+  while(performance.now()-started<timeout){
+    if(active)return true;
+    await new Promise(resolve=>setTimeout(resolve,50));
+  }
+  return false;
+}
 async function transmitMorse(text){
   if(!text){message('请先输入要发射的字母或数字。',true);return;}
   const state=radioState||{};
@@ -2159,23 +2171,30 @@ async function transmitMorse(text){
     if(seconds>55){message('电码约 '+Math.round(seconds)+' 秒，超过 55 秒上限，请缩短文本。',true);return;}
     if(bytes.byteLength%2)throw Error('音频帧长度无效');
     send({type:'ptt_start'});
-    await new Promise(resolve=>setTimeout(resolve,180));
+    if(!await waitForPttGrant(2500)){
+      stopMorseTransmit();try{send({type:'ptt_stop'});}catch(error){}
+      message('电台没有及时进入发射状态，电码未发送。',true);
+      return;
+    }
     let offset=0,sent=0;
     $('pttTextSend').textContent='发射中…';
     message('正在发射电码（约 '+Math.round(seconds)+' 秒）…');
     morseTxTimer=setInterval(()=>{
       try{
         if(offset>=bytes.byteLength){
-          stopMorseTransmit();send({type:'ptt_stop'});
-          message('电码发射完成。');return;
+          clearInterval(morseTxTimer);morseTxTimer=null;
+          // Let the 400 ms tail silence actually reach the radio: an immediate
+          // ptt_stop would cut the last character at the far end.
+          setTimeout(()=>{
+            stopMorseTransmit();
+            try{send({type:'ptt_stop'});}catch(error){}
+            message('电码发射完成。');
+          },260);
+          return;
         }
         const slice=bytes.slice(offset,Math.min(offset+1280,bytes.byteLength));
         ws.send(slice);
         offset=slice.byteLength+offset;sent++;
-        if(offset>=bytes.byteLength){
-          stopMorseTransmit();send({type:'ptt_stop'});
-          message('电码发射完成。');
-        }
       }catch(error){
         stopMorseTransmit();try{send({type:'ptt_stop'});}catch(inner){}
         message('电码发送中断：'+error.message,true);

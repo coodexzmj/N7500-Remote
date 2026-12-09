@@ -1,7 +1,7 @@
 # 交接文档
 
-更新日期：2026-12-09 13:35
-当前版本：**`0.3.5-n1`**（服务端/网页 `0.3.5-n1`；网关应用仍是 `0.3.1-n1` / versionCode 9，本轮未改 APK）
+更新日期：2026-12-09 16:36
+当前版本：**`0.3.6-n1`**（服务端/网页 `0.3.6-n1`；网关应用仍是 `0.3.1-n1` / versionCode 9，本轮未改 APK）
 
 ---
 
@@ -22,13 +22,13 @@ VR-N7500 ──蓝牙──▶ 安卓设备
 
 | 项 | 值 |
 | --- | --- |
-| 服务端版本 | `0.3.5-n1`（`/api/system` 回读） |
+| 服务端版本 | `0.3.6-n1`（`/api/system` 回读） |
 | 网关 | `connected / ready = True / True` |
 | 电台 | 已连接，`ptt_active=false`，`tx_enabled=true` |
 | Tailscale | online，Serve 开启，`https://n7500-n1.tail7f8d52.ts.net/` 返回 200 |
 | 网关应用 | `0.3.1-n1`（versionCode 9），首页显示「蓝牙与服务器已连接」；服务端卡显示「运行中 · 127.0.0.1:8081」 |
 | 开机自启 | 网关应用内「开机自动启动服务端」**已开启** |
-| 最近备份 | `/data/n7500-server/backups/pre-0.3.5-n1-20261209-132033`（18 文件，SHA-256 全一致） |
+| 最近备份 | `/data/n7500-server/backups/pre-0.3.6-n1-20261209-132033`（18 文件，SHA-256 全一致） |
 
 > **关闭电脑不影响这套系统**：服务端与网关都跑在那台安卓设备上，PC 只是部署工具。
 
@@ -82,7 +82,17 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 
 > 仓库**不提交** `.env`、证书、APK 签名材料。
 
-## 5. 本轮（0.3.5）做了什么
+## 5. 本轮（0.3.6）做了什么
+
+**摩尔斯解码重写 + 发码增强**
+
+- 侧音不再写死 700 Hz：先找主音（300-1400 Hz），再在 ±40 Hz 上取 Goertzel 包络；点长用标记时长 2-聚类 + 间隔 25 分位估计。
+- 码表 `W` 从 `.-` 改回 `.--`，模块级检测重复码。
+- 边缘弱信号按音调能量（低于标记中位数 55%）丢弃，切掉截断尾巴。
+- 发码：幅度 0.32→0.68；`ptt_start` 后轮询等确认（≤2.5 s）；末帧后延迟 260 ms 再 `ptt_stop`。
+- 测试：`work/morse/synth_test.py`（21 组合成）、`test_radio.MorseDecoderTests`（3 项）、真实录音线上复核。
+
+## 5a. 上一轮（0.3.5）做了什么
 
 **日夜切换移入设置页**
 
@@ -91,7 +101,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 登录页不再有主题按钮（跟随系统）。
 - 测试：`node work/theme_switch_test.cjs` 8 项（浮动按钮已移除、页签文案、开关位置、切换与持久化、刷新保持、切回浅色）。
 
-## 5a. 上一轮（0.3.4）做了什么
+## 5b. 上一轮（0.3.4）做了什么
 
 **修掉「结束音从不响、第二次起没有开始音」**
 
@@ -109,7 +119,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 接收音量滑杆 0–200%，>100% 显示「增强」；`DynamicsCompressor` 限幅（−4 dB / 12:1）防削波。
 - 测试：`node work/ptt_cue_volume_test.cjs`（11 项）、`node work/volume_live.cjs <CONTROL_TOKEN>`（线上 5 项）。
 
-## 5b. 上一轮（0.3.2）做了什么
+## 5d. 上一轮（0.3.2）做了什么
 
 **网页后台释放麦克风与扬声器**：
 
@@ -119,7 +129,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 关掉开关即恢复旧行为（后台继续收听）。
 - 测试：`work/bg_release_test.cjs`（本地 15 项）、`work/bg_release_live.cjs`（线上 6 项，第一参数传 `CONTROL_TOKEN`）。
 
-## 5c. 上一轮（0.3.0 → 0.3.1）做了什么
+## 5e. 上一轮（0.3.0 → 0.3.1）做了什么
 
 1. **0.3.0 首个发布包**：版本统一、`dist/` 产物、`deploy/make-release.sh`、`docs/INSTALL.md` + `docs/FEATURES.md`。
 2. **文档术语统一**：全部说明改为「一台安卓设备」，不再区分手机 / N1 盒子。
