@@ -1,9 +1,20 @@
 # 验证记录
 
 验证日期：2026-12-09
-发布版本：`0.3.9-n1`（服务端/网页 `0.3.9-n1`，安卓 APK 仍为 `0.3.1-n1` / versionCode 9）
+发布版本：`0.4.0-n1`（服务端/网页 `0.4.0-n1`，安卓 APK 仍为 `0.3.1-n1` / versionCode 9）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.4.0 摩尔斯发射本地侧音
+
+```text
+PASS: 本地 Playwright 9/9：开关默认开、PCM 帧精确播放（40 帧）、关开关不播、stop 停源、
+      localStorage 持久化、真实发射流程启动并结束侧音、仍发出 51 帧码音、无 pageerror
+PASS: Node 断言新增 4 条（开关默认开 / 播放发射 PCM / 结束停源 / 偏好持久化）
+PASS: Python 80 项
+PASS: 线上 0.4.0-n1：morseSidetone 控件、播放调用、localStorage 键均存在
+NOT VERIFIED: 真机听感（iOS/Android 音量与静音拨片需现场确认）
+```
 
 ## 0.3.9 电码音高 10 Hz 一档
 

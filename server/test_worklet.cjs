@@ -180,6 +180,10 @@ assert.match(uiScript, /send\(\{type:'aprs_watch',enabled:/, 'toggling the switc
 assert.match(uiScript, /function transmitMorse\(/, 'morse mode must transmit generated audio');
 assert.match(uiScript, /silence\(rate\*\.4\)/, 'morse audio must start with lead silence so the head is not cut');
 assert.match(html, /id="morsePitch"[^>]*step="10"/, 'the morse pitch slider must move in 10 Hz steps');
+assert.match(html, /id="morseSidetone"[^>]*checked/, 'the local transmit sidetone toggle must default on');
+assert.match(uiScript, /function playMorseSidetone\(bytes\)\{[\s\S]*?createBuffer\(1,frames,32000\)[\s\S]*?channel\[i\]=value\/32768/, 'sidetone must play the exact PCM sent to the radio');
+assert.match(uiScript, /stopMorseTransmit\(\)\{[\s\S]*?stopMorseSidetone\(\)/, 'stopping transmit must halt the sidetone');
+assert.match(uiScript, /localStorage\.setItem\('n7500\.morseSidetone'/, 'the sidetone preference must persist');
 assert.match(html, /id="morseSpeed"/, 'the status tab needs a morse speed slider');
 assert.match(html, /leaflet\.js/, 'leaflet must be served from N1, not a CDN');
 assert.match(uiScript, /autonavi\.com/, 'map tiles use Amap for reliable rendering in CN');

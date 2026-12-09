@@ -1673,6 +1673,16 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
       <input type="range" id="morseSpeed" min="5" max="35" step="1" value="15" aria-label="摩尔斯发射速度 WPM">
       <span class="volume-value" id="morseSpeedValue">15 WPM</span>
     </div>
+    <div class="switch-row" style="margin-top:12px">
+      <div class="switch-copy">
+        <div class="switch-title">发射时本地侧音</div>
+        <p>发码时在本机同步播放正在发射的电码，便于确认内容；不影响电台发射</p>
+      </div>
+      <label class="switch" for="morseSidetone">
+        <input type="checkbox" id="morseSidetone" checked>
+        <span class="switch-track"></span>
+      </label>
+    </div>
   </article>
   <div class="section-heading" id="n1Settings">
     <div>
@@ -1902,12 +1912,14 @@ let pttModeState='voice',squelchLocalAt=-9999,aprsMapInstance=null,aprsMapMarker
 let directGain=null;
 let limiter=null;
 let cueGain=null;
-let rxVolume=100,morsePitch=700,morseSpeed=15,morseTxTimer=null,sstvTxTimer=null;
+let rxVolume=100,morsePitch=700,morseSpeed=15,morseTxTimer=null,sstvTxTimer=null,morseSidetone=true;
 try{
   const storedPitch=Number(localStorage.getItem('n7500.morsePitch'));
   if(Number.isFinite(storedPitch)&&storedPitch>=400&&storedPitch<=1000)morsePitch=storedPitch;
   const storedSpeed=Number(localStorage.getItem('n7500.morseSpeed'));
   if(Number.isFinite(storedSpeed)&&storedSpeed>=5&&storedSpeed<=35)morseSpeed=storedSpeed;
+  const storedSidetone=localStorage.getItem('n7500.morseSidetone');
+  if(storedSidetone!==null)morseSidetone=storedSidetone==='1';
 }catch(error){}
 try{
   // Number(null) is 0, so a missing entry must be filtered before conversion.
@@ -2142,6 +2154,7 @@ function morsePcmBytes(code){
 }
 function stopMorseTransmit(){
   if(morseTxTimer){clearInterval(morseTxTimer);morseTxTimer=null;}
+  stopMorseSidetone();
   const button=$('pttTextSend');
   if(button){button.disabled=false;button.textContent='发射';}
 }
@@ -2184,6 +2197,7 @@ async function transmitMorse(text){
     }
     let offset=0,sent=0;
     $('pttTextSend').textContent='发射中…';
+    playMorseSidetone(bytes);
     message('正在发射电码（约 '+Math.round(seconds)+' 秒）…');
     morseTxTimer=setInterval(()=>{
       try{
@@ -3769,6 +3783,35 @@ function stopMorsePreview(){
   for(const node of morsePreviewNodes){try{node.stop();}catch{}}
   morsePreviewNodes=[];
 }
+let morseSidetoneNodes=[];
+function stopMorseSidetone(){
+  for(const node of morseSidetoneNodes){try{node.stop();}catch(error){}}
+  morseSidetoneNodes=[];
+}
+async function playMorseSidetone(bytes){
+  // Local sidetone: play the exact PCM sent to the radio, so what the operator
+  // hears is what goes out - including the lead/tail silence. Uses the preview
+  // context (playback-only), so it never opens the microphone or feeds back.
+  if(!morseSidetone||!bytes||bytes.byteLength<2)return;
+  const Ctor=window.AudioContext||window.webkitAudioContext;
+  if(typeof Ctor!=='function')return;
+  try{
+    if(!morsePreviewContext)morsePreviewContext=new Ctor();
+    await morsePreviewContext.resume();
+    const frames=bytes.byteLength/2;
+    const buffer=morsePreviewContext.createBuffer(1,frames,32000);
+    const channel=buffer.getChannelData(0);
+    for(let i=0;i<frames;i++){
+      const value=bytes[i*2]|(bytes[i*2+1]<<8);
+      channel[i]=value/32768;
+    }
+    const source=morsePreviewContext.createBufferSource();
+    source.buffer=buffer;
+    source.connect(morsePreviewContext.destination);
+    source.start();
+    morseSidetoneNodes=[source];
+  }catch(error){}
+}
 async function playMorseCode(code){
   stopMorsePreview();
   const Ctor=window.AudioContext||window.webkitAudioContext;
@@ -4283,6 +4326,12 @@ $('rxVolume').addEventListener('input',event=>{
   rxVolume=Number(event.target.value);
   try{localStorage.setItem('n7500.rxVolume',String(rxVolume));}catch(error){}
   applyRxVolume();
+});
+$('morseSidetone').checked=morseSidetone;
+$('morseSidetone').addEventListener('change',event=>{
+  morseSidetone=event.target.checked;
+  try{localStorage.setItem('n7500.morseSidetone',morseSidetone?'1':'0');}catch(error){}
+  if(!morseSidetone)stopMorseSidetone();
 });
 $('bgRelease').checked=bgAudioRelease;
 $('bgRelease').addEventListener('change',event=>{

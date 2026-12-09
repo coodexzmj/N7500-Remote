@@ -1,7 +1,7 @@
 # 交接文档
 
-更新日期：2026-12-09 20:03
-当前版本：**`0.3.9-n1`**（服务端/网页 `0.3.9-n1`；网关应用仍是 `0.3.1-n1` / versionCode 9，本轮未改 APK）
+更新日期：2026-12-09 20:35
+当前版本：**`0.4.0-n1`**（服务端/网页 `0.4.0-n1`；网关应用仍是 `0.3.1-n1` / versionCode 9，本轮未改 APK）
 
 ---
 
@@ -22,13 +22,13 @@ VR-N7500 ──蓝牙──▶ 安卓设备
 
 | 项 | 值 |
 | --- | --- |
-| 服务端版本 | `0.3.9-n1`（`/api/system` 回读） |
+| 服务端版本 | `0.4.0-n1`（`/api/system` 回读） |
 | 网关 | `connected / ready = True / True` |
 | 电台 | 已连接，`ptt_active=false`，`tx_enabled=true` |
 | Tailscale | online，Serve 开启，`https://n7500-n1.tail7f8d52.ts.net/` 返回 200 |
 | 网关应用 | `0.3.1-n1`（versionCode 9），首页显示「蓝牙与服务器已连接」；服务端卡显示「运行中 · 127.0.0.1:8081」 |
 | 开机自启 | 网关应用内「开机自动启动服务端」**已开启** |
-| 最近备份 | `/data/n7500-server/backups/pre-0.3.9-n1-20261209-200225`（18 文件，SHA-256 全一致） |
+| 最近备份 | `/data/n7500-server/backups/pre-0.4.0-n1-20261209-203447`（18 文件，SHA-256 全一致） |
 
 > **关闭电脑不影响这套系统**：服务端与网关都跑在那台安卓设备上，PC 只是部署工具。
 
@@ -82,7 +82,18 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 
 > 仓库**不提交** `.env`、证书、APK 签名材料。
 
-## 5. 本轮（0.3.9）做了什么
+## 5. 本轮（0.4.0）做了什么
+
+**摩尔斯发射本地侧音**
+
+- 开关「发射时本地侧音」默认开，存 `n7500.morseSidetone`；关闭只静音本地，不影响发射。
+- `playMorseSidetone()` 把发给电台的同一份 PCM 用独立 playback context 播放，
+  含 400 ms 头尾静音；`tx: active && held` 保证不开麦克风、不回灌。
+- `stopMorseTransmit()` 统一停源；结束/失败/关开关都会停。
+- 测试：`node work/morse_sidetone_test.cjs`（9 项）、Node 断言新增 4 项、Python 80 项。
+- 部署：18 文件 SHA-256 全一致，`VERSION=0.4.0-n1`，备份 `pre-0.4.0-n1-20261209-203447`。
+
+## 5a. 上一轮（0.3.9）做了什么
 
 **电码音高 10 Hz 一档**
 
@@ -90,7 +101,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 测试：Node 断言新增 step="10"；Python 80 项。
 - 部署：18 文件 SHA-256 全一致，`VERSION=0.3.9-n1`，备份 `pre-0.3.9-n1-20261209-200225`。
 
-## 5a. 上一轮（0.3.8）做了什么
+## 5b. 上一轮（0.3.8）做了什么
 
 **修复摩尔斯/SSTV 发码被自己取消**
 
@@ -100,7 +111,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 测试：`node work/morse_tx_test.cjs`（8 项）、Python 80 项、Node 断言。
 - 部署：18 文件 SHA-256 全一致，`VERSION=0.3.8-n1`，备份 `pre-0.3.8-n1-20261209-193323`。
 
-## 5b. 上一轮（0.3.7）做了什么
+## 5c. 上一轮（0.3.7）做了什么
 
 **摩尔斯尾音与碎片过滤**
 
@@ -109,7 +120,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 起因：15:29 那批是相邻两条录音（0.64 s + 5.46 s），碎片被单独解成 E，看起来像多了一个尾字母。
 - 测试：Python 80 项，新增 2 项。
 
-## 5c. 上一轮（0.3.6）做了什么
+## 5d. 上一轮（0.3.6）做了什么
 
 **摩尔斯解码重写 + 发码增强**
 
@@ -119,7 +130,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 发码：幅度 0.32→0.68；`ptt_start` 后轮询等确认（≤2.5 s）；末帧后延迟 260 ms 再 `ptt_stop`。
 - 测试：`work/morse/synth_test.py`（21 组合成）、`test_radio.MorseDecoderTests`（3 项）、真实录音线上复核。
 
-## 5b. 上一轮（0.3.5）做了什么
+## 5e. 上一轮（0.3.5）做了什么
 
 **日夜切换移入设置页**
 
@@ -197,6 +208,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 | **0.3.7** | 摩尔斯尾音与碎片过滤 |
 | **0.3.8** | 修复发码握手：授权不再被当成杂散而取消 |
 | **0.3.9** | 电码音高 10 Hz 一档 |
+| **0.4.0** | 摩尔斯发射本地侧音（可开关） |
 
 ## 8. 建议的下一步
 
