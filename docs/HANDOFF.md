@@ -1,7 +1,7 @@
 # 交接文档
 
-更新日期：2026-12-09 20:43
-当前版本：**`0.4.1-n1`**（服务端/网页 `0.4.1-n1`；网关应用仍是 `0.3.1-n1` / versionCode 9，本轮未改 APK）
+更新日期：2026-12-10 10:55
+当前版本：**`0.4.2-n1`**（服务端/网页 `0.4.2-n1`；网关应用仍是 `0.3.1-n1` / versionCode 9，本轮未改 APK）
 
 ---
 
@@ -18,21 +18,21 @@ VR-N7500 ──蓝牙──▶ 安卓设备
                               └── 浏览器（局域网 / Tailscale）
 ```
 
-## 2. 当前运行状态（最后一次核对 2026-12-08 22:55）
+## 2. 当前运行状态（最后一次核对 2026-12-10 部署后）
 
 | 项 | 值 |
 | --- | --- |
-| 服务端版本 | `0.4.1-n1`（`/api/system` 回读） |
+| 服务端版本 | `0.4.2-n1`（`/api/system` 回读） |
 | 网关 | `connected / ready = True / True` |
 | 电台 | 已连接，`ptt_active=false`，`tx_enabled=true` |
 | Tailscale | online，Serve 开启，`https://n7500-n1.tail7f8d52.ts.net/` 返回 200 |
 | 网关应用 | `0.3.1-n1`（versionCode 9），首页显示「蓝牙与服务器已连接」；服务端卡显示「运行中 · 127.0.0.1:8081」 |
 | 开机自启 | 网关应用内「开机自动启动服务端」**已开启** |
-| 最近备份 | `/data/n7500-server/backups/pre-0.4.1-n1-20261209-204215`（18 文件，SHA-256 全一致） |
+| 最近备份 | `/data/n7500-server/backups/pre-0.4.2-n1-20261210-105431`（18 文件，SHA-256 全一致） |
 
 > **关闭电脑不影响这套系统**：服务端与网关都跑在那台安卓设备上，PC 只是部署工具。
 
-> 远程仓库状态：**已同步**（`main` = `d020239`，含 0.3.1 与本文档）。GitHub 推送依赖网络/代理，
+> 远程仓库状态：本次 0.4.2-n1 提交后推送 `main`。GitHub 推送依赖网络/代理，
 > 若下次 push 失败，先确认 `127.0.0.1:7890` 代理是否在运行，或试 `git -c "http.https://github.com.proxy=" push origin main`。
 
 ## 3. 目录与部署
@@ -90,7 +90,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 试听改为 `morsePcmBytes(code)` + 共用 `morsePcmToBuffer()`，与发射/侧音逐样本一致。
 - 测试：`node work/morse_preview_match_test.cjs`（6 项，含 bit-exact 逐样本对比）、
   侧音 9/9、发码 8/8、Node 断言新增 2 项、Python 80 项。
-- 部署：18 文件 SHA-256 全一致，`VERSION=0.4.1-n1`，备份 `pre-0.4.1-n1-20261209-204215`。
+- 部署：18 文件 SHA-256 全一致，`VERSION=0.4.2-n1`。
 
 ## 5a. 上一轮（0.4.0）做了什么
 

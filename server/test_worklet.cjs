@@ -157,8 +157,9 @@ assert.match(uiScript, /function playPttCue\(kind\)\{[\s\S]*?cueGain\|\|context\
 assert.match(uiScript, /function pttCue\(kind\)\{[\s\S]*?if\(kind==='start'\)\{if\(pttCueOn\)return;pttCueOn=true;\}/, 'a spammed grant must not replay the start cue');
 assert.match(uiScript, /if\(active\)pttCue\('start'\);[\s\S]{0,40}?else pttCue\('end'\);/, 'the PTT status message must drive both cues without depending on local active');
 assert.match(uiScript, /limiter=context\.createDynamicsCompressor\(\);[\s\S]*?playbackGain\.connect\(limiter\);[\s\S]*?directGain\.connect\(limiter\);/, 'the 200 percent boost must pass through the limiter');
-assert.match(uiScript, /samples\.push\(Math\.sin\(phase\)\*\.68/, 'Morse TX needs a full-deviation tone, not a thin whistle');
-assert.match(uiScript, /\},20\);\s*\n\s*\},\s*\n\s*\);|\},260\)/, 'Morse TX must let the tail silence reach the radio before ptt_stop');
+assert.doesNotMatch(uiScript, /function transmitMorse\(|function morsePcmBytes\(|function playMorseSidetone\(|function playMorseCode\(/, 'Morse transmit and preview must stay removed');
+assert.doesNotMatch(uiScript, /\/api\/morse|morseTxTimer|morsePitch|morseSpeed|n7500\.morseSidetone/, 'Morse TX state and endpoint must stay removed');
+assert.doesNotMatch(html, /id="morsePitch"|id="morseSpeed"|id="morseSidetone"|id="pttTextInline"|id="morseText"/, 'Morse transmit controls must stay removed');
 assert.match(uiScript,/if\(s\.ready&&s\.tx_enabled&&!pttAutoTried\)\{[\s\S]*?preparePTTAudio\(\)\.catch/,'the page must start PTT prewarm as soon as transmit is ready');
 assert.match(setupBlock,/const captureMode=capture\|\|held\|\|preparingPTT\|\|pttPrepared;[\s\S]*?if\(captureMode\)pauseIOSMediaPlaybackForCapture\(\);[\s\S]*?else prepareIOSMediaPlayback\(\)\.catch/,'capture setup must not start playback media while PTT is prepared or preparing');
 assert.match(uiScript,/function scheduleRecordingToBottom\(\)[\s\S]*?requestAnimationFrame\(\(\)=>requestAnimationFrame\(scrollRecordingToBottom\)\)/,'recording tab must schedule a post-layout scroll');
@@ -177,16 +178,6 @@ assert.match(html, /\.app-tabbar\{\s*position:relative;top:0;/, 'the bar must sc
 assert.doesNotMatch(html, /app-tabbar::before/, 'the opaque plinth must go once the bar stops overlaying content');
 assert.match(html, /id="aprsWatchSwitch"/, 'APRS needs an on/off switch for the B-line watch');
 assert.match(uiScript, /send\(\{type:'aprs_watch',enabled:/, 'toggling the switch must drive the radio watch');
-assert.match(uiScript, /function transmitMorse\(/, 'morse mode must transmit generated audio');
-assert.match(uiScript, /silence\(rate\*\.4\)/, 'morse audio must start with lead silence so the head is not cut');
-assert.match(html, /id="morsePitch"[^>]*step="10"/, 'the morse pitch slider must move in 10 Hz steps');
-assert.match(html, /id="morseSidetone"[^>]*checked/, 'the local transmit sidetone toggle must default on');
-assert.match(uiScript, /function morsePcmToBuffer\(bytes\)\{[\s\S]*?createBuffer\(1,frames,32000\)[\s\S]*?channel\[i\]=\(bytes\[i\*2\]\|\(bytes\[i\*2\+1\]<<8\)\)\/32768/, 'PCM decode must be shared by preview and sidetone');
-assert.match(uiScript, /function playMorseCode\(code\)\{[\s\S]*?const bytes=morsePcmBytes\(code\)[\s\S]*?morsePcmToBuffer\(bytes\)/, 'preview must replay the exact TX PCM, not a separate oscillator');
-assert.match(uiScript, /function playMorseSidetone\(bytes\)\{[\s\S]*?morsePcmToBuffer\(bytes\)/, 'sidetone must play the exact PCM sent to the radio');
-assert.match(uiScript, /stopMorseTransmit\(\)\{[\s\S]*?stopMorseSidetone\(\)/, 'stopping transmit must halt the sidetone');
-assert.match(uiScript, /localStorage\.setItem\('n7500\.morseSidetone'/, 'the sidetone preference must persist');
-assert.match(html, /id="morseSpeed"/, 'the status tab needs a morse speed slider');
 assert.match(html, /leaflet\.js/, 'leaflet must be served from N1, not a CDN');
 assert.match(uiScript, /autonavi\.com/, 'map tiles use Amap for reliable rendering in CN');
 assert.match(html, /id="channelDelete"[^>]*>删除设备信道<\/button>/, 'channel deletion must remain available as a device operation');
@@ -212,8 +203,10 @@ assert.doesNotMatch(html, /ptt-voice-inline|id="voiceEffect"|vcInline/, 'the voi
 assert.doesNotMatch(uiScript, /vcSettings|vcEnabled|VCClient|txbypass/, 'the voice changer client must stay removed');
 assert.doesNotMatch(html, /id="vcUrl"|id="vcEnabled"|id="vcTest"/, 'the VCClient settings row must stay removed');
 assert.match(html, /id="pttMode"/, 'the PTT row needs the WeChat-style mode switch');
-assert.match(uiScript, /PTT_MODES=/, 'the mode switch must cycle voice, tts and morse');
-assert.match(html, /id="pttTextInline"/, 'text modes must show a transmit text box');
+assert.match(uiScript, /PTT_MODES=\[\['voice'[^\n]*\['sstv'/, 'the mode switch must cycle only voice and SSTV');
+assert.doesNotMatch(uiScript, /\['morse'/, 'the Morse PTT mode must stay removed');
+assert.doesNotMatch(uiScript, /\['tts'|'\/api\/tts'|ttsPreview|ttsPreviewAudio/, 'text-to-speech mode must stay removed');
+assert.doesNotMatch(html, /id="ttsText"|id="ttsVoice"|id="ttsPreview"|文字转语音/, 'text-to-speech controls must stay removed');
 assert.match(html, /id="liveTxSquelch"/, 'each line needs a squelch slider under its signal meter');
 assert.match(uiScript, /send\(\{type:'squelch',level:value\}\)/, 'moving the squelch slider must write the radio setting');
 assert.doesNotMatch(html, /batteryReadout/, 'the dead battery row must stay removed (firmware cannot report voltage)');
@@ -226,7 +219,7 @@ assert.match(html, /id="sstvStop"[^>]*disabled>停止发射</, 'the SSTV sender 
 assert.match(uiScript, /function stopSstvTransmit\(/, 'stopping must live in its own helper');
 assert.match(uiScript, /if\(!sstvTxTimer\)return false;[\s\S]{0,120}clearInterval\(sstvTxTimer\);sstvTxTimer=null;[\s\S]{0,120}type:'ptt_stop'/, 'stopping must clear the timer and release PTT');
 assert.match(uiScript, /sstvStop'\)\.onclick=/, 'the stop button must be wired');
-assert.match(uiScript, /\['sstv','🖼️','图像'\]/, 'the fourth PTT mode must still be SSTV');
+assert.match(uiScript, /\['sstv','🖼️','图像'\]/, 'the image PTT mode must still be SSTV');
 for(const mode of ['robot36','martinM1','martinM2','scottie1','scottie2'])assert.ok(uiScript.includes(mode + ':{vis:'), 'SSTV mode ' + mode + ' must be configured');
 assert.match(uiScript, /sstvTone\(out,rate,1900,300\);sstvTone\(out,rate,1200,10\);sstvTone\(out,rate,1900,300\);/, 'the VIS leader sequence must stay intact');
 assert.doesNotMatch(html, /unpkg\.com\/leaflet/, 'leaflet assets must not come from a CDN');
@@ -238,7 +231,7 @@ assert.match(html, /\.live-channel\.transmitting,[\s\S]{0,200}border-style:solid
 assert.match(html, /\.live-channel-top\{[\s\S]*?\}/, 'the A/B line header must keep room for the transmit picker');
 assert.ok(html.indexOf('id="liveTxRadio0"')>html.indexOf('id="liveChannelGrid"')&&html.indexOf('id="liveTxRadio1"')>html.indexOf('id="liveChannelGrid"'), 'the PTT line pickers must live inside the A/B watch cards');
 assert.doesNotMatch(html, /远程讲话|准备发射|class="card ptt-card"/, 'the standalone transmit card, its title and the prepare button must stay removed');
-assert.match(html, /<section class="voice-tools"[^>]*hidden>/, 'the text and Morse tools must stay hidden');
+assert.doesNotMatch(html, /<section class="voice-tools"/, 'the Morse preview tools must stay removed');
 assert.ok(html.indexOf('id="ptt"')>html.indexOf('id="liveChannelGrid"'), 'the PTT button must be merged into the Live Radio card');
 assert.match(uiScript, /\$\('secret'\)\.value='';[\s\S]*?\$\('tab-control'\)\.click\(\);[\s\S]*?connect\(\);/, 'login must open the control tab first');
 assert.match(uiScript, /file\.durationSeconds!==null&&file\.durationSeconds>=1/, 'recording bubbles must hide files shorter than one second');
@@ -312,9 +305,6 @@ assert.match(uiScript, /apiJSON\(recordingUrl\(meta\.name\)\+'\/transcribe'/, 't
 assert.match(uiScript, /box\.textContent=value\|\|'这段录音没有识别到清晰语音'/, 'empty transcription must use a clear empty-state message');
 assert.doesNotMatch(uiScript, /RECORDING_AUTO_TRANSCRIPT|runTranscriptPrepareQueue/, 'recordings must not be transcribed automatically in bulk');
 assert.match(uiScript, /button\.dataset\.state='done';button\.textContent='复制文字';button\.disabled=false;/, 'completed transcription must re-enable the copy button');
-assert.match(uiScript, /\$\('ttsPreview'\)\.onclick=async\(\)=>[\s\S]*?fetch\('\/api\/tts'/, 'TTS preview button must call the authenticated speech endpoint');
-assert.match(uiScript, /\$\('morseEncode'\)\.onclick=async\(\)=>[\s\S]*?apiJSON\('\/api\/morse'/, 'Morse encode button must call the authenticated encoder endpoint');
-assert.match(uiScript, /\$\('morsePlay'\)\.onclick=async\(\)=>[\s\S]*?playMorseCode/, 'generated Morse must have a audible preview action');
 const recordingPlayBlock=uiScript.slice(uiScript.indexOf('function startRecordingPlayback'),uiScript.indexOf('function createRecordingMessage'));
 assert.match(html, /\.voice-play\{/, 'recording bubbles must style a lightweight play button');
 assert.ok(recordingBubbleBlock.includes('play.onclick=()=>startRecordingPlayback(meta,row)'), 'each recording bubble must defer audio loading to a play tap');
@@ -381,6 +371,16 @@ assert.doesNotMatch(uiScript, /monitorSourceText/, 'APRS event rows must not app
 assert.match(html, /html,body\{overflow-y:auto;overflow-x:hidden\}/, 'every tab must scroll vertically');
 assert.doesNotMatch(html, /body:has\(#panel-control[^)]*\)\{overflow:hidden\}/, 'the old one-screen scroll lock must stay removed');
 assert.match(html, /window\.scrollTo\(\{top:0/, 'switching tabs must start at the top of the page');
+assert.match(tabScript, /function activate\(name, \{[\s\S]{0,120}slide = ''/, 'activate must accept a directional slide hint');
+assert.match(tabScript, /panel\.classList\.remove\('swipe-in-next','swipe-in-prev'\)/, 'switching tabs must clear stale swipe animation classes');
+assert.match(tabScript, /swipe-in-' \+ slide/, 'the target panel must get a directional swipe class');
+assert.match(html, /@keyframes tab-swipe-next[\s\S]*?@keyframes tab-swipe-prev/, 'both swipe directions must have an animation');
+assert.match(tabScript, /touchstart[\s\S]{0,400}swipeIgnore/, 'touch swipes must ignore sliders, buttons, links and the map');
+assert.match(tabScript, /Math\.abs\(dx\) <= Math\.abs\(dy\) \* 1\.3/, 'a vertical scroll must not switch tabs');
+assert.match(tabScript, /elapsed > 700 \|\| Math\.abs\(dx\) < 60/, 'swipes need a short duration and a minimum horizontal travel');
+assert.match(tabScript, /const next = current \+ \(dx < 0 \? 1 : -1\)/, 'left swipe advances and right swipe goes back');
+assert.match(tabScript, /activate\(names\[next\], \{ route: true, slide: dx < 0 \? 'next' : 'prev' \}\)/, 'swipe must use the same routed tab activation');
+assert.match(tabScript, /touchcancel[\s\S]{0,80}swipe = null/, 'a cancelled touch must not leave a pending swipe');
 assert.match(html, /@media \(max-width:420px\)\{[\s\S]*?\.ptt-states\{display:none\}/, 'narrow phones must fold the secondary pills to stay on one screen');
 assert.ok(html.includes('<span>信道</span>') && html.includes('<span>APRS</span>'), 'tab labels must stay short enough for a 360px bar');
 assert.ok(uiScript.includes('if(queued>24576){') && uiScript.includes('txPressure>=3'), 'uplink congestion must allow a few saturated packets before ending the transmission');
@@ -388,4 +388,4 @@ assert.ok(uiScript.includes('if(queued>12288){'), 'uplink congestion must skip f
 assert.ok(uiScript.includes("data.type==='ptt_end'"), 'the page must show why a transmission ended');
 assert.ok(html.includes('deploy/n1-update.ps1') === false, 'the page must not reference deploy scripts');
 
-console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, iPhone PTT prewarm and persistent-mic lifecycle, natural ES5 TD-PSOLA presets, TX-only web voice effects, dual-watch receive-side and channel-picker UI, recording-tab latest scroll, single-page recording refresh policy, lazy recording playback, day/night switching, PTT state colors, speech-to-text controls, TTS and Morse tools, web Tailscale controls, receive-only APRS/signaling monitor and UI syntax');
+console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, iPhone PTT prewarm and persistent-mic lifecycle, natural ES5 TD-PSOLA presets, TX-only web voice effects, dual-watch receive-side and channel-picker UI, recording-tab latest scroll, single-page recording refresh policy, lazy recording playback, day/night switching, PTT state colors, speech-to-text and Morse decode controls, no Morse/TTS transmit, web Tailscale controls, receive-only APRS/signaling monitor, touch swipe tab switching and UI syntax');

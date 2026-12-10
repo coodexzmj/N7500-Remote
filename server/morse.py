@@ -31,20 +31,6 @@ if len(MORSE_DECODE) != len(MORSE_CODE):
     raise RuntimeError('Morse table contains duplicate patterns')
 
 
-def encode_text(text):
-    """Return normalized Morse for letters, digits and common punctuation."""
-    words = []
-    for word in str(text).upper().split():
-        letters = []
-        for char in word:
-            code = MORSE_CODE.get(char)
-            if code:
-                letters.append(code)
-        if letters:
-            words.append(' '.join(letters))
-    return ' / '.join(words)
-
-
 def _resample(samples, rate, target=8000.0):
     """Decimate with a boxcar; the envelope only needs 8 kHz."""
     factor = max(1, int(round(rate / target)))

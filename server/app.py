@@ -19,16 +19,11 @@ from transcribe import Transcriber
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
 from signal_monitor import SignalMonitor
 from tailscale_manager import TailscaleManager
-from morse import encode_text, morse_for_recording
-
-try:
-    import edge_tts
-except Exception:  # optional at runtime; the UI also has a browser voice fallback
-    edge_tts = None
+from morse import morse_for_recording
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.4.1-n1'
+SERVER_VERSION = '0.4.2-n1'
 
 
 
@@ -1408,60 +1403,6 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         items = await asyncio.to_thread(radio.recorder.files)
         return web.json_response(items, headers={'Cache-Control': 'no-store'})
 
-    async def tts_preview(request):
-        origin(request)
-        authenticated(request)
-        if edge_tts is None:
-            raise web.HTTPServiceUnavailable(text='服务器语音组件未安装，请使用浏览器本机语音试听')
-        try:
-            data = await request.json()
-        except Exception:
-            raise web.HTTPBadRequest(text='试听内容不是有效 JSON')
-        text = str(data.get('text') or '').strip()
-        if not text or len(text) > 240:
-            raise web.HTTPBadRequest(text='文字转语音内容需为 1 至 240 个字符')
-        voices = {
-            'xiaoxiao': 'zh-CN-XiaoxiaoNeural',
-            'xiaoyi': 'zh-CN-XiaoyiNeural',
-            'yunxi': 'zh-CN-YunxiNeural',
-            'yunjian': 'zh-CN-YunjianNeural',
-        }
-        voice = voices.get(str(data.get('voice') or 'xiaoxiao'), voices['xiaoxiao'])
-        rate = str(data.get('rate') or '+0%')
-        pitch = str(data.get('pitch') or '+0Hz')
-        if not re.fullmatch(r'[+-][0-9]{1,2}%', rate):
-            raise web.HTTPBadRequest(text='语速参数无效')
-        if not re.fullmatch(r'[+-][0-9]{1,2}Hz', pitch):
-            raise web.HTTPBadRequest(text='音调参数无效')
-        try:
-            audio = bytearray()
-            communicator = edge_tts.Communicate(text, voice=voice, rate=rate, pitch=pitch)
-            async for chunk in communicator.stream():
-                if chunk.get('type') == 'audio':
-                    audio.extend(chunk.get('data', b''))
-            if not audio:
-                raise RuntimeError('语音服务未返回音频')
-        except Exception as exc:
-            LOG.warning('TTS preview failed: %s', exc)
-            raise web.HTTPGatewayTimeout(text='语音试听失败，请检查 N1 网络后重试或使用浏览器本机语音')
-        return web.Response(body=bytes(audio), content_type='audio/mpeg',
-                            headers={'Cache-Control': 'no-store'})
-
-    async def morse_encode(request):
-        origin(request)
-        authenticated(request)
-        try:
-            data = await request.json()
-        except Exception:
-            raise web.HTTPBadRequest(text='摩尔斯内容不是有效 JSON')
-        text = str(data.get('text') or '').strip()
-        if not text or len(text) > 80:
-            raise web.HTTPBadRequest(text='摩尔斯内容需为 1 至 80 个字符')
-        encoded = encode_text(text)
-        if not encoded:
-            raise web.HTTPBadRequest(text='没有可转换的字母、数字或常用符号')
-        return web.json_response({'text': encoded}, headers={'Cache-Control': 'no-store'})
-
     async def morse_decode(request):
         origin(request)
         authenticated(request)
@@ -1589,8 +1530,6 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app.router.add_get('/recordings/{name}', download)
     app.router.add_post('/recordings/{name}/transcribe', transcribe)
     app.router.add_post('/recordings/{name}/morse', morse_decode)
-    app.router.add_post('/api/morse', morse_encode)
-    app.router.add_post('/api/tts', tts_preview)
     return app
 
 

@@ -542,15 +542,10 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(radio.transcriber.calls,[recording])
         self.assertEqual((await self.client.post(endpoint,headers={'Origin':'https://example.invalid'},json={})).status,403)
 
-    async def test_morse_encoding_requires_auth_and_returns_code(self):
-        endpoint=self.server.make_url('/api/morse')
-        self.assertEqual((await self.client.post(endpoint,headers=self.headers,json={'text':'SOS 123'})).status,401)
+    async def test_morse_transmit_endpoint_is_removed(self):
         await self.login()
-        response=await self.client.post(endpoint,headers=self.headers,json={'text':'SOS 123'})
-        self.assertEqual(response.status,200)
-        self.assertEqual((await response.json())['text'],'... --- ... / .---- ..--- ...--')
-        self.assertEqual((await self.client.post(endpoint,headers=self.headers,json={'text':'中文'})).status,400)
-        self.assertEqual((await self.client.post(endpoint,headers={'Origin':'https://example.invalid'},json={'text':'SOS'})).status,403)
+        endpoint=self.server.make_url('/api/morse')
+        self.assertEqual((await self.client.post(endpoint,headers=self.headers,json={'text':'SOS'})).status,404)
 
     async def test_control_token_is_customizable_persisted_and_keeps_current_session(self):
         await self.login()

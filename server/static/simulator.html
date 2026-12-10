@@ -360,7 +360,6 @@ a:hover{text-decoration:underline}
 .radio-error{margin:7px 0 0}
 .ptt-action-grid{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;align-items:stretch}
 .ptt-main{min-width:0}
-.ptt-text-inline[hidden]{display:none}
 .ptt-button{
   width:100%;min-height:94px;border-radius:20px;padding:16px;font-size:19px;font-weight:700;letter-spacing:-.01em;
   color:#fff;background:linear-gradient(180deg,#ff4b43,#d70015);border:1px solid transparent;touch-action:none;user-select:none;-webkit-user-select:none;
@@ -727,8 +726,6 @@ body::before{display:none}
   background:var(--surface-2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
   font-size:11px;font-weight:650;color:var(--secondary)}
 .ptt-mode .ptt-mode-icon{font-size:22px;line-height:1}
-.ptt-text-inline{display:flex;gap:8px;align-items:stretch;min-height:94px}
-.ptt-text-inline .input{flex:1;min-width:0;height:auto;min-height:94px}
 .ptt-send{min-width:64px;font-weight:700}
 .sstv-inline{display:grid;grid-template-columns:88px minmax(0,1fr);grid-template-rows:auto auto;gap:8px 10px;align-items:start}
 .sstv-thumb{grid-row:1/3;aspect-ratio:4/3;border:1px dashed var(--separator);border-radius:12px;background:var(--surface-2);
@@ -764,6 +761,10 @@ body::before{display:none}
 .tab-panel{display:grid;gap:18px;min-width:0}
 .tab-panel:not([hidden]){animation:tab-appear .28s cubic-bezier(.22,.8,.35,1) both}
 @keyframes tab-appear{from{opacity:0;transform:translateY(7px) scale(.998)}to{opacity:1;transform:none}}
+.tab-panel.swipe-in-next:not([hidden]){animation:tab-swipe-next .26s cubic-bezier(.22,.8,.35,1) both}
+.tab-panel.swipe-in-prev:not([hidden]){animation:tab-swipe-prev .26s cubic-bezier(.22,.8,.35,1) both}
+@keyframes tab-swipe-next{from{opacity:.35;transform:translateX(26px)}to{opacity:1;transform:none}}
+@keyframes tab-swipe-prev{from{opacity:.35;transform:translateX(-26px)}to{opacity:1;transform:none}}
 
 .card{
   position:relative;min-width:0;padding:24px;border:1px solid var(--card-border);border-radius:var(--radius-xl);
@@ -1030,16 +1031,7 @@ dialog{border-radius:26px}
 .live-toolbar{margin-top:8px}
 .live-channel-grid{margin-top:8px}
 .ptt-action-grid{grid-template-columns:52px minmax(0,1fr)}
-.voice-tools{margin-top:12px;padding:11px 12px;border:1px solid var(--separator);border-radius:14px;background:var(--surface-2)}
-.voice-tools-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
-.voice-tools-head strong{display:block;font-size:12px}
-.voice-tools-head .card-kicker{margin:0 0 1px}
 .tool-safety{font-size:9.5px;color:var(--secondary);white-space:nowrap}
-.voice-tool-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,.36fr) auto;gap:6px;margin-top:6px}
-.voice-tool-row:last-of-type{grid-template-columns:minmax(0,1fr) auto auto}
-.voice-tool-row .input,.voice-tool-row select,.voice-tool-row button{min-height:36px;padding:6px 9px;font-size:11px}
-.morse-output{min-height:24px;margin-top:7px;padding:7px 9px;border-radius:10px;background:var(--surface-solid);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;overflow-wrap:anywhere;color:var(--secondary)}
-.voice-tool-message{min-height:16px;margin:4px 0 0;font-size:10.5px}
 .monitor-controls{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(150px,.7fr) auto;gap:8px;align-items:end;margin:12px 0;padding:10px;border-radius:14px;background:var(--surface-2)}
 .monitor-switch{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
 .monitor-switch strong,.monitor-frequency span{display:block;font-size:11.5px}
@@ -1083,13 +1075,7 @@ dialog{border-radius:26px}
  .live-channel{padding:7px}
  .ptt-action-grid{margin-top:0;grid-template-columns:44px minmax(0,1fr)}
  .ptt-mode{min-height:82px}
- .ptt-text-inline{min-height:82px}
- .ptt-text-inline .input{min-height:82px}
  .ptt-button{min-height:82px!important;font-size:15px}
- .voice-tools{padding:8px;margin-top:8px}
- .voice-tool-row,.voice-tool-row:last-of-type{grid-template-columns:minmax(0,1fr) auto}
- .voice-tool-row select,.voice-tool-row #morsePlay{grid-column:2}
- .voice-tool-row #ttsPreview{grid-column:1/-1}
  .monitor-controls{grid-template-columns:1fr auto}
  .monitor-switch{grid-column:1/-1}
  .monitor-frequency{min-width:0}
@@ -1409,14 +1395,10 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
         </div>
         <div class="live-ptt-block">
           <div class="ptt-action-grid">
-            <button class="ptt-mode" id="pttMode" type="button" aria-label="切换发射模式：语音直出、文字转语音、字母转摩尔斯">
+            <button class="ptt-mode" id="pttMode" type="button" aria-label="切换发射模式：语音直出、图像">
               <span class="ptt-mode-icon">🎤</span><small id="pttModeLabel">语音</small>
             </button>
             <button class="ptt-button" id="ptt" type="button" disabled>按住讲话 · PTT</button>
-            <div class="ptt-text-inline" id="pttTextInline" hidden>
-              <input class="input" id="pttText" maxlength="120" autocomplete="off" placeholder="输入要发射的文字（功能即将开放）">
-              <button class="secondary ptt-send" id="pttTextSend" type="button">发射</button>
-            </div>
             <div class="sstv-inline" id="sstvInline" hidden>
               <input type="file" id="sstvFile" accept="image/*" hidden>
               <label class="sstv-thumb" for="sstvFile" id="sstvThumb">
@@ -1442,29 +1424,6 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
             <span class="status-pill plain" id="pttPermission"><span class="dot"></span><span>只读</span></span>
           </div>
           <p class="message ptt-message" id="message" role="status"></p>
-          <section class="voice-tools" aria-label="文字转语音与摩尔斯试听" hidden>
-            <div class="voice-tools-head">
-              <div><span class="card-kicker">Text tools</span><strong>文字播报与摩尔斯</strong></div>
-              <span class="tool-safety">仅生成试听，不触发 PTT</span>
-            </div>
-            <div class="voice-tool-row">
-              <input class="input" id="ttsText" maxlength="240" placeholder="输入要试听的文字（最多 240 字）" autocomplete="off">
-              <select id="ttsVoice" aria-label="选择文字转语音模板">
-                <option value="xiaoxiao">晓晓 · 自然女声</option>
-                <option value="xiaoyi">晓伊 · 年轻女声</option>
-                <option value="yunxi">云希 · 清朗男声</option>
-                <option value="yunjian">云健 · 低沉男声</option>
-              </select>
-              <button class="secondary" id="ttsPreview" type="button">试听语音</button>
-            </div>
-            <div class="voice-tool-row">
-              <input class="input" id="morseText" maxlength="80" placeholder="输入英文字母、数字或常用符号" autocomplete="off" spellcheck="false">
-              <button class="secondary" id="morseEncode" type="button">转摩尔斯</button>
-              <button class="secondary" id="morsePlay" type="button" disabled>试听电码</button>
-            </div>
-            <div class="morse-output" id="morseOutput" aria-live="polite">输入内容后生成摩尔斯电码。</div>
-            <p class="message voice-tool-message" id="voiceToolMessage" role="status"></p>
-          </section>
           <div class="volume-row" aria-label="接收音量">
             <span class="volume-label">接收音量</span>
             <input type="range" id="rxVolume" min="0" max="200" step="5" value="100" aria-label="接收音量百分比，可增强到 200%">
@@ -1653,32 +1612,6 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
       </div>
       <label class="switch" for="themeSwitch">
         <input type="checkbox" id="themeSwitch">
-        <span class="switch-track"></span>
-      </label>
-    </div>
-  </article>
-  <article class="card" id="morseSettingsCard">
-    <div class="card-head">
-      <div><div class="card-kicker">CW TX</div><h2 class="card-title">电码发射参数</h2></div>
-      <span class="tool-safety">作用于电码发射与试听</span>
-    </div>
-    <div class="volume-row" aria-label="摩尔斯音高">
-      <span class="volume-label">电码音高</span>
-      <input type="range" id="morsePitch" min="400" max="1000" step="10" value="700" aria-label="摩尔斯发射音高 Hz">
-      <span class="volume-value" id="morsePitchValue">700 Hz</span>
-    </div>
-    <div class="volume-row" aria-label="摩尔斯速度">
-      <span class="volume-label">电码速度</span>
-      <input type="range" id="morseSpeed" min="5" max="35" step="1" value="15" aria-label="摩尔斯发射速度 WPM">
-      <span class="volume-value" id="morseSpeedValue">15 WPM</span>
-    </div>
-    <div class="switch-row" style="margin-top:12px">
-      <div class="switch-copy">
-        <div class="switch-title">发射时本地侧音</div>
-        <p>发码时在本机同步播放正在发射的电码，便于确认内容；不影响电台发射</p>
-      </div>
-      <label class="switch" for="morseSidetone">
-        <input type="checkbox" id="morseSidetone" checked>
         <span class="switch-track"></span>
       </label>
     </div>
@@ -1911,15 +1844,7 @@ let pttModeState='voice',squelchLocalAt=-9999,aprsMapInstance=null,aprsMapMarker
 let directGain=null;
 let limiter=null;
 let cueGain=null;
-let rxVolume=100,morsePitch=700,morseSpeed=15,morseTxTimer=null,sstvTxTimer=null,morseSidetone=true;
-try{
-  const storedPitch=Number(localStorage.getItem('n7500.morsePitch'));
-  if(Number.isFinite(storedPitch)&&storedPitch>=400&&storedPitch<=1000)morsePitch=storedPitch;
-  const storedSpeed=Number(localStorage.getItem('n7500.morseSpeed'));
-  if(Number.isFinite(storedSpeed)&&storedSpeed>=5&&storedSpeed<=35)morseSpeed=storedSpeed;
-  const storedSidetone=localStorage.getItem('n7500.morseSidetone');
-  if(storedSidetone!==null)morseSidetone=storedSidetone==='1';
-}catch(error){}
+let rxVolume=100,sstvTxTimer=null;
 try{
   // Number(null) is 0, so a missing entry must be filtered before conversion.
   const stored=localStorage.getItem('n7500.rxVolume');
@@ -2038,7 +1963,7 @@ function setHeaderListen(enabled=listening){
   if(!enabled)setPill('headerListen','接收准备中','plain');
   else setPill('headerListen',rxMuted?'接收中 · 静音':'接收中 · 有声',rxMuted?'good':'good');
 }
-const PTT_MODES=[['voice','🎤','语音'],['tts','💬','文字'],['morse','·−·','电码'],['sstv','🖼️','图像']];
+const PTT_MODES=[['voice','🎤','语音'],['sstv','🖼️','图像']];
 function applyPttMode(){
   const mode=PTT_MODES.find(item=>item[0]===pttModeState)||PTT_MODES[0];
   const modeIcon=$('pttModeIcon'),modeLabel=$('pttModeLabel');
@@ -2046,12 +1971,7 @@ function applyPttMode(){
   if(modeLabel)modeLabel.textContent=mode[2];
   const textMode=pttModeState!=='voice';
   if($('ptt'))$('ptt').hidden=textMode;
-  if($('pttTextInline'))$('pttTextInline').hidden=!(pttModeState==='tts'||pttModeState==='morse');
   if($('sstvInline'))$('sstvInline').hidden=pttModeState!=='sstv';
-  const sendButton=$('pttTextSend');
-  if(sendButton)sendButton.textContent=pttModeState==='morse'?'发射电码':'发射';
-  const input=$('pttText');
-  if(input)input.placeholder=pttModeState==='tts'?'输入要转语音的文字（功能即将开放）':'输入字母或数字，将以电码音频发射';
 }
 function updateSquelchControls(level,force){
   // The firmware keeps one squelch level for the whole radio; show the same value on both lines.
@@ -2105,11 +2025,6 @@ function renderAprsMap(){
   if(aprsMapMarkers.length===1)map.setView([positions[0].latitude,positions[0].longitude],11);
   setTimeout(()=>map.invalidateSize(),50);
 }
-function syncMorseSettings(){
-  const pitchInput=$('morsePitch'),speedInput=$('morseSpeed');
-  if(pitchInput){pitchInput.value=morsePitch;$('morsePitchValue').textContent=morsePitch+' Hz';}
-  if(speedInput){speedInput.value=morseSpeed;$('morseSpeedValue').textContent=morseSpeed+' WPM';}
-}
 function mulawEncode(sample){
   sample=Math.max(-32768,Math.min(32767,sample));
   const sign=sample<0?0x80:0;
@@ -2119,43 +2034,6 @@ function mulawEncode(sample){
   while(exponent>0&&!(sample&mask)){exponent--;mask>>=1;}
   const mantissa=(sample>>(exponent+3))&0x0f;
   return (~(sign|(exponent<<4)|mantissa))&0xff;
-}
-function morsePcmBytes(code){
-  // 32 kHz s16 mono; 400 ms of lead/tail silence so the radio TX turnaround
-  // never eats the first dit.
-  const rate=32000,unit=1.2/morseSpeed*rate;
-  const samples=[];
-  const silence=count=>{for(let i=0;i<count;i++)samples.push(0);};
-  const mark=count=>{
-    const start=samples.length;
-    for(let i=0;i<count;i++){
-      const phase=2*Math.PI*morsePitch*(start+i)/rate;
-      const env=Math.min(1,i/(rate*.006),(count-i)/(rate*.006));
-      // 0.32 left the FM deviation shallow; the far end heard a thin whistle and
-      // its decoder could not slice it reliably.
-      samples.push(Math.sin(phase)*.68*Math.max(0,Math.min(1,env)));
-    }
-  };
-  silence(rate*.4);
-  for(const symbol of code){
-    if(symbol==='.'){mark(unit);silence(unit);}
-    else if(symbol==='-'){mark(unit*3);silence(unit);}
-    else if(symbol===' '){silence(unit*2);}
-    else if(symbol==='/'){silence(unit*4);}
-  }
-  silence(rate*.4);
-  const bytes=new Uint8Array(samples.length*2);
-  for(let i=0;i<samples.length;i++){
-    const value=Math.max(-32768,Math.min(32767,Math.round(samples[i]*32767)));
-    bytes[i*2]=value&255;bytes[i*2+1]=(value>>8)&255;
-  }
-  return bytes;
-}
-function stopMorseTransmit(){
-  if(morseTxTimer){clearInterval(morseTxTimer);morseTxTimer=null;}
-  stopMorseSidetone();
-  const button=$('pttTextSend');
-  if(button){button.disabled=false;button.textContent='发射';}
 }
 async function waitForPttGrant(timeout=4000){
   // A fixed 180 ms guess was too short on a slow arm: frames went out while the
@@ -2171,58 +2049,6 @@ async function waitForPttGrant(timeout=4000){
     }
     return false;
   }finally{expectingPttGrant=false;}
-}
-async function transmitMorse(text){
-  if(!text){message('请先输入要发射的字母或数字。',true);return;}
-  const state=radioState||{};
-  if(!state.ready){message('电台未就绪，不能发送电码。',true);return;}
-  if(state.tx_enabled===false){message('发射未授权：网页当前只能收听。',true);return;}
-  if(state.radio?.is_in_tx||state.remote_ptt)return;
-  if(!ws||ws.readyState!==1)return;
-  const button=$('pttTextSend');
-  button.disabled=true;button.textContent='准备…';
-  try{
-    const result=await apiJSON('/api/morse',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({text:text.toUpperCase()})});
-    const bytes=morsePcmBytes(result.text);
-    const seconds=bytes.length/2/32000;
-    if(seconds>55){message('电码约 '+Math.round(seconds)+' 秒，超过 55 秒上限，请缩短文本。',true);return;}
-    if(bytes.byteLength%2)throw Error('音频帧长度无效');
-    send({type:'ptt_start'});
-    if(!await waitForPttGrant()){
-      stopMorseTransmit();try{send({type:'ptt_stop'});}catch(error){}
-      message('电台没有及时进入发射状态，电码未发送。',true);
-      return;
-    }
-    let offset=0,sent=0;
-    $('pttTextSend').textContent='发射中…';
-    playMorseSidetone(bytes);
-    message('正在发射电码（约 '+Math.round(seconds)+' 秒）…');
-    morseTxTimer=setInterval(()=>{
-      try{
-        if(offset>=bytes.byteLength){
-          clearInterval(morseTxTimer);morseTxTimer=null;
-          // Let the 400 ms tail silence actually reach the radio: an immediate
-          // ptt_stop would cut the last character at the far end.
-          setTimeout(()=>{
-            stopMorseTransmit();
-            try{send({type:'ptt_stop'});}catch(error){}
-            message('电码发射完成。');
-          },260);
-          return;
-        }
-        const slice=bytes.slice(offset,Math.min(offset+1280,bytes.byteLength));
-        ws.send(slice);
-        offset=slice.byteLength+offset;sent++;
-      }catch(error){
-        stopMorseTransmit();try{send({type:'ptt_stop'});}catch(inner){}
-        message('电码发送中断：'+error.message,true);
-      }
-    },20);
-  }catch(error){
-    stopMorseTransmit();
-    message('电码发射失败：'+error.message,true);
-  }
 }
 const SSTV_MODES={
   robot36:{vis:8,width:320,height:240,fmt:'yuv',lineMs:150,scanMs:88,chromaMs:44},
@@ -2331,7 +2157,7 @@ async function transmitSstv(){
   const state=radioState||{};
   if(!state.ready){message('电台未就绪，不能发送 SSTV。',true);return;}
   if(state.tx_enabled===false){message('发射未授权：网页当前只能收听。',true);return;}
-  if(state.radio?.is_in_tx||state.remote_ptt||morseTxTimer||sstvTxTimer)return;
+  if(state.radio?.is_in_tx||state.remote_ptt||sstvTxTimer)return;
   if(!ws||ws.readyState!==1)return;
   const mode=$('sstvMode').value;
   const sendButton=$('sstvSend');
@@ -3497,13 +3323,13 @@ function connect(){
       held=false;cleanupVoiceEffect();
     }
     else if(data.type==='ptt'){
-      // Morse and SSTV ask for PTT without holding the button, so a grant inside
-      // that window is expected. Treating it as a stray grant cancelled it on the
-      // very first frame and the tone/data never went out.
+      // SSTV asks for PTT without holding the button, so a grant inside that
+      // window is expected. Treating it as a stray grant cancelled it on the
+      // very first frame and the image data never went out.
       if(data.active&&!held&&!expectingPttGrant){send({type:'ptt_stop'});return;}
       const wasActive=active;active=data.active;
-      // Only a held button opens the microphone: Morse/SSTV key the radio without
-      // capture, and capture there would mix room noise into the code.
+      // Only a held button opens the microphone: SSTV keys the radio without
+      // capture, and capture there would mix room noise into the image tones.
       node?.port.postMessage({type:'tx',active:active&&held});
       // Do not gate the cues on wasActive: release() clears `active` locally the
       // moment the finger lifts, so the server's ptt:false always arrives with
@@ -3772,95 +3598,6 @@ async function copyText(text){
   const area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.opacity='0';document.body.append(area);area.select();
   const ok=document.execCommand('copy');area.remove();if(!ok)throw Error('复制失败');
 }
-let ttsPreviewAudio=null,ttsPreviewUrl='',morsePreviewContext=null,morsePreviewNodes=[];
-function setVoiceToolMessage(text,error=false){const el=$('voiceToolMessage');if(!el)return;el.textContent=text;el.className='message voice-tool-message'+(error?' error':'');}
-function stopTtsPreview(){
-  if(ttsPreviewAudio){ttsPreviewAudio.pause();ttsPreviewAudio=null;}
-  if(ttsPreviewUrl){URL.revokeObjectURL(ttsPreviewUrl);ttsPreviewUrl='';}
-}
-function stopMorsePreview(){
-  for(const node of morsePreviewNodes){try{node.stop();}catch{}}
-  morsePreviewNodes=[];
-}
-let morseSidetoneNodes=[];
-function stopMorseSidetone(){
-  for(const node of morseSidetoneNodes){try{node.stop();}catch(error){}}
-  morseSidetoneNodes=[];
-}
-async function playMorseSidetone(bytes){
-  // Local sidetone: play the exact PCM sent to the radio, so what the operator
-  // hears is what goes out - including the lead/tail silence. Uses the preview
-  // context (playback-only), so it never opens the microphone or feeds back.
-  if(!morseSidetone||!bytes||bytes.byteLength<2)return;
-  const Ctor=window.AudioContext||window.webkitAudioContext;
-  if(typeof Ctor!=='function')return;
-  try{
-    if(!morsePreviewContext)morsePreviewContext=new Ctor();
-    await morsePreviewContext.resume();
-    const source=morsePreviewContext.createBufferSource();
-    source.buffer=morsePcmToBuffer(bytes);
-    source.connect(morsePreviewContext.destination);
-    source.start();
-    morseSidetoneNodes=[source];
-  }catch(error){}
-}
-async function playMorseCode(code){
-  stopMorsePreview();
-  const Ctor=window.AudioContext||window.webkitAudioContext;
-  if(typeof Ctor!=='function')throw Error('当前浏览器不支持电码试听');
-  if(!morsePreviewContext)morsePreviewContext=new Ctor();
-  await morsePreviewContext.resume();
-  // Preview must match the transmitter exactly: reuse the same PCM encoder
-  // (same pitch, envelope, timing and silence) that produces the TX frames.
-  // A separate oscillator chain used to drift when pitch/speed changed.
-  const bytes=morsePcmBytes(code);
-  const buffer=morsePcmToBuffer(bytes);
-  const source=morsePreviewContext.createBufferSource();
-  source.buffer=buffer;
-  source.connect(morsePreviewContext.destination);
-  source.start();
-  morsePreviewNodes=[source];
-}
-function morsePcmToBuffer(bytes){
-  const frames=bytes.byteLength/2;
-  const buffer=morsePreviewContext.createBuffer(1,frames,32000);
-  const channel=buffer.getChannelData(0);
-  for(let i=0;i<frames;i++)channel[i]=(bytes[i*2]|(bytes[i*2+1]<<8))/32768;
-  return buffer;
-}
-$('ttsPreview').onclick=async()=>{
-  const button=$('ttsPreview'),text=$('ttsText').value.trim(),voice=$('ttsVoice').value;
-  if(!text){setVoiceToolMessage('请先输入要试听的文字。',true);$('ttsText').focus();return;}
-  if(button.disabled)return;
-  stopTtsPreview();button.disabled=true;button.textContent='生成中…';setVoiceToolMessage('正在生成语音试听，不会触发 PTT…');
-  try{
-    const response=await fetch('/api/tts',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text,voice:voice,rate:'+0%',pitch:'+0Hz'})});
-    if(!response.ok){const errorText=await response.text();throw Error(errorText||('语音试听失败 HTTP '+response.status));}
-    const blob=await response.blob();
-    ttsPreviewUrl=URL.createObjectURL(blob);ttsPreviewAudio=new Audio(ttsPreviewUrl);
-    ttsPreviewAudio.onended=stopTtsPreview;ttsPreviewAudio.onerror=()=>setVoiceToolMessage('语音播放失败，请重试。',true);
-    await ttsPreviewAudio.play();setVoiceToolMessage('正在播放试听；该功能不会触发 PTT。');
-  }catch(error){setVoiceToolMessage('语音试听失败：'+error.message,true);}
-  finally{button.disabled=false;button.textContent='试听语音';}
-};
-$('morseEncode').onclick=async()=>{
-  const button=$('morseEncode'),input=$('morseText'),output=$('morseOutput'),play=$('morsePlay');
-  const text=input.value.trim();
-  if(!text){setVoiceToolMessage('请先输入英文字母、数字或常用符号。',true);input.focus();return;}
-  if(button.disabled)return;
-  stopMorsePreview();button.disabled=true;button.textContent='转换中…';play.disabled=true;setVoiceToolMessage('正在生成摩尔斯电码…');
-  try{
-    const result=await apiJSON('/api/morse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text})});
-    output.textContent=result.text;output.dataset.code=result.text;play.disabled=false;setVoiceToolMessage('已生成摩尔斯电码，可点击“试听电码”。');
-  }catch(error){output.textContent='转换失败';output.dataset.code='';setVoiceToolMessage('摩尔斯转换失败：'+error.message,true);}
-  finally{button.disabled=false;button.textContent='转摩尔斯';}
-};
-$('morsePlay').onclick=async()=>{
-  const code=$('morseOutput').dataset.code||'';
-  if(!code)return;
-  try{await playMorseCode(code);setVoiceToolMessage('正在播放 '+morsePitch+' Hz 电码试听（与发射一致），不会触发 PTT。');}
-  catch(error){setVoiceToolMessage('电码试听失败：'+error.message,true);}
-};
 function openTailscaleLogin(){
   if(!tailscaleLoginUrl){systemMessage('登录链接尚未生成，请先点击“生成 Tailscale 登录链接”。',true);return false;}
   const popup=window.open('about:blank','n7500TailscaleLogin');
@@ -4262,20 +3999,6 @@ $('pttMode').addEventListener('click',()=>{
   pttModeState=PTT_MODES[(index+1)%PTT_MODES.length][0];
   applyPttMode();
 });
-$('pttTextSend').addEventListener('click',()=>{
-  const text=$('pttText').value.trim();
-  if(pttModeState==='morse'){transmitMorse(text);return;}
-  message('文字转语音发射功能即将开放，当前版本支持语音直出与电码发射。',true);
-});
-for(const [id,key,minValue,maxValue,apply] of [
-  ['morsePitch','n7500.morsePitch',400,1000,()=>{morsePitch=Number($('morsePitch').value);try{localStorage.setItem(key,String(morsePitch));}catch(error){}$('morsePitchValue').textContent=morsePitch+' Hz';}],
-  ['morseSpeed','n7500.morseSpeed',5,35,()=>{morseSpeed=Number($('morseSpeed').value);try{localStorage.setItem(key,String(morseSpeed));}catch(error){}$('morseSpeedValue').textContent=morseSpeed+' WPM';}],
-]){
-  const slider=$(id);
-  if(!slider)continue;
-  slider.addEventListener('input',apply);
-}
-syncMorseSettings();
 $('sstvFile').addEventListener('change',async event=>{
   const file=event.target.files&&event.target.files[0];
   if(!file)return;
@@ -4316,12 +4039,6 @@ $('rxVolume').addEventListener('input',event=>{
   rxVolume=Number(event.target.value);
   try{localStorage.setItem('n7500.rxVolume',String(rxVolume));}catch(error){}
   applyRxVolume();
-});
-$('morseSidetone').checked=morseSidetone;
-$('morseSidetone').addEventListener('change',event=>{
-  morseSidetone=event.target.checked;
-  try{localStorage.setItem('n7500.morseSidetone',morseSidetone?'1':'0');}catch(error){}
-  if(!morseSidetone)stopMorseSidetone();
 });
 $('bgRelease').checked=bgAudioRelease;
 $('bgRelease').addEventListener('change',event=>{
@@ -4365,7 +4082,7 @@ fetch('/recordings').then(response=>{if(response.ok)connect();}).catch(()=>{});
     return names.includes(target) ? target : legacy[target] || '';
   }
 
-  function activate(name, { focus = false, route = false, scrollTarget = '' } = {}) {
+  function activate(name, { focus = false, route = false, scrollTarget = '', slide = '' } = {}) {
     if (!names.includes(name)) return;
     tabs.forEach(tab => {
       const selected = tab.dataset.tab === name;
@@ -4373,6 +4090,8 @@ fetch('/recordings').then(response=>{if(response.ok)connect();}).catch(()=>{});
       tab.tabIndex = selected ? 0 : -1;
     });
     panels.forEach(panel => {
+      panel.classList.remove('swipe-in-next','swipe-in-prev');
+      if (slide && panel.id === 'panel-' + name) panel.classList.add('swipe-in-' + slide);
       panel.hidden = panel.id !== 'panel-' + name;
     });
     const active = tabs.find(tab => tab.dataset.tab === name);
@@ -4409,6 +4128,34 @@ fetch('/recordings').then(response=>{if(response.ok)connect();}).catch(()=>{});
   const initial = tabForHash();
   if (initial) activate(initial, { route: true, scrollTarget: initialTarget });
   else activate('control', { route: true });
+
+  // Horizontal touch swipe moves between adjacent tabs. Controls that own
+  // their own gesture (sliders, PTT, map) and the iOS edge-back swipe are left alone.
+  const swipeHost = document.getElementById('panel');
+  const swipeIgnore = 'input,textarea,select,button,a,canvas,[contenteditable],[role="slider"],.leaflet-container,.app-tabbar,[data-no-swipe]';
+  let swipe = null;
+  swipeHost?.addEventListener('touchstart', event => {
+    swipe = null;
+    if (event.touches.length !== 1 || (typeof held !== 'undefined' && held)) return;
+    if (event.target?.closest?.(swipeIgnore)) return;
+    const touch = event.touches[0];
+    if (touch.clientX < 24 || touch.clientX > window.innerWidth - 24) return;
+    swipe = { x: touch.clientX, y: touch.clientY, t: performance.now() };
+  }, { passive: true });
+  swipeHost?.addEventListener('touchend', event => {
+    if (!swipe || event.changedTouches.length !== 1) { swipe = null; return; }
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - swipe.x, dy = touch.clientY - swipe.y;
+    const elapsed = performance.now() - swipe.t;
+    swipe = null;
+    if (elapsed > 700 || Math.abs(dx) < 60 || Math.abs(dx) <= Math.abs(dy) * 1.3) return;
+    const current = tabs.findIndex(tab => tab.getAttribute('aria-selected') === 'true');
+    const next = current + (dx < 0 ? 1 : -1);
+    if (current < 0 || next < 0 || next >= names.length) return;
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    activate(names[next], { route: true, slide: dx < 0 ? 'next' : 'prev' });
+  }, { passive: true });
+  swipeHost?.addEventListener('touchcancel', () => { swipe = null; }, { passive: true });
 
   window.addEventListener('hashchange', () => {
     const target = decodeURIComponent(location.hash.slice(1));
