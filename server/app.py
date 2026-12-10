@@ -20,10 +20,12 @@ from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
 from signal_monitor import SignalMonitor
 from tailscale_manager import TailscaleManager
 from morse import morse_for_recording
+from auth import (UserStore, Sessions, permissions_of, valid_name, valid_password,
+                  PERMISSION_LABELS, MIN_PASSWORD, MAX_PASSWORD, SESSION_TTL)
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.4.2-n1'
+SERVER_VERSION = '0.4.3-n1'
 
 
 
@@ -993,9 +995,17 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                       'http://127.0.0.1:' + os.environ.get('PORT', '8080')),
     )
     app = web.Application(client_max_size=8192)
-    radio = Radio(data_dir or os.environ.get('DATA_DIR', './data'), tx_enabled)
+    data_path = Path(data_dir or os.environ.get('DATA_DIR', './data'))
+    radio = Radio(str(data_path), tx_enabled)
     app['radio'] = radio
-    sessions = {}
+    sessions = Sessions()
+    users = UserStore(data_path)
+    # 首次启动（或账号库被删）时，用原控制密钥建立一个 owner 账号，
+    # 这样老部署升级后不会把自己锁在门外：用户名 admin，密码＝原控制密钥。
+    owner_name = (os.environ.get('OWNER_USER', 'admin') or 'admin').strip() or 'admin'
+    owner_password = os.environ.get('OWNER_PASSWORD', '') or control_token
+    users.ensure_owner(owner_name, owner_password)
+    LOG.info('账号库就绪：%s 个账号，owner=%s', len(users.listing()), users.owner()['name'] if users.owner() else '无')
     attempts = []
     settings_lock = asyncio.Lock()
 
@@ -1004,10 +1014,37 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         if not supplied or urlsplit(supplied).netloc != request.host:
             raise web.HTTPForbidden(text='Origin mismatch')
 
+    def session_of(request):
+        return sessions.get(request.cookies.get('session', ''))
+
     def authenticated(request):
-        token = request.cookies.get('session', '')
-        if sessions.get(token, 0) < time.monotonic():
+        record = session_of(request)
+        if record is None:
             raise web.HTTPUnauthorized()
+        return record
+
+    def require(request, permission=None):
+        """登录 + 指定权限。permission=None 表示 owner 专用。"""
+        record = authenticated(request)
+        if permission is None and record.get('role') != 'owner':
+            raise web.HTTPForbidden(text='只有 owner 账号可以执行该操作')
+        if permission is not None and not permissions_of(record)[permission]:
+            label = PERMISSION_LABELS.get(permission, permission)
+            raise web.HTTPForbidden(text=f'当前账号没有「{label}」权限')
+        return record
+
+    def identify(record):
+        return {'username': record['user'], 'role': record['role'],
+                'perms': permissions_of(record)}
+
+    async def read_json(request):
+        try:
+            data = await request.json()
+        except Exception:
+            raise web.HTTPBadRequest(text='请求内容不是有效 JSON')
+        if not isinstance(data, dict):
+            raise web.HTTPBadRequest(text='请求内容不是有效 JSON')
+        return data
 
     async def login(request):
         origin(request)
@@ -1016,22 +1053,122 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         if len(attempts) >= 20:
             raise web.HTTPTooManyRequests(text='请稍后重试')
         attempts.append(now)
-        data = await request.json()
-        supplied = str(data.get('token', ''))
-        if not hmac.compare_digest(hashlib.sha256(supplied.encode()).digest(), hashlib.sha256(control_token.encode()).digest()):
-            raise web.HTTPUnauthorized(text='控制密钥不正确')
-        sessions_keys = [k for k, expiry in sessions.items() if expiry < now]
-        for k in sessions_keys:
-            sessions.pop(k, None)
-        session = secrets.token_urlsafe(32)
-        sessions[session] = now + 12*3600
-        response = web.json_response({'ok': True})
-        response.set_cookie('session', session, secure=secure_cookie, httponly=True, samesite='Strict', max_age=12*3600)
+        data = await read_json(request)
+        # 旧版 / APK 只有控制密钥：等价于 owner 登录，保持向后兼容。
+        if 'token' in data and 'username' not in data and 'password' not in data:
+            supplied = str(data.get('token', ''))
+            if not hmac.compare_digest(hashlib.sha256(supplied.encode()).digest(), hashlib.sha256(control_token.encode()).digest()):
+                raise web.HTTPUnauthorized(text='控制密钥不正确')
+            owner = users.owner()
+            if owner is None:
+                raise web.HTTPUnauthorized(text='账号库中没有 owner 账号，请检查 N1 配置')
+            user = owner
+        else:
+            name = str(data.get('username', '')).strip()
+            password = str(data.get('password', ''))
+            if not name or not password:
+                raise web.HTTPBadRequest(text='请输入用户名和密码')
+            user = users.authenticate(name, password)
+            if user is None:
+                raise web.HTTPUnauthorized(text='用户名或密码不正确，或该账号已被停用')
+        token = sessions.open(user)
+        LOG.info('登录成功：%s（%s）', user['name'], user.get('role'))
+        response = web.json_response({'ok': True, **identify({'user': user['name'], 'role': user.get('role', 'user'),
+                                                             'perms': {k: bool(user.get(k)) for k in PERMISSION_LABELS}})})
+        response.set_cookie('session', token, secure=secure_cookie, httponly=True, samesite='Strict', max_age=SESSION_TTL)
         response.headers['Cache-Control'] = 'no-store'
         return response
 
+    async def logout(request):
+        sessions.close(request.cookies.get('session', ''))
+        response = web.json_response({'ok': True})
+        response.del_cookie('session')
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+
+    async def whoami(request):
+        return web.json_response(identify(authenticated(request)), headers={'Cache-Control': 'no-store'})
+
+    async def list_users(request):
+        require(request)
+        return web.json_response({'users': users.listing(), 'me': identify(authenticated(request))},
+                                 headers={'Cache-Control': 'no-store'})
+
+    async def create_user(request):
+        origin(request)
+        require(request)
+        data = await read_json(request)
+        try:
+            created = users.create(data.get('username', ''), data.get('password', ''),
+                                   ptt=data.get('ptt') is True, settings=data.get('settings') is True)
+        except ValueError as exc:
+            raise web.HTTPBadRequest(text=str(exc))
+        LOG.info('新增账号：%s（PTT=%s 设置=%s）', created['name'], created['perms']['ptt'], created['perms']['settings'])
+        return web.json_response({'ok': True, 'user': created}, headers={'Cache-Control': 'no-store'})
+
+    async def update_user(request):
+        origin(request)
+        record = require(request)
+        name = request.match_info['name']
+        data = await read_json(request)
+        password = data.get('password')
+        if password in ('', None):
+            password = None
+        try:
+            updated = users.update(name,
+                                   ptt=data.get('ptt') if isinstance(data.get('ptt'), bool) else None,
+                                   settings=data.get('settings') if isinstance(data.get('settings'), bool) else None,
+                                   disabled=data.get('disabled') if isinstance(data.get('disabled'), bool) else None,
+                                   password=password)
+        except KeyError:
+            raise web.HTTPNotFound(text='用户不存在')
+        except ValueError as exc:
+            raise web.HTTPBadRequest(text=str(exc))
+        # 改密码或停用后，该用户已登录的页面立即失效（操作者自己的会话除外）。
+        if password is not None or updated['disabled']:
+            if name != record['user']:
+                sessions.close_user(name)
+            else:
+                sessions.close_others(request.cookies.get('session', ''))
+        LOG.info('账号更新：%s（PTT=%s 设置=%s 停用=%s 改密=%s）', name,
+                 updated['perms']['ptt'], updated['perms']['settings'], updated['disabled'], password is not None)
+        return web.json_response({'ok': True, 'user': updated}, headers={'Cache-Control': 'no-store'})
+
+    async def delete_user(request):
+        origin(request)
+        require(request)
+        try:
+            removed = users.delete(request.match_info['name'])
+        except KeyError:
+            raise web.HTTPNotFound(text='用户不存在')
+        except ValueError as exc:
+            raise web.HTTPBadRequest(text=str(exc))
+        sessions.close_user(removed['name'])
+        LOG.info('删除账号：%s', removed['name'])
+        return web.json_response({'ok': True, 'user': removed}, headers={'Cache-Control': 'no-store'})
+
+    async def change_password(request):
+        origin(request)
+        record = authenticated(request)
+        data = await read_json(request)
+        current = str(data.get('current', ''))
+        fresh = str(data.get('password', ''))
+        if not users.check(record['user'], current):
+            raise web.HTTPUnauthorized(text='当前密码不正确')
+        if not valid_password(fresh):
+            raise web.HTTPBadRequest(text=f'新密码需为 {MIN_PASSWORD}～{MAX_PASSWORD} 位可见字符')
+        try:
+            users.update(record['user'], password=fresh)
+        except (KeyError, ValueError) as exc:
+            raise web.HTTPBadRequest(text=str(exc))
+        sessions.close_others(request.cookies.get('session', ''))
+        LOG.info('账号改密：%s', record['user'])
+        return web.json_response({'ok': True, 'message': '密码已更新，其他设备已退出登录'},
+                                 headers={'Cache-Control': 'no-store'})
+
+
     async def system_status(request):
-        authenticated(request)
+        identity = identify(authenticated(request))
         tailscale_state = await tailscale.status()
         return web.json_response({
             'server': {
@@ -1051,11 +1188,12 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                 'ptt_active': radio.owner is not None,
             },
             'tailscale': tailscale_state,
+            'user': identity,
         }, headers={'Cache-Control': 'no-store'})
 
     async def update_tx(request):
         origin(request)
-        authenticated(request)
+        require(request)
         try:
             data = await request.json()
         except Exception:
@@ -1082,7 +1220,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     async def update_control_token(request):
         nonlocal control_token
         origin(request)
-        authenticated(request)
+        require(request)
         try:
             data = await request.json()
         except Exception:
@@ -1103,9 +1241,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                     raise web.HTTPInternalServerError(text='无法保存控制台密钥')
                 control_token = token
                 # The browser performing this update stays signed in; all older sessions end.
-                for session_key in list(sessions):
-                    if session_key != current_session:
-                        sessions.pop(session_key, None)
+                sessions.close_others(current_session)
                 attempts.clear()
         if changed:
             LOG.info('Control token updated from the authenticated console')
@@ -1119,7 +1255,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
 
     async def tailscale_login(request):
         origin(request)
-        authenticated(request)
+        require(request)
         try:
             state = await tailscale.start_login()
         except asyncio.TimeoutError:
@@ -1132,7 +1268,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
 
     async def tailscale_serve(request):
         origin(request)
-        authenticated(request)
+        require(request)
         try:
             state = await tailscale.ensure_serve(force=True)
         except Exception as exc:
@@ -1202,21 +1338,25 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         radio.clients.add(ws)
         await ws.send_json(radio.snapshot())
         async def expire():
-            await asyncio.sleep(max(0, sessions.get(request.cookies.get('session', ''), 0)-time.monotonic()))
+            await asyncio.sleep(sessions.remaining(request.cookies.get('session', '')))
             await ws.close(code=1008, message=b'Login expired')
         expiry_task = asyncio.create_task(expire())
         try:
             async for msg in ws:
                 operation = None
                 try:
-                    if sessions.get(request.cookies.get('session', ''), 0) < time.monotonic():
+                    record = session_of(request)
+                    if record is None:
                         break
+                    rights = permissions_of(record)
                     if msg.type == WSMsgType.BINARY:
                         await radio.tx_audio(ws, msg.data)
                     elif msg.type == WSMsgType.TEXT:
                         data = json.loads(msg.data)
                         action = data.get('type')
                         if action == 'ptt_start':
+                            if not rights['ptt']:
+                                raise ValueError('当前账号没有发射权限，只能收听')
                             await radio.start_ptt(ws)
                         elif action == 'ptt_stop':
                             await radio.stop_ptt(ws)
@@ -1225,6 +1365,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                         elif action in ('tune','select','select_tx_channel','select_rx_channel','set_watch_channel',
                                         'power','clear_channel','dual_watch','select_tx_vfo','select_single_watch',
                                         'region','squelch','aprs_watch'):
+                            if not rights['settings']:
+                                raise ValueError('当前账号没有电台设置权限，不能修改信道、功率或守候方式')
                             channel_id=(data['channel'] if action not in ('dual_watch','select_tx_vfo','select_single_watch','squelch','aprs_watch')
                                         else radio.active_channel())
                             operation=dict(id=secrets.token_hex(8), action=action,
@@ -1329,6 +1471,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                 radio.recorder.close()
                             await radio.broadcast(radio.snapshot())
                         elif action == 'monitor_set':
+                            if not rights['settings']:
+                                raise ValueError('当前账号没有电台设置权限，不能改 APRS 监听参数')
                             enabled = data.get('enabled')
                             if type(enabled) is not bool:
                                 raise ValueError('APRS / 信令识别开关必须是布尔值')
@@ -1345,6 +1489,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             with contextlib.suppress(ConnectionError):
                                 await ws.send_json(dict(type='ok', message='APRS / 信令识别历史已清空'))
                         elif action == 'diagnostics':
+                            if not rights['settings']:
+                                raise ValueError('当前账号没有电台设置权限，不能读取电台诊断数据')
                             raw_settings=await radio.read_settings()
                             raw_status=await radio.rpc(20)
                             await ws.send_json(dict(type='diagnostics',settings_hex=raw_settings.hex(),
@@ -1382,12 +1528,12 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         radio.listeners.add(subscriber)
         subscriber.start()
         async def expire_audio():
-            await asyncio.sleep(max(0,sessions.get(request.cookies.get('session',''),0)-time.monotonic()))
+            await asyncio.sleep(sessions.remaining(request.cookies.get('session','')))
             await ws.close(code=1008,message=b'Login expired')
         expiry=asyncio.create_task(expire_audio())
         try:
             async for msg in ws:
-                if sessions.get(request.cookies.get('session',''),0)<time.monotonic():break
+                if session_of(request) is None:break
         finally:
             expiry.cancel()
             with contextlib.suppress(asyncio.CancelledError):await expiry
@@ -1518,6 +1664,13 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app.router.add_get('/natural-voice.js', natural_voice)
     app.router.add_get('/keytest', keytest_page)
     app.router.add_post('/login', login)
+    app.router.add_post('/logout', logout)
+    app.router.add_get('/api/me', whoami)
+    app.router.add_get('/api/users', list_users)
+    app.router.add_post('/api/users', create_user)
+    app.router.add_patch('/api/users/{name}', update_user)
+    app.router.add_delete('/api/users/{name}', delete_user)
+    app.router.add_post('/api/password', change_password)
     app.router.add_get('/api/system', system_status)
     app.router.add_post('/api/settings/tx', update_tx)
     app.router.add_post('/api/settings/control-token', update_control_token)

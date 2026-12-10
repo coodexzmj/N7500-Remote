@@ -86,9 +86,22 @@
   }
 
   const realFetch = window.fetch ? window.fetch.bind(window) : null;
+  // 演示页没有后端：登录、身份和账号列表都假装成一台演示电台。
+  const DEMO_IDENTITY = { username: 'demo', role: 'owner', perms: { ptt: true, settings: true } };
+  const DEMO_USERS = [
+    { name: 'demo', role: 'owner', perms: { ptt: true, settings: true }, disabled: false, created: null, last_login: null },
+    { name: '值机-可发射', role: 'user', perms: { ptt: true, settings: false }, disabled: false, created: null, last_login: null },
+    { name: '访客-只收听', role: 'user', perms: { ptt: false, settings: false }, disabled: false, created: null, last_login: null }
+  ];
+  const jsonOut = body => new Response(JSON.stringify(body),
+    { status: 200, headers: { 'Content-Type': 'application/json' } });
   window.fetch = function (url, options) {
     const path = String(url || '');
-    if (path.startsWith('/login')) return Promise.resolve(new Response('demo', { status: 200 }));
+    if (path.startsWith('/login')) return Promise.resolve(jsonOut(DEMO_IDENTITY));
+    if (path.startsWith('/logout')) return Promise.resolve(jsonOut({ ok: true }));
+    if (path.startsWith('/api/me')) return Promise.resolve(jsonOut(DEMO_IDENTITY));
+    if (path.startsWith('/api/users')) return Promise.resolve(jsonOut({ users: DEMO_USERS, me: DEMO_IDENTITY }));
+    if (path.startsWith('/api/password')) return Promise.resolve(jsonOut({ ok: true, message: '演示页不会真的改密码' }));
     if (path.startsWith('/recordings/')) {
       const name = decodeURIComponent(path.split('/recordings/')[1] || '');
       const item = FAKE_RECORDINGS.find(file => file.name === name) || FAKE_RECORDINGS[0];

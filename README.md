@@ -108,7 +108,8 @@ set +a
 .venv/bin/python app.py
 ```
 
-局域网打开 `http://<设备局域网地址>:8081`。首次登录使用你填写的 `CONTROL_TOKEN`。
+局域网打开 `http://<设备局域网地址>:8081`。首次登录用用户名 `admin` 加上你填写的 `CONTROL_TOKEN` 作为密码；
+登录后在「设置 → 当前账号」里改密，再到「账号与权限」给家人或朋友建号。
 
 ### 2. Tailscale 私有远程入口
 
@@ -168,7 +169,9 @@ Windows 使用 `gradlew.bat assembleDebug`。调试 APK 输出在 `android/app/b
 | `LAN_URL` | 页面展示的局域网入口，填自己的 N1 地址。 |
 | `SECURE_COOKIE` | 纯 HTTP 内网使用 `false`；所有入口都走 HTTPS/Tailscale 时建议 `true`。 |
 | `GATEWAY_TOKEN` | 安卓网关密钥，6～32 位，无空白。 |
-| `CONTROL_TOKEN` | 网页控制台密钥，6～32 位，无空白；可在安卓 APK 中修改。 |
+| `CONTROL_TOKEN` | 引导用的 owner 初始密码，6～32 位，无空白；首次启动写入账号库后即可在网页改密。 |
+| `OWNER_USER` | 可选，首次启动建 owner 时使用的用户名，默认 `admin`。 |
+| `OWNER_PASSWORD` | 可选，首次启动建 owner 时使用的密码，缺省回落到 `CONTROL_TOKEN`。 |
 | `TX_ENABLED` | 真实发射许可，源码新建实例缺省为 `false`；当前 N1 部署已设为 `true`，可在安卓 APK 中查看、关闭或重新开启，网页仍只由本人手动按下 PTT。 |
 | `DATA_DIR` | 录音、信道偏好、频率备份和语音识别缓存目录。 |
 | `ASR_ENGINE` | 语音识别引擎：`auto` 优先 SenseVoice、缺失时回退 Vosk；也可强制 `sensevoice` 或 `vosk`。 |

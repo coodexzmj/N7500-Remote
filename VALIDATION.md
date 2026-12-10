@@ -1,9 +1,25 @@
 # 验证记录
 
 验证日期：2026-12-10
-发布版本：`0.4.2-n1`（服务端/网页 `0.4.2-n1`，安卓 APK 仍为 `0.3.1-n1` / versionCode 9）
+发布版本：`0.4.3-n1`（服务端/网页本地通过测试，**未部署**；安卓 APK 仍为 `0.3.1-n1` / versionCode 9）
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
+
+## 0.4.3-n1 用户名密码登录与按账号权限（本地）
+
+```text
+PASS: Python 96/96（test_radio + test_auth + test_signal_monitor）
+      —— 覆盖 PBKDF2 存取/校验、用户名与密码规则、owner 引导幂等、
+      owner 不可停用/降权/删除、停用即断会话、改密后旧密码失效、
+      owner 专用接口 403、以及 WS 侧 ptt_start / squelch / dual_watch 被拒
+PASS: Playwright 18/18（work/auth_ui_test.cjs，430×900，本机 Chrome）：
+      登录页双输入框、错密码提示、owner 登录、账号卡片、owner 建两个账号、
+      退出回登录页、只读账号 PTT 禁用且提示「当前账号无权发射」、
+      只读账号信道页签隐藏 + 双守候锁定 + 无账号管理卡片、
+      可发射账号 PTT 可用但仍无电台设置权、无 pageerror
+PASS: 向后兼容：老式 {"token": ...} 登录仍等价 owner（APK 不改）
+尚未闭环：N1 上的真实部署与手机端登录体验、内网/ Tailnet 分享链接实测
+```
 
 ## 0.4.2-n1 左右滑动切页（本次发布）
 

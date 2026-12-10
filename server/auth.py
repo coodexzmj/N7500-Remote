@@ -1,0 +1,266 @@
+"""账号、密码与会话。
+
+N1 是单机设备，账号库就是一个 JSON 文件（默认 ``data/users.json``）。
+密码用 PBKDF2-HMAC-SHA256 加盐保存，文件权限 0600，永不明文落盘。
+
+权限只有两项，够用且好解释：
+
+``ptt``       发射（网页里的 PTT / SSTV 上行）
+``settings``  电台设置（信道写入、功率、亚音、禁噪、双守候、APRS 守候、诊断）
+
+``owner`` 角色恒有全部权限，并且独占账号管理与密钥管理。
+"""
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import threading
+import time
+from pathlib import Path
+
+ITERATIONS = 210_000
+MIN_PASSWORD = 6
+MAX_PASSWORD = 64
+NAME_RE = re.compile(r'^[A-Za-z0-9_.\-\u4e00-\u9fa5]{2,24}$')
+PERMISSIONS = ('ptt', 'settings')
+PERMISSION_LABELS = {'ptt': '发射（PTT）', 'settings': '电台设置'}
+SESSION_TTL = 12 * 3600
+
+
+def valid_name(name):
+    return isinstance(name, str) and bool(NAME_RE.match(name))
+
+
+def valid_password(password):
+    return (isinstance(password, str) and MIN_PASSWORD <= len(password) <= MAX_PASSWORD
+            and password.isprintable() and password == password.strip())
+
+
+def hash_password(password, salt=None, iterations=ITERATIONS):
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), bytes.fromhex(salt), iterations)
+    return {'salt': salt, 'hash': digest.hex(), 'iterations': iterations}
+
+
+def check_password(password, record):
+    try:
+        expected = bytes.fromhex(record['hash'])
+        salt = bytes.fromhex(record['salt'])
+        iterations = int(record['iterations'])
+    except (KeyError, ValueError, TypeError):
+        return False
+    digest = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), salt, iterations)
+    return hmac.compare_digest(digest, expected)
+
+
+def _public(user):
+    return {
+        'name': user['name'],
+        'role': user['role'],
+        'perms': {key: bool(user.get(key)) for key in PERMISSIONS},
+        'disabled': bool(user.get('disabled')),
+        'created': user.get('created'),
+        'last_login': user.get('last_login'),
+    }
+
+
+class UserStore:
+    """一个文件里的账号库；所有写操作都是整文件原子替换。"""
+
+    def __init__(self, directory):
+        self.path = Path(directory) / 'users.json'
+        self.lock = threading.Lock()
+        self.users = []
+        self._load()
+
+    def _load(self):
+        try:
+            raw = json.loads(self.path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            raw = {}
+        users = raw.get('users') if isinstance(raw, dict) else None
+        self.users = [u for u in (users or []) if isinstance(u, dict) and u.get('name')]
+
+    def _save(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {'version': 1, 'users': self.users}
+        temporary = self.path.with_name(self.path.name + '.tmp')
+        temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        with_path = str(temporary)
+        try:
+            os.chmod(with_path, 0o600)
+        except OSError:
+            pass
+        os.replace(with_path, self.path)
+
+    # -- 查询 ---------------------------------------------------------------
+    def find(self, name):
+        name = (name or '').strip()
+        for user in self.users:
+            if user['name'].lower() == name.lower():
+                return user
+        return None
+
+    def owner(self):
+        for user in self.users:
+            if user.get('role') == 'owner':
+                return user
+        return None
+
+    def listing(self):
+        with self.lock:
+            self._load()
+            return [_public(u) for u in self.users]
+
+    # -- 引导 ---------------------------------------------------------------
+    def ensure_owner(self, name, password):
+        """首次启动（或账号库被清空）时用 CONTROL_TOKEN 建立 owner。"""
+        with self.lock:
+            self._load()
+            if self.owner() is not None:
+                return False
+            name = (name or 'admin').strip() or 'admin'
+            if not valid_name(name):
+                name = 'admin'
+            if not valid_password(password):
+                return False
+            record = {'name': name, 'role': 'owner', 'disabled': False,
+                      'ptt': True, 'settings': True,
+                      'created': int(time.time()), 'last_login': None}
+            record.update(hash_password(password))
+            self.users = [record]
+            self._save()
+            return True
+
+    # -- 校验 ---------------------------------------------------------------
+    def authenticate(self, name, password):
+        user = self.find(name)
+        if user is None or user.get('disabled'):
+            # Still spend the time: a missing user must not answer faster than a
+            # wrong password, or the login page becomes a name oracle.
+            check_password(password or '', {'salt': '00' * 16, 'hash': '00' * 32, 'iterations': ITERATIONS})
+            return None
+        if not check_password(password or '', user):
+            return None
+        with self.lock:
+            stored = self.find(name)
+            if stored is not None:
+                stored['last_login'] = int(time.time())
+                self._save()
+        return user
+
+    def check(self, name, password):
+        """Verify a password without touching last_login (used for re-auth)."""
+        user = self.find(name)
+        return bool(user) and not user.get('disabled') and check_password(password or '', user)
+
+    # -- 写入 ---------------------------------------------------------------
+    def create(self, name, password, ptt, settings, role='user'):
+        name = (name or '').strip()
+        if not valid_name(name):
+            raise ValueError('用户名需为 2～24 位中文、字母、数字或 _ . -')
+        if not valid_password(password):
+            raise ValueError(f'密码需为 {MIN_PASSWORD}～{MAX_PASSWORD} 位可见字符')
+        if self.find(name) is not None:
+            raise ValueError('用户名已存在')
+        with self.lock:
+            record = {'name': name, 'role': role, 'disabled': False,
+                      'ptt': bool(ptt), 'settings': bool(settings),
+                      'created': int(time.time()), 'last_login': None}
+            record.update(hash_password(password))
+            self.users.append(record)
+            self._save()
+            return _public(record)
+
+    def update(self, name, *, ptt=None, settings=None, disabled=None, password=None):
+        with self.lock:
+            user = self.find(name)
+            if user is None:
+                raise KeyError('用户不存在')
+            if user.get('role') == 'owner':
+                if disabled:
+                    raise ValueError('不能禁用 owner 账号')
+                if ptt is False or settings is False:
+                    raise ValueError('owner 账号始终拥有全部权限')
+            if ptt is not None:
+                user['ptt'] = bool(ptt)
+            if settings is not None:
+                user['settings'] = bool(settings)
+            if disabled is not None:
+                user['disabled'] = bool(disabled)
+            if password is not None:
+                if not valid_password(password):
+                    raise ValueError(f'密码需为 {MIN_PASSWORD}～{MAX_PASSWORD} 位可见字符')
+                user.update(hash_password(password))
+            self._save()
+            return _public(user)
+
+    def delete(self, name):
+        with self.lock:
+            user = self.find(name)
+            if user is None:
+                raise KeyError('用户不存在')
+            if user.get('role') == 'owner':
+                raise ValueError('不能删除 owner 账号')
+            self.users = [u for u in self.users if u is not user]
+            self._save()
+            return _public(user)
+
+
+class Sessions:
+    """内存会话：重启即全部退出，N1 单机部署不需要持久会话。"""
+
+    def __init__(self, ttl=SESSION_TTL):
+        self.ttl = ttl
+        self.records = {}
+
+    def open(self, user, ttl=None):
+        now = time.monotonic()
+        self.records = {k: v for k, v in self.records.items() if v['expires'] > now}
+        token = secrets.token_urlsafe(32)
+        self.records[token] = {
+            'user': user['name'],
+            'role': user.get('role', 'user'),
+            'perms': {key: bool(user.get(key)) for key in PERMISSIONS},
+            'expires': now + (ttl or self.ttl),
+        }
+        return token
+
+    def get(self, token):
+        record = self.records.get(token or '')
+        if not record:
+            return None
+        if record['expires'] <= time.monotonic():
+            self.records.pop(token, None)
+            return None
+        return record
+
+    def remaining(self, token):
+        record = self.get(token)
+        return 0 if record is None else max(0, record['expires'] - time.monotonic())
+
+    def close(self, token):
+        self.records.pop(token or '', None)
+
+    def close_user(self, name):
+        for key in [k for k, v in self.records.items() if v['user'] == name]:
+            self.records.pop(key, None)
+
+    def close_others(self, keep_token):
+        for key in [k for k in self.records if k != keep_token]:
+            self.records.pop(key, None)
+
+    def __len__(self):
+        return len(self.records)
+
+
+def permissions_of(record):
+    """Session record -> {'ptt': bool, 'settings': bool}."""
+    if not record:
+        return {key: False for key in PERMISSIONS}
+    if record.get('role') == 'owner':
+        return {key: True for key in PERMISSIONS}
+    return {key: bool(record.get('perms', {}).get(key)) for key in PERMISSIONS}

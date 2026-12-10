@@ -104,7 +104,8 @@ sudo -u n7500 nano /opt/n7500/.env
 
 - `LAN_URL`：写成你的 N1 局域网地址，例如 `http://你的N1局域网地址:8081`。不要使用真实密钥和本机专用地址做公开示例。
 - `GATEWAY_TOKEN`：给安卓网关使用，6～32 位，无空白。
-- `CONTROL_TOKEN`：给网页登录使用，6～32 位，无空白。
+- `CONTROL_TOKEN`：首次启动建立 owner 账号时用的密码，6～32 位，无空白；
+  之后网页改用「用户名 + 密码」登录，账号存在 `DATA_DIR/users.json`。
 - `PORT=8081`：原生 N1 部署建议保持 `8081`。
 - `DATA_DIR=/opt/n7500/data`。
 - `ENV_FILE=/opt/n7500/.env`：网页修改控制台密钥和发射开关时写这份文件。
@@ -144,7 +145,7 @@ sudo -u n7500 sh -c 'cd /opt/n7500 && set -a && . ./.env && set +a && exec .venv
 http://你的N1局域网地址:8081
 ```
 
-输入 `CONTROL_TOKEN` 登录。只有服务端、网页和电台状态都正常后，再安装 systemd。
+用户名 `admin`、密码 `CONTROL_TOKEN` 登录（登录后请改密）。只有服务端、网页和电台状态都正常后，再安装 systemd。
 
 如果在浏览器中修改控制台密钥或发射开关，服务必须有权限写入 `ENV_FILE`。推荐保持 `.env` 和 `/opt/n7500/data` 属于 `n7500`。
 

@@ -906,6 +906,33 @@ html,body{overflow-y:auto;overflow-x:hidden}
  .live-status-line{grid-template-columns:repeat(3,minmax(0,1fr))}
  .live-status-line.status-line-sub{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+/* 账号与权限 ---------------------------------------------------------- */
+.account-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.account-actions button{padding:10px 16px}
+.account-form{margin-top:16px;padding-top:6px;border-top:1px solid var(--separator)}
+.account-form .primary{margin-top:14px}
+.user-list{display:grid;gap:10px;margin:16px 0}
+.user-row{display:grid;gap:11px;padding:13px 15px;border-radius:var(--radius-md);background:var(--surface-2)}
+.user-row.is-me{box-shadow:inset 0 0 0 1.5px var(--tint)}
+.user-row.is-off{opacity:.6}
+.user-row-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.user-name{font-size:15px;font-weight:650}
+.user-name small{margin-left:7px;font-size:11.5px;font-weight:600;color:var(--tint)}
+.user-meta{font-size:12px;color:var(--secondary)}
+.user-perms{display:flex;gap:16px;flex-wrap:wrap}
+.perm-chip{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--secondary);cursor:pointer}
+.perm-chip input{appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:11px;background:var(--surface-3);position:relative;transition:background .18s;margin:0;cursor:pointer;flex:0 0 auto}
+.perm-chip input::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .18s}
+.perm-chip input:checked{background:var(--tint)}
+.perm-chip input:checked::after{transform:translateX(16px)}
+.perm-chip input:disabled{opacity:.5}
+.user-row-actions{display:flex;gap:8px;flex-wrap:wrap}
+.user-row-actions button{padding:7px 13px;font-size:12.5px}
+.user-form-grid{display:grid;gap:0 14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.perm-locked{opacity:.42;pointer-events:none;filter:saturate(.45)}
+.session-chip{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--secondary);padding:5px 11px;border-radius:999px;background:var(--surface-2)}
+@media (max-width:520px){.user-form-grid{grid-template-columns:minmax(0,1fr)}}
 </style>
 <link rel="stylesheet" href="/leaflet.css">
 <script src="/leaflet.js"></script>
@@ -916,15 +943,17 @@ html,body{overflow-y:auto;overflow-x:hidden}
   <div class="login-card">
     <div class="login-emblem" aria-hidden="true">⌁</div>
     <h2>连接你的电台</h2>
-    <p class="muted">N1 已作为独立服务器运行。输入控制密钥后，即可在同一局域网或 Tailnet 内操作 N7500。</p>
+    <p class="muted">N1 已作为独立服务器运行。用主人给出的用户名和密码登录，即可在同一局域网或 Tailnet 内操作 N7500；能收听还是能发射，由账号权限决定。</p>
     <form id="loginform">
-      <label class="field-label" for="secret">控制密钥</label>
-      <input class="input" id="secret" type="password" autocomplete="current-password" minlength="6" maxlength="32" required>
-      <button class="primary wide" type="submit">进入控制台</button>
+      <label class="field-label" for="username">用户名</label>
+      <input class="input" id="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="24" required>
+      <label class="field-label" for="password">密码</label>
+      <input class="input" id="password" type="password" autocomplete="current-password" minlength="6" maxlength="64" required>
+      <button class="primary wide" type="submit">登录</button>
     </form>
     <p id="loginerror" class="error" role="alert"></p>
     <div class="divider"></div>
-    <div class="divider"></div>
+    <p class="fine" id="loginHint">第一次使用：用户名 <strong>admin</strong>，密码是原来的控制密钥。登录后可在这里加人、改权限。</p>
   </div>
 </section>
 
@@ -934,7 +963,7 @@ html,body{overflow-y:auto;overflow-x:hidden}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="17" r="2"/></svg>
       <span>控制</span>
     </button>
-    <button class="app-tab" id="tab-channels" type="button" role="tab" data-tab="channels" aria-selected="false" aria-controls="panel-channels" tabindex="-1">
+    <button class="app-tab" id="tab-channels" type="button" role="tab" data-tab="channels" data-perm="settings" aria-selected="false" aria-controls="panel-channels" tabindex="-1">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5v11l5-2.5v-6L4 6.5Z"/><path d="M9 8l11 4-11 4"/><path d="M6.5 6.5 9 8"/></svg>
       <span>信道</span>
     </button>
@@ -970,7 +999,7 @@ html,body{overflow-y:auto;overflow-x:hidden}
           </div>
         </div>
         <div class="live-toolbar">
-          <button class="secondary" id="dualWatch" type="button">开启双守候</button>
+          <button class="secondary" id="dualWatch" type="button" data-perm="settings">开启双守候</button>
           <button class="secondary" id="rxMute" type="button">静音接收</button>
         </div>
         <p class="channel-lock-note" id="dualWatchNote" role="status" hidden></p>
@@ -979,7 +1008,7 @@ html,body{overflow-y:auto;overflow-x:hidden}
             <div class="live-channel-top">
               <span class="live-role">A 路</span>
               <label class="live-pick" for="liveTxRadio0" title="设为 PTT 发射线路">
-                <input type="radio" id="liveTxRadio0" name="liveTxChannel" value="A">
+                <input type="radio" id="liveTxRadio0" name="liveTxChannel" value="A" data-perm="settings">
               </label>
             </div>
             <div class="live-channel-head">
@@ -996,19 +1025,19 @@ html,body{overflow-y:auto;overflow-x:hidden}
             <div class="meter"><div id="liveTxRssiMeter"></div></div>
             <div class="live-meter-row squelch-row">
               <span>禁噪</span>
-              <input type="range" class="squelch-slider" id="liveTxSquelch" min="0" max="9" step="1" value="3" aria-label="禁噪等级（全机共用）">
+              <input type="range" class="squelch-slider" id="liveTxSquelch" data-perm="settings" min="0" max="9" step="1" value="3" aria-label="禁噪等级（全机共用）">
               <strong id="liveTxSquelchValue">—</strong>
             </div>
             <div class="live-channel-actions">
-              <select id="liveTxChannelSelect" aria-label="选择 A 路信道"></select>
-              <button class="secondary" id="liveTxChannelApply" type="button">写入 A 路</button>
+              <select id="liveTxChannelSelect" aria-label="选择 A 路信道" data-perm="settings"></select>
+              <button class="secondary" id="liveTxChannelApply" type="button" data-perm="settings">写入 A 路</button>
             </div>
           </article>
           <article class="live-channel" id="liveRxCard" role="button" tabindex="0" aria-label="B 路守候信道，双守候关闭时可切换为当前单守线路">
             <div class="live-channel-top">
               <span class="live-role">B 路</span>
               <label class="live-pick" for="liveTxRadio1" title="设为 PTT 发射线路">
-                <input type="radio" id="liveTxRadio1" name="liveTxChannel" value="B">
+                <input type="radio" id="liveTxRadio1" name="liveTxChannel" value="B" data-perm="settings">
               </label>
             </div>
             <div class="live-channel-head">
@@ -1025,12 +1054,12 @@ html,body{overflow-y:auto;overflow-x:hidden}
             <div class="meter"><div id="liveRxRssiMeter"></div></div>
             <div class="live-meter-row squelch-row">
               <span>禁噪</span>
-              <input type="range" class="squelch-slider" id="liveRxSquelch" min="0" max="9" step="1" value="3" aria-label="禁噪等级（全机共用）">
+              <input type="range" class="squelch-slider" id="liveRxSquelch" data-perm="settings" min="0" max="9" step="1" value="3" aria-label="禁噪等级（全机共用）">
               <strong id="liveRxSquelchValue">—</strong>
             </div>
             <div class="live-channel-actions">
-              <select id="liveRxChannelSelect" aria-label="选择 B 路信道"></select>
-              <button class="secondary" id="liveRxChannelApply" type="button">写入 B 路</button>
+              <select id="liveRxChannelSelect" aria-label="选择 B 路信道" data-perm="settings"></select>
+              <button class="secondary" id="liveRxChannelApply" type="button" data-perm="settings">写入 B 路</button>
             </div>
           </article>
         </div>
@@ -1077,7 +1106,7 @@ html,body{overflow-y:auto;overflow-x:hidden}
   </div>
   </section>
 
-  <section class="tab-panel channels-panel" id="panel-channels" role="tabpanel" aria-labelledby="tab-channels" hidden>
+  <section class="tab-panel channels-panel" id="panel-channels" role="tabpanel" aria-labelledby="tab-channels" data-perm="settings" hidden>
   <div class="control-grid control-grid-single">
     <div class="stack">
       <article class="card" id="channelsSection">
@@ -1162,14 +1191,14 @@ html,body{overflow-y:auto;overflow-x:hidden}
       <div class="monitor-controls">
         <label class="monitor-switch" for="monitorEnabled">
           <span><strong>启用 APRS / 信令识别</strong><small>关闭后立即停止分析并清空本次识别历史</small></span>
-          <span class="switch"><input type="checkbox" id="monitorEnabled" checked><span class="switch-track"></span></span>
+          <span class="switch"><input type="checkbox" id="monitorEnabled" checked data-perm="settings"><span class="switch-track"></span></span>
         </label>
         <label class="monitor-frequency" for="monitorFrequency">
           <span>APRS 频率标注 / MHz</span>
-          <input class="input" id="monitorFrequency" inputmode="decimal" step="0.001" value="144.640" aria-label="APRS 频率标注">
+          <input class="input" id="monitorFrequency" inputmode="decimal" step="0.001" value="144.640" aria-label="APRS 频率标注" data-perm="settings">
           <small class="field-hint" id="monitorFrequencyHint">只分析当前接收音频，电台不会自动调到该频率</small>
         </label>
-        <button class="secondary" id="monitorApply" type="button">应用监听设置</button>
+        <button class="secondary" id="monitorApply" type="button" data-perm="settings">应用监听设置</button>
       </div>
       <div class="monitor-capabilities" aria-label="支持的识别范围">
         <span class="monitor-capability">APRS 1200 baud</span>
@@ -1257,6 +1286,59 @@ html,body{overflow-y:auto;overflow-x:hidden}
       </label>
     </div>
   </article>
+  <article class="card" id="accountCard">
+    <div class="card-head">
+      <div><div class="card-kicker">Account</div><h2 class="card-title">当前账号</h2></div>
+      <span class="status-pill plain" id="accountRole"><span class="dot"></span><span>读取中</span></span>
+    </div>
+    <div class="device-status-lines">
+      <div class="device-status-line"><span>用户名</span><strong id="accountName">—</strong></div>
+      <div class="device-status-line"><span>权限</span><strong id="accountPerms">—</strong></div>
+      <div class="device-status-line"><span>登录状态</span><strong id="accountState">—</strong></div>
+    </div>
+    <div class="settings-note" id="accountNote">登录后即可收听；发射与电台设置由 owner 按账号分别开关。</div>
+    <div class="account-actions">
+      <button class="secondary" id="accountPasswordToggle" type="button">修改我的密码</button>
+      <button class="secondary" id="accountLogout" type="button">退出登录</button>
+    </div>
+    <form id="passwordForm" class="account-form" hidden>
+      <label class="field-label" for="pwCurrent">当前密码</label>
+      <input class="input" id="pwCurrent" type="password" autocomplete="current-password" required>
+      <label class="field-label" for="pwNew">新密码（6～64 位）</label>
+      <input class="input" id="pwNew" type="password" autocomplete="new-password" minlength="6" maxlength="64" required>
+      <p id="pwError" class="error" role="alert"></p>
+      <button class="primary" type="submit">保存新密码</button>
+    </form>
+  </article>
+
+  <article class="card" id="usersCard" hidden>
+    <div class="card-head">
+      <div><div class="card-kicker">Shared access</div><h2 class="card-title">账号与权限</h2></div>
+      <span class="status-pill plain"><span class="dot"></span>仅 owner 可见</span>
+    </div>
+    <p class="fine">把内网或 Tailnet 链接发给别人后，对方用这里建的账号登录。关掉「发射」只能收听；关掉「电台设置」看不到信道页，也不能改功率、亚音、禁噪、双守候和 APRS 监听。</p>
+    <div class="user-list" id="userList"></div>
+    <form id="userForm" class="account-form">
+      <div class="user-form-grid">
+        <div>
+          <label class="field-label" for="newUserName">新账号用户名</label>
+          <input class="input" id="newUserName" maxlength="24" autocapitalize="off" spellcheck="false" placeholder="2～24 位中文、字母、数字" required>
+        </div>
+        <div>
+          <label class="field-label" for="newUserPassword">初始密码</label>
+          <input class="input" id="newUserPassword" type="password" autocomplete="new-password" minlength="6" maxlength="64" required>
+        </div>
+      </div>
+      <div class="user-perms" style="margin-top:18px">
+        <label class="perm-chip"><input type="checkbox" id="newUserPtt"><span>允许发射（PTT）</span></label>
+        <label class="perm-chip"><input type="checkbox" id="newUserSettings" checked><span>允许电台设置</span></label>
+      </div>
+      <button class="primary" type="submit">添加账号</button>
+      <p id="userError" class="error" role="alert"></p>
+    </form>
+    <div class="settings-note">权限改动立刻生效：被停用或被改密的账号，已打开的页面会失去连接并回到登录页。密码在 N1 上以 PBKDF2 加盐保存，不可反查。</div>
+  </article>
+
   <div class="section-heading" id="n1Settings">
     <div>
       <div class="card-kicker">N1 Gateway System</div>
@@ -1563,13 +1645,13 @@ function commandBusy(value){
   const deleteButton=$('channelDelete');
   if(deleteButton)deleteButton.disabled=disabled||!target||!Number.isFinite(target.rx)||target.rx<=0;
   syncChannelFormLocks(target,disabled);
-  $('ptt').disabled=ws?.readyState!==1||!s.ready||!s.tx_enabled||value;
+  $('ptt').disabled=!canPtt()||ws?.readyState!==1||!s.ready||!s.tx_enabled||value;
   updateVoiceControl();
   if(!s.tx_enabled&&held)release();
 }
 function updateVoiceControl(){
   const s=radioState||{},r=s.radio||{};
-  const disabled=ws?.readyState!==1||!s.ready||!s.tx_enabled||!!s.remote_ptt||!!r.is_in_tx||commandPending||held||starting||awaitingCapture||active;
+  const disabled=!canPtt()||ws?.readyState!==1||!s.ready||!s.tx_enabled||!!s.remote_ptt||!!r.is_in_tx||commandPending||held||starting||awaitingCapture||active;
 }
 function setPill(id,text,kind='plain'){
   const el=$(id);if(!el)return;
@@ -2562,7 +2644,9 @@ function release({discardPreparation=false}={}){
   updateVoiceControl();updatePttPrepareUI();
 }
 async function press(e){
-  e.preventDefault();if(held||starting||!radioState?.ready||!radioState.tx_enabled)return;
+  e.preventDefault();
+  if(!canPtt()){message('当前账号没有发射权限，只能收听',true);return;}
+  if(held||starting||!radioState?.ready||!radioState.tx_enabled)return;
   txPressure=0;txSkipping=false;lastPttEndReason=null;
   held=true;starting=true;awaitingCapture=!pttPrepared;setAudioSessionType('play-and-record');
   try{
@@ -2846,10 +2930,10 @@ function render(s){
   const modeDot=document.createElement('span');modeDot.className='status-dot '+(r.is_in_tx?'bad':s.ready?'good':'plain');
   $('mode').replaceChildren(modeDot,document.createTextNode(modeText));
   setPill('liveRecording',s.recording?'录音开启':'录音关闭',s.recording?'good':'plain');
-  $('ptt').disabled=!s.ready||!s.tx_enabled;
-  setPill('pttPermission',s.tx_enabled?'可手动发射':'只读',s.tx_enabled?'warn':'plain');
-  $('txhint').hidden=!!s.tx_enabled&&!!s.ready;
-  $('txhint').textContent=!s.tx_enabled?'真实发射开关未启用':s.ready?'':'等待电台就绪';
+  $('ptt').disabled=!canPtt()||!s.ready||!s.tx_enabled;
+  setPill('pttPermission',!canPtt()?'只读账号':(s.tx_enabled?'可手动发射':'只读'),s.tx_enabled&&canPtt()?'warn':'plain');
+  $('txhint').hidden=canPtt()&&!!s.tx_enabled&&!!s.ready;
+  $('txhint').textContent=!canPtt()?'当前账号没有发射权限，只能收听':!s.tx_enabled?'真实发射开关未启用':s.ready?'':'等待电台就绪';
   setHeaderTx(!!s.tx_enabled,!!r.is_in_tx);
   setHeaderListen(listening);
   const receiving=!!r.is_in_rx,transmitting=!!r.is_in_tx;
@@ -3002,15 +3086,221 @@ function connect(){
     retry=setTimeout(async()=>{const r=await fetch('/recordings').catch(()=>null);if(r?.ok)connect();else{listening=false;setHeaderListen(false);stopAudio();$('listen').textContent='恢复接收';$('login').hidden=false;$('panel').hidden=true;}},3000);
   };
 }
+let me=null;
+function canPtt(){return !!me?.perms?.ptt;}
+function canSettings(){return !!me?.perms?.settings;}
+function isOwner(){return me?.role==='owner';}
+function permLabel(){
+  if(isOwner())return '全部权限';
+  const parts=[];
+  parts.push(canPtt()?'可发射':'只读收听');
+  parts.push(canSettings()?'可改电台设置':'不可改电台设置');
+  return parts.join(' · ');
+}
+function formatWhen(ts){
+  if(!ts)return '—';
+  const date=new Date(Number(ts)*1000);
+  if(Number.isNaN(date.getTime()))return '—';
+  const pad=n=>String(n).padStart(2,'0');
+  return date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate())+' '+pad(date.getHours())+':'+pad(date.getMinutes());
+}
+function applyPermissionGates(){
+  const allowed=canSettings();
+  document.querySelectorAll('[data-perm="settings"]').forEach(el=>{
+    const locked=!allowed;
+    if(el.classList.contains('perm-locked')!==locked)el.classList.toggle('perm-locked',locked);
+    if('disabled' in el)el.disabled=locked||el.dataset.lockedByServer==='1';
+  });
+  const tab=$('tab-channels');
+  if(tab)tab.hidden=!allowed;
+  const panel=$('panel-channels');
+  if(panel&&!allowed)panel.hidden=true;
+  if(!canPtt()){
+    const ptt=$('ptt');
+    if(ptt){ptt.disabled=true;ptt.classList.remove('on');ptt.textContent='当前账号无权发射';}
+    setPill('pttPermission','只读账号','plain');
+    const hint=$('txhint');
+    if(hint){hint.hidden=false;hint.textContent='当前账号没有发射权限，只能收听';}
+  }
+  document.dispatchEvent(new CustomEvent('n7500:perms'));
+}
+function renderAccount(){
+  const name=$('accountName'),perms=$('accountPerms'),role=$('accountRole'),state=$('accountState'),note=$('accountNote');
+  if(!me){
+    if(name)name.textContent='—';
+    if(perms)perms.textContent='—';
+    if(role){role.className='status-pill plain';role.innerHTML='<span class="dot"></span><span>未登录</span>';}
+    if(state)state.textContent='—';
+    return;
+  }
+  if(name)name.textContent=me.username;
+  if(perms)perms.textContent=permLabel();
+  if(role){
+    role.className='status-pill '+(isOwner()?'good':'plain');
+    role.innerHTML='<span class="dot"></span><span>'+(isOwner()?'owner':'普通账号')+'</span>';
+  }
+  if(state)state.textContent='已登录 · 12 小时内有效';
+  if(note)note.textContent=isOwner()
+    ?'你是 owner：可以加人、开关别人的发射与电台设置权限，并在下面管理访问密钥。'
+    :(canPtt()?'你可以收听并发射；电台参数由 owner 控制。':'当前账号只读：可以收听，不能发射，也不能改电台设置。');
+  $('usersCard').hidden=!isOwner();
+}
+async function loadIdentity(){
+  try{
+    me=await apiJSON('/api/me');
+  }catch(error){
+    me=null;
+  }
+  renderAccount();applyPermissionGates();
+  if(isOwner())loadUsers();
+  return !!me;
+}
+async function loadUsers(){
+  const card=$('usersCard');if(!card)return;
+  if(!isOwner()){card.hidden=true;return;}
+  card.hidden=false;
+  try{
+    const data=await apiJSON('/api/users');
+    renderUsers(data.users||[]);
+    const box=$('userError');if(box)box.textContent='';
+  }catch(failure){
+    const box=$('userError');if(box)box.textContent=failure.message;
+  }
+}
+function permChip(label,key,user){
+  const wrap=document.createElement('label');wrap.className='perm-chip';
+  const input=document.createElement('input');input.type='checkbox';input.checked=!!user.perms?.[key];
+  if(user.role==='owner'){input.checked=true;input.disabled=true;input.title='owner 始终拥有全部权限';}
+  else input.addEventListener('change',()=>patchUser(user.name,{[key]:input.checked},input));
+  const text=document.createElement('span');text.textContent=label;
+  wrap.append(input,text);
+  return wrap;
+}
+function userButton(label,handler,className='secondary'){
+  const button=document.createElement('button');button.type='button';button.className=className;button.textContent=label;
+  button.addEventListener('click',handler);
+  return button;
+}
+function renderUsers(users){
+  const list=$('userList');if(!list)return;
+  list.replaceChildren();
+  for(const user of users){
+    const row=document.createElement('div');
+    row.className='user-row'+(user.name===me?.username?' is-me':'')+(user.disabled?' is-off':'');
+    const head=document.createElement('div');head.className='user-row-head';
+    const name=document.createElement('div');name.className='user-name';name.textContent=user.name;
+    if(user.role==='owner'){const tag=document.createElement('small');tag.textContent='owner';name.append(tag);}
+    if(user.name===me?.username){const tag=document.createElement('small');tag.textContent='当前登录';name.append(tag);}
+    const meta=document.createElement('span');meta.className='user-meta';
+    meta.textContent=user.disabled?'已停用 · 无法登录'
+      :(user.last_login?'最近登录 '+formatWhen(user.last_login):'尚未登录过');
+    head.append(name,meta);
+    const perms=document.createElement('div');perms.className='user-perms';
+    perms.append(permChip('发射（PTT）','ptt',user),permChip('电台设置','settings',user));
+    row.append(head,perms);
+    if(user.role!=='owner'){
+      const actions=document.createElement('div');actions.className='user-row-actions';
+      actions.append(userButton(user.disabled?'重新启用':'停用',()=>patchUser(user.name,{disabled:!user.disabled})));
+      actions.append(userButton('重置密码',()=>resetPassword(user.name)));
+      actions.append(userButton('删除',()=>removeUser(user.name),'destructive-soft'));
+      row.append(actions);
+    }
+    list.append(row);
+  }
+}
+async function patchUser(name,changes,input){
+  if(input)input.disabled=true;
+  try{
+    await apiJSON('/api/users/'+encodeURIComponent(name),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
+    const error=$('userError');if(error)error.textContent='';
+    await loadUsers();
+    if(name===me?.username)await loadIdentity();
+  }catch(error){
+    const box=$('userError');if(box)box.textContent='保存失败：'+error.message;
+    if(input)input.disabled=false;
+    await loadUsers();
+  }
+}
+async function resetPassword(name){
+  const password=window.prompt('给「'+name+'」设置新密码（6～64 位可见字符）');
+  if(password===null)return;
+  if(password.length<6||password.length>64||password!==password.trim()){
+    const box=$('userError');if(box)box.textContent='密码需为 6～64 位可见字符，且首尾不能有空格';
+    return;
+  }
+  await patchUser(name,{password});
+  const box=$('userError');if(box)box.textContent='';
+}
+async function removeUser(name){
+  if(!window.confirm('删除账号「'+name+'」？该账号会立即退出，无法恢复。'))return;
+  try{
+    await apiJSON('/api/users/'+encodeURIComponent(name),{method:'DELETE'});
+    await loadUsers();
+  }catch(error){
+    const box=$('userError');if(box)box.textContent='删除失败：'+error.message;
+  }
+}
 $('loginform').onsubmit=async e=>{
   e.preventDefault();
+  $('loginerror').textContent='';
+  const submit=e.target.querySelector('button[type="submit"]');
+  if(submit)submit.disabled=true;
   try{
-    const response=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:$('secret').value})});
+    const response=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username:$('username').value.trim(),password:$('password').value})});
     if(!response.ok)throw Error(await response.text());
-    $('secret').value='';
+    me=await response.json();
+    $('password').value='';
+    renderAccount();applyPermissionGates();
+    if(isOwner())loadUsers();
     $('tab-control').click();
     connect();
-  }catch(error){$('loginerror').textContent=error.message;}
+  }catch(error){
+    $('loginerror').textContent=error.message;
+  }finally{
+    if(submit)submit.disabled=false;
+  }
+};
+$('accountLogout').onclick=async()=>{
+  try{await fetch('/logout',{method:'POST'});}catch(error){}
+  me=null;location.href=location.pathname;
+};
+$('accountPasswordToggle').onclick=()=>{
+  const form=$('passwordForm');
+  form.hidden=!form.hidden;
+  $('pwError').textContent='';
+  if(!form.hidden)$('pwCurrent').focus();
+};
+$('passwordForm').onsubmit=async e=>{
+  e.preventDefault();
+  $('pwError').textContent='';
+  try{
+    const result=await apiJSON('/api/password',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({current:$('pwCurrent').value,password:$('pwNew').value})});
+    $('pwCurrent').value='';$('pwNew').value='';$('passwordForm').hidden=true;
+    message(result.message||'密码已更新');
+  }catch(error){
+    $('pwError').textContent=error.message;
+  }
+};
+$('userForm').onsubmit=async e=>{
+  e.preventDefault();
+  $('userError').textContent='';
+  const submit=e.target.querySelector('button[type="submit"]');
+  if(submit)submit.disabled=true;
+  try{
+    await apiJSON('/api/users',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username:$('newUserName').value.trim(),password:$('newUserPassword').value,
+        ptt:$('newUserPtt').checked,settings:$('newUserSettings').checked})});
+    $('newUserName').value='';$('newUserPassword').value='';
+    $('newUserPtt').checked=false;$('newUserSettings').checked=true;
+    await loadUsers();
+    message('账号已添加，把链接和用户名密码发给对方即可登录');
+  }catch(error){
+    $('userError').textContent=error.message;
+  }finally{
+    if(submit)submit.disabled=false;
+  }
 };
 $('listen').onclick=async()=>{
   try{await startListening();}
@@ -3698,13 +3988,22 @@ $('sysRefresh').onclick=loadSystem;
 setInterval(()=>{if(ws?.readyState===1)loadSystem();},20000);
 setInterval(()=>{if(ws?.readyState===1)ws.send(JSON.stringify({type:'ping',sent:performance.now()}));},5000);
 loadSystem();
-fetch('/recordings').then(response=>{if(response.ok)connect();}).catch(()=>{});
+loadIdentity().then(identity=>{
+  if(!identity)return;
+  $('login').hidden=true;$('panel').hidden=false;
+  $('tab-control')?.click();
+  connect();
+});
 </script>
 <script>
 (() => {
   const tabs = [...document.querySelectorAll('.app-tab')];
   const panels = [...document.querySelectorAll('.tab-panel')];
-  const names = tabs.map(tab => tab.dataset.tab);
+  let names = tabs.map(tab => tab.dataset.tab);
+  const allowedNames = () => {
+    const visible = tabs.filter(tab => !tab.hidden).map(tab => tab.dataset.tab);
+    return visible.length ? visible : tabs.map(tab => tab.dataset.tab);
+  };
   const legacy = {
     recordingsSection: 'recording',
     n1Settings: 'status',
@@ -3797,6 +4096,13 @@ fetch('/recordings').then(response=>{if(response.ok)connect();}).catch(()=>{});
     activate(names[next], { route: true, slide: dx < 0 ? 'next' : 'prev' });
   }, { passive: true });
   swipeHost?.addEventListener('touchcancel', () => { swipe = null; }, { passive: true });
+
+  // 权限载入后重新计算可达页签；当前页被隐藏时退回第一个可用页签。
+  document.addEventListener('n7500:perms', () => {
+    names = allowedNames();
+    const current = tabs.find(tab => tab.getAttribute('aria-selected') === 'true');
+    if (!current || current.hidden) activate(names[0], { route: true });
+  });
 
   window.addEventListener('hashchange', () => {
     const target = decodeURIComponent(location.hash.slice(1));

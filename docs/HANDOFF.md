@@ -1,7 +1,7 @@
 # 交接文档
 
-更新日期：2026-12-10 10:55
-当前版本：**`0.4.2-n1`**（服务端/网页 `0.4.2-n1`；网关应用仍是 `0.3.1-n1` / versionCode 9，本轮未改 APK）
+更新日期：2026-12-10 15:20
+当前版本：**`0.4.3-n1`**（服务端/网页 `0.4.3-n1`，本地已通过测试、**尚未部署到 N1**；网关应用仍是 `0.3.1-n1` / versionCode 9，本轮未改 APK）
 
 ---
 
@@ -75,14 +75,49 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 
 | 内容 | 位置 |
 | --- | --- |
-| `CONTROL_TOKEN`（网页登录） | 设备 `/data/n7500-server/rootfs/opt/n7500/.env` |
+| `CONTROL_TOKEN`（owner 初始密码） | 设备 `/data/n7500-server/rootfs/opt/n7500/.env` |
+| 账号库（用户名 / 密码哈希 / 权限） | 设备 `DATA_DIR/users.json`（0600，PBKDF2，无明文） |
 | `GATEWAY_TOKEN`（网关配对，6 位） | 同上 `.env`；应用内掩码显示 |
 | Tailscale 登录 | 设备上的 tailscaled，状态页可重新生成登录链接 |
 | 发射授权 | 网关应用「发射」卡片，持久化到 `.env` 的 `TX_ENABLED` |
 
 > 仓库**不提交** `.env`、证书、APK 签名材料。
 
-## 5. 本轮（0.4.2）做了什么
+## 5. 本轮（0.4.3）做了什么
+
+**用户名 + 密码登录，按账号开关「发射（PTT）」与「电台设置」**
+
+需求原话：把登录改成用户名加密码，方便把内网链接发给别人各自登录；并且给每位用户加
+「PPT（PTT）功能」和「电台设置功能」的开关。
+
+- 新增 `server/auth.py`：`UserStore`（账号库 `DATA_DIR/users.json`，原子写入、0600）、
+  `Sessions`（内存会话，重启即退出）、`permissions_of()`。密码 PBKDF2-HMAC-SHA256，
+  210000 次迭代、每账号独立盐；缺失用户也走一遍哈希，避免用响应时间探测用户名。
+- 权限只有两项，语义与前端一一对应：
+  | 权限 | 关掉之后 |
+  | --- | --- |
+  | `ptt` | PTT 按钮禁用并显示「当前账号无权发射」；服务端拒绝 `ptt_start`，上行音频无从发起 |
+  | `settings` | 隐藏「信道」页签；控制页双守候/禁噪/A-B 路写入/发射线路选择、APRS 页监听开关全部锁定；服务端拒绝 `tune/select/select_tx_channel/select_rx_channel/set_watch_channel/power/clear_channel/dual_watch/select_tx_vfo/select_single_watch/region/squelch/aprs_watch/monitor_set/diagnostics` |
+- 新接口：`GET /api/me`、`POST /logout`、`GET|POST /api/users`、
+  `PATCH|DELETE /api/users/{name}`、`POST /api/password`；账号管理、控制密钥、真实发射总开关、
+  Tailscale 操作一律 owner 专用。`/api/system` 额外返回 `user` 身份。
+- 兼容：`POST /login {"token": ...}` 仍等价 owner 登录，安卓 APK 无需改动；旧测试 80 项全绿。
+- 防锁门：首次启动若没有账号库，用 `CONTROL_TOKEN`（或 `OWNER_PASSWORD`）建 owner，
+  用户名默认 `admin`。`OWNER_USER` / `OWNER_PASSWORD` 为可选环境变量。
+- 会话治理：停用 / 删除 / 改密立即清掉该账号的会话（改自己密码保留当前页）；
+  owner 不能被停用、降权或删除。
+- 前端（三份页面同步）：登录卡改为用户名 + 密码；设置页新增「当前账号」（用户名/权限/改密/退出）
+  与 owner 专用「账号与权限」（行内开关、停用、重置密码、删除、新增表单）；
+  `applyPermissionGates()` 统一锁控件并派发 `n7500:perms`，页签模块据此重算可达页面；
+  `press()` 与 `send()` 双重拦截，服务端仍是最终边界。
+- 演示页（`/demo`、`simulator.html`、`site-demo`）内置 3 个示例账号，账号操作不落库。
+- 测试：`server/test_auth.py` 16 项（哈希、规则、store、会话、接口、WS 拒绝）；
+  后端 `test_radio + test_auth + test_signal_monitor` = **96 项通过**；
+  `work/auth_ui_test.cjs`（Playwright + 本机 Chrome，430×900）**18 项通过**，
+  覆盖错密码、owner 建号、只读账号 PTT 禁用 / 信道页隐藏 / 双守候锁定、可发射账号仍无设置权。
+- 尚未部署到 N1：本轮只在本机验证，部署时按 §3 流程升包（`deploy/n1-update.ps1`）。
+
+## 5a. 上一轮（0.4.2）做了什么
 
 **移除文字转语音与摩尔斯发送 + 左右滑动切页**
 
@@ -99,7 +134,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
   `VERSION=0.4.2-n1 / GATEWAY=True/True / PTT=False / TAILSCALE=True`。
 - Git：`7b6cab1` + `e1274b0` 已推送 main。
 
-## 5a. 上一轮（0.4.1）做了什么
+## 5b. 上一轮（0.4.1）做了什么
 
 **试听电码音高跟随发射**
 
@@ -109,7 +144,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
   侧音 9/9、发码 8/8、Node 断言新增 2 项、Python 80 项。
 - 部署：18 文件 SHA-256 全一致，`VERSION=0.4.1-n1`，备份 `pre-0.4.1-n1-20261209-204215`。
 
-## 5b. 上一轮（0.4.0）做了什么
+## 5c. 上一轮（0.4.0）做了什么
 
 **摩尔斯发射本地侧音**
 
@@ -120,7 +155,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 测试：`node work/morse_sidetone_test.cjs`（9 项）、Node 断言新增 4 项、Python 80 项。
 - 部署：18 文件 SHA-256 全一致，`VERSION=0.4.0-n1`，备份 `pre-0.4.0-n1-20261209-203447`。
 
-## 5c. 上一轮（0.3.9）做了什么
+## 5d. 上一轮（0.3.9）做了什么
 
 **电码音高 10 Hz 一档**
 
@@ -128,7 +163,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 测试：Node 断言新增 step="10"；Python 80 项。
 - 部署：18 文件 SHA-256 全一致，`VERSION=0.3.9-n1`，备份 `pre-0.3.9-n1-20261209-200225`。
 
-## 5d. 上一轮（0.3.8）做了什么
+## 5e. 上一轮（0.3.8）做了什么
 
 **修复摩尔斯/SSTV 发码被自己取消**
 
@@ -138,7 +173,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 测试：`node work/morse_tx_test.cjs`（8 项）、Python 80 项、Node 断言。
 - 部署：18 文件 SHA-256 全一致，`VERSION=0.3.8-n1`，备份 `pre-0.3.8-n1-20261209-193323`。
 
-## 5e. 上一轮（0.3.7）做了什么
+## 5f. 上一轮（0.3.7）做了什么
 
 **摩尔斯尾音与碎片过滤**
 
@@ -147,7 +182,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 起因：15:29 那批是相邻两条录音（0.64 s + 5.46 s），碎片被单独解成 E，看起来像多了一个尾字母。
 - 测试：Python 80 项，新增 2 项。
 
-## 5f. 上一轮（0.3.6）做了什么
+## 5g. 上一轮（0.3.6）做了什么
 
 **摩尔斯解码重写 + 发码增强**
 
@@ -157,7 +192,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 发码：幅度 0.32→0.68；`ptt_start` 后轮询等确认（≤2.5 s）；末帧后延迟 260 ms 再 `ptt_stop`。
 - 测试：`work/morse/synth_test.py`（21 组合成）、`test_radio.MorseDecoderTests`（3 项）、真实录音线上复核。
 
-## 5g. 上一轮（0.3.5）做了什么
+## 5h. 上一轮（0.3.5）做了什么
 
 **日夜切换移入设置页**
 
@@ -166,7 +201,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 登录页不再有主题按钮（跟随系统）。
 - 测试：`node work/theme_switch_test.cjs` 8 项（浮动按钮已移除、页签文案、开关位置、切换与持久化、刷新保持、切回浅色）。
 
-## 5h. 上一轮（0.3.4）做了什么
+## 5i. 上一轮（0.3.4）做了什么
 
 **修掉「结束音从不响、第二次起没有开始音」**
 
@@ -175,7 +210,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 加固：`playPttCue()` 在 context 非 running 时 `resume()` + 120 ms 后再排音符（iOS 松手会切音频会话）。
 - 回归：`node work/ptt_cue_volume_test.cjs` 13 项，含两轮真实时序与 suspend 场景。
 
-## 5i. 上一轮（0.3.3）做了什么
+## 5j. 上一轮（0.3.3）做了什么
 
 **发射提示音 + 接收音量 200%**
 
@@ -184,7 +219,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 接收音量滑杆 0–200%，>100% 显示「增强」；`DynamicsCompressor` 限幅（−4 dB / 12:1）防削波。
 - 测试：`node work/ptt_cue_volume_test.cjs`（11 项）、`node work/volume_live.cjs <CONTROL_TOKEN>`（线上 5 项）。
 
-## 5j. 上一轮（0.3.2）做了什么
+## 5k. 上一轮（0.3.2）做了什么
 
 **网页后台释放麦克风与扬声器**：
 
@@ -194,7 +229,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 关掉开关即恢复旧行为（后台继续收听）。
 - 测试：`work/bg_release_test.cjs`（本地 15 项）、`work/bg_release_live.cjs`（线上 6 项，第一参数传 `CONTROL_TOKEN`）。
 
-## 5k. 上一轮（0.3.0 → 0.3.1）做了什么
+## 5l. 上一轮（0.3.0 → 0.3.1）做了什么
 
 1. **0.3.0 首个发布包**：版本统一、`dist/` 产物、`deploy/make-release.sh`、`docs/INSTALL.md` + `docs/FEATURES.md`。
 2. **文档术语统一**：全部说明改为「一台安卓设备」，不再区分手机 / N1 盒子。
@@ -215,6 +250,13 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
    Clash 未启动时连不上。直连可用时可 `git -c "http.https://github.com.proxy=" push origin main`。
 6. **固件限制**：无电池电压/电量（4 种编码探测均失败）；无 RF 扫频，频谱不可行。
 7. **SSTV 接收**为业余级零交叉解码，弱信号有噪点；APRS 只解码音频内 AFSK，不做 iGate。
+
+### 0.4.3 补充
+
+- 会话存在服务端内存里：重启服务端后所有人需重新登录，这是刻意的（N1 单机、无持久会话需求）。
+- 账号库删掉会让下一次启动用 `CONTROL_TOKEN` 重建一个 `admin` owner；**不要**在没有 `.env` 的情况下删它。
+- 权限只在登录时写入会话快照；改权限后旧会话仍按旧快照运行，直到对方重新登录。
+  停用 / 删除 / 改密例外——这三项会立即断掉会话，相当于强制刷新。
 
 ## 6a. 明确不可实现 / 不存在的能力（不要再尝试）
 
@@ -238,6 +280,8 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 | 断电重启验证开机自启顺序 | 未做 | 现场断电一次，确认 服务端 → 网关 顺序 |
 | APK 与服务端完全合并 | 未做 | Kotlin 重写服务端（重、风险高）或 Chaquopy 内嵌 Python（包体 +40–60 MB） |
 | SSTV 实收质量 / APRS 报文现场确认 | 未做 | 守候 144.640 MHz，用 APRS 页开关一键设置 |
+| 0.4.3 部署到 N1 + 真机登录验证 | 未做 | 部署后先确认 `admin` + 原控制密钥能登录，改密，再建一个只读账号让手机实测 |
+| 权限改动是否要即时踢线 | 暂缓 | 目前只对停用/删除/改密即时生效；若需要每次改权限都强制刷新，可加 `sessions.close_user()` |
 
 ## 7. 版本演进（摘要）
 
@@ -261,6 +305,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 | **0.4.0** | 摩尔斯发射本地侧音（可开关） |
 | **0.4.1** | 试听电码音高跟随发射（同一份 PCM） |
 | **0.4.2** | 移除 TTS 与摩尔斯发送；新增触摸左右滑动切页 |
+| **0.4.3** | 用户名 + 密码登录；按账号开关发射与电台设置权限 |
 
 ## 8. 建议的下一步
 
