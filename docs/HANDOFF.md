@@ -82,7 +82,24 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 
 > 仓库**不提交** `.env`、证书、APK 签名材料。
 
-## 5. 本轮（0.4.1）做了什么
+## 5. 本轮（0.4.2）做了什么
+
+**移除文字转语音与摩尔斯发送 + 左右滑动切页**
+
+- 文字转语音全链路移除：三份页面（正式页/模拟器/演示页）的 PTT「文字」档、试听输入框/模板/按钮/JS，
+  后端 `edge_tts` 导入、`tts_preview()`、`/api/tts` 路由与 `edge-tts` 依赖。
+- 摩尔斯**发送**移除：PTT「电码」档、发码/侧音/试听 JS、设置页电码参数卡、
+  `/api/morse` 与 `encode_text()`；删除三个发码/侧音专用测试脚本。
+  **保留接收侧**：录音页摩尔斯解码、`/recordings/{name}/morse` 与解码算法；SSTV 的授权握手不受影响。
+- 新增触摸左右滑动切换页签：左滑下一页、右滑上一页；方向过渡动画 + 地址栏锚点同步。
+  阈值 60 px / 700 ms / 水平位移 > 垂直 ×1.3；滑块、PTT、按钮、链接、地图、tabbar、
+  屏幕左右 24 px 起手不切页；发射中不响应。`activate(name,{slide})` 统一路由。
+- 测试：Node 断言新增 10 条；`work/swipe_tabs_test.cjs`（Playwright 12/12）；Python 80/80。
+- 部署：备份 `pre-0.4.2-n1-20261210-105431`，18 文件 SHA-256 全一致，
+  `VERSION=0.4.2-n1 / GATEWAY=True/True / PTT=False / TAILSCALE=True`。
+- Git：`7b6cab1` + `e1274b0` 已推送 main。
+
+## 5a. 上一轮（0.4.1）做了什么
 
 **试听电码音高跟随发射**
 
@@ -90,9 +107,9 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 试听改为 `morsePcmBytes(code)` + 共用 `morsePcmToBuffer()`，与发射/侧音逐样本一致。
 - 测试：`node work/morse_preview_match_test.cjs`（6 项，含 bit-exact 逐样本对比）、
   侧音 9/9、发码 8/8、Node 断言新增 2 项、Python 80 项。
-- 部署：18 文件 SHA-256 全一致，`VERSION=0.4.2-n1`。
+- 部署：18 文件 SHA-256 全一致，`VERSION=0.4.1-n1`，备份 `pre-0.4.1-n1-20261209-204215`。
 
-## 5a. 上一轮（0.4.0）做了什么
+## 5b. 上一轮（0.4.0）做了什么
 
 **摩尔斯发射本地侧音**
 
@@ -103,7 +120,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 测试：`node work/morse_sidetone_test.cjs`（9 项）、Node 断言新增 4 项、Python 80 项。
 - 部署：18 文件 SHA-256 全一致，`VERSION=0.4.0-n1`，备份 `pre-0.4.0-n1-20261209-203447`。
 
-## 5b. 上一轮（0.3.9）做了什么
+## 5c. 上一轮（0.3.9）做了什么
 
 **电码音高 10 Hz 一档**
 
@@ -111,7 +128,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 测试：Node 断言新增 step="10"；Python 80 项。
 - 部署：18 文件 SHA-256 全一致，`VERSION=0.3.9-n1`，备份 `pre-0.3.9-n1-20261209-200225`。
 
-## 5c. 上一轮（0.3.8）做了什么
+## 5d. 上一轮（0.3.8）做了什么
 
 **修复摩尔斯/SSTV 发码被自己取消**
 
@@ -121,7 +138,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 测试：`node work/morse_tx_test.cjs`（8 项）、Python 80 项、Node 断言。
 - 部署：18 文件 SHA-256 全一致，`VERSION=0.3.8-n1`，备份 `pre-0.3.8-n1-20261209-193323`。
 
-## 5d. 上一轮（0.3.7）做了什么
+## 5e. 上一轮（0.3.7）做了什么
 
 **摩尔斯尾音与碎片过滤**
 
@@ -130,7 +147,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 起因：15:29 那批是相邻两条录音（0.64 s + 5.46 s），碎片被单独解成 E，看起来像多了一个尾字母。
 - 测试：Python 80 项，新增 2 项。
 
-## 5e. 上一轮（0.3.6）做了什么
+## 5f. 上一轮（0.3.6）做了什么
 
 **摩尔斯解码重写 + 发码增强**
 
@@ -140,7 +157,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 发码：幅度 0.32→0.68；`ptt_start` 后轮询等确认（≤2.5 s）；末帧后延迟 260 ms 再 `ptt_stop`。
 - 测试：`work/morse/synth_test.py`（21 组合成）、`test_radio.MorseDecoderTests`（3 项）、真实录音线上复核。
 
-## 5f. 上一轮（0.3.5）做了什么
+## 5g. 上一轮（0.3.5）做了什么
 
 **日夜切换移入设置页**
 
@@ -149,7 +166,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 登录页不再有主题按钮（跟随系统）。
 - 测试：`node work/theme_switch_test.cjs` 8 项（浮动按钮已移除、页签文案、开关位置、切换与持久化、刷新保持、切回浅色）。
 
-## 5g. 上一轮（0.3.4）做了什么
+## 5h. 上一轮（0.3.4）做了什么
 
 **修掉「结束音从不响、第二次起没有开始音」**
 
@@ -158,7 +175,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 加固：`playPttCue()` 在 context 非 running 时 `resume()` + 120 ms 后再排音符（iOS 松手会切音频会话）。
 - 回归：`node work/ptt_cue_volume_test.cjs` 13 项，含两轮真实时序与 suspend 场景。
 
-## 5h. 上一轮（0.3.3）做了什么
+## 5i. 上一轮（0.3.3）做了什么
 
 **发射提示音 + 接收音量 200%**
 
@@ -167,7 +184,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 接收音量滑杆 0–200%，>100% 显示「增强」；`DynamicsCompressor` 限幅（−4 dB / 12:1）防削波。
 - 测试：`node work/ptt_cue_volume_test.cjs`（11 项）、`node work/volume_live.cjs <CONTROL_TOKEN>`（线上 5 项）。
 
-## 5i. 上一轮（0.3.2）做了什么
+## 5j. 上一轮（0.3.2）做了什么
 
 **网页后台释放麦克风与扬声器**：
 
@@ -177,7 +194,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 - 关掉开关即恢复旧行为（后台继续收听）。
 - 测试：`work/bg_release_test.cjs`（本地 15 项）、`work/bg_release_live.cjs`（线上 6 项，第一参数传 `CONTROL_TOKEN`）。
 
-## 5j. 上一轮（0.3.0 → 0.3.1）做了什么
+## 5k. 上一轮（0.3.0 → 0.3.1）做了什么
 
 1. **0.3.0 首个发布包**：版本统一、`dist/` 产物、`deploy/make-release.sh`、`docs/INSTALL.md` + `docs/FEATURES.md`。
 2. **文档术语统一**：全部说明改为「一台安卓设备」，不再区分手机 / N1 盒子。
@@ -198,6 +215,29 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
    Clash 未启动时连不上。直连可用时可 `git -c "http.https://github.com.proxy=" push origin main`。
 6. **固件限制**：无电池电压/电量（4 种编码探测均失败）；无 RF 扫频，频谱不可行。
 7. **SSTV 接收**为业余级零交叉解码，弱信号有噪点；APRS 只解码音频内 AFSK，不做 iGate。
+
+## 6a. 明确不可实现 / 不存在的能力（不要再尝试）
+
+| 需求 | 结论 | 原因 |
+| --- | --- | --- |
+| iPhone Safari 真熄屏后按音量键/蓝牙翻页器触发 PTT | **不可** | 网页在真熄屏后被系统挂起；`/keytest` 只能看按键事件，无法唤醒网页 |
+| 网页控制苹果系统音量、关联音量键调发射音量 | **不可** | Web Audio 无法写系统音量；网页音量只作用于播放链 |
+| 关掉「对方听到的发射尾音」 | **不存在** | 起止提示音是网页本地 `cueGain → destination`，不进上行链，对方从来听不到；协议中也无 beep/roger/tail 字段 |
+| 本机回听自己的讲话 | **当前没有** | 麦克风音频只上行；无侧音/回听链（摩尔斯侧音已随发送功能删除） |
+| RF 扫频 / 频谱仪、电池电量 | **不可** | 固件不提供（4 种编码探测均失败） |
+| 发射提示音单独关闭开关 | **目前没有** | 起止音共用 `playPttCue()`；如需可后加设置项，只停 end 音 |
+
+## 6b. 仍在计划中、尚未操作
+
+| 项 | 状态 | 触发条件 |
+| --- | --- | --- |
+| 文字转语音重新加回 | 未做（已删除，待重新接入） | 用户说「我需要再加回来」后未给具体规格；服务器需重新引入 `edge-tts` |
+| 摩尔斯发射重新接入 | 未做（已删除，接收侧解码保留） | 用户要求恢复时按 `git show a6ccd5b` 反向恢复，注意 PTT 授权握手现只服务 SSTV |
+| 发射结束音开关 | 未做（只讨论过方案） | 用户说「先不要动」；实现为设置页开关 + `localStorage` 持久化 |
+| 真机现场验证 | 未做 | 真 iPhone Safari 左右滑动手感、iOS 边缘返回手势边界、真 RF 发射听感 |
+| 断电重启验证开机自启顺序 | 未做 | 现场断电一次，确认 服务端 → 网关 顺序 |
+| APK 与服务端完全合并 | 未做 | Kotlin 重写服务端（重、风险高）或 Chaquopy 内嵌 Python（包体 +40–60 MB） |
+| SSTV 实收质量 / APRS 报文现场确认 | 未做 | 守候 144.640 MHz，用 APRS 页开关一键设置 |
 
 ## 7. 版本演进（摘要）
 
@@ -220,6 +260,7 @@ ANDROID_HOME=C:/Android bash deploy/make-release.sh   # APK + tar + 校验
 | **0.3.9** | 电码音高 10 Hz 一档 |
 | **0.4.0** | 摩尔斯发射本地侧音（可开关） |
 | **0.4.1** | 试听电码音高跟随发射（同一份 PCM） |
+| **0.4.2** | 移除 TTS 与摩尔斯发送；新增触摸左右滑动切页 |
 
 ## 8. 建议的下一步
 
