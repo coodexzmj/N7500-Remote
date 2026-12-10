@@ -54,6 +54,13 @@ def valid_token(token):
             and token.isprintable() and not any(c.isspace() for c in token))
 
 
+def valid_gateway_token(token):
+    # 手机网关 App 自己生成的密钥形如 `<16 位设备标识>:<48 位随机串>`，最长 79 位，
+    # 控制台密钥才限 32 位；这里单独放宽，否则 App 换过密钥后网关会一直 401。
+    return (isinstance(token, str) and 6 <= len(token) <= 128
+            and token.isprintable() and not any(c.isspace() for c in token))
+
+
 class Radio:
     def __init__(self, data_dir, tx_enabled=False):
         self.gateway = None
@@ -84,6 +91,8 @@ class Radio:
         self.backups.mkdir(parents=True, exist_ok=True)
         self.regions_file = Path(data_dir) / 'channel_regions.json'
         self.regions = self._load_regions()
+        self.operator_file = Path(data_dir) / 'operator_state.json'
+        self.operator = self._load_operator()
         self.aprs_watch = False
         self.aprs_channel = None
         self.aprs_saved = None
@@ -113,6 +122,133 @@ class Radio:
             self.regions_file.write_text(
                 json.dumps(self.regions, ensure_ascii=False, indent=1), encoding='utf-8')
         return self.regions.get(key, '')
+
+    # -- 操作状态记忆 ---------------------------------------------------------
+    # 这些参数是写在电台工作状态里的，网关 App 断线重连（或电台断电重连）
+    # 之后固件会回到自己的基础状态，页面再进来就“复位”了。这里把操作员最近
+    # 一次设定落盘，等网关重新初始化完成后再放回去。
+    def _load_operator(self):
+        try:
+            data = json.loads(self.operator_file.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _save_operator(self):
+        try:
+            self.operator_file.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self.operator_file.with_name(self.operator_file.name + '.tmp')
+            temporary.write_text(json.dumps(self.operator or {}, ensure_ascii=False, indent=1) + '\n',
+                                 encoding='utf-8')
+            with contextlib.suppress(OSError):
+                os.chmod(str(temporary), 0o600)
+            os.replace(temporary, self.operator_file)
+        except OSError as exc:
+            LOG.warning('无法保存操作状态：%s', exc)
+
+    def remember_operator(self):
+        """把当前可恢复的状态写进 operator_state.json（电台未就绪时不动）。"""
+        if not self.ready:
+            return
+        state = {
+            'version': 1,
+            'restore': bool(self.operator.get('restore', True)),
+            'squelch': self.settings.get('squelch_level'),
+            'dual_watch': bool(self.settings.get('dual_watch')),
+            'channel_a': self.settings.get('channel_a'),
+            'channel_b': self.settings.get('channel_b'),
+            'selected_vfo': self.settings.get('selected_vfo'),
+            'single_watch_side': self.single_watch_side,
+            'aprs_watch': bool(self.aprs_watch),
+            'recording': bool(self.recording),
+            'saved': int(time.time()),
+        }
+        if state == self.operator:
+            return
+        self.operator = state
+        self._save_operator()
+
+    def set_operator_restore(self, enabled):
+        self.operator = dict(self.operator or {}, version=1, restore=bool(enabled))
+        self._save_operator()
+
+    def operator_summary(self):
+        saved = self.operator or {}
+        if not saved:
+            return ''
+        parts = []
+        if saved.get('dual_watch'):
+            parts.append('双守候')
+        elif str(saved.get('single_watch_side')) == 'B':
+            parts.append('单守 B')
+        else:
+            parts.append('单守 A')
+        sides = []
+        for side, key in (('A', 'channel_a'), ('B', 'channel_b')):
+            value = saved.get(key)
+            if type(value) is int:
+                sides.append(f'{side}{value + 1}')
+        if sides:
+            parts.append('/'.join(sides))
+        if type(saved.get('squelch')) is int:
+            parts.append(f'禁噪{saved["squelch"]}')
+        if saved.get('selected_vfo') in (1, 2):
+            parts.append('PTT VFO ' + ('A' if saved['selected_vfo'] == 1 else 'B'))
+        if saved.get('aprs_watch'):
+            parts.append('APRS 守候')
+        if saved.get('recording') is False:
+            parts.append('不录音')
+        return ' · '.join(parts)
+
+    async def restore_operator(self):
+        """网关重新连上后，把上次的操作状态放回电台。返回已恢复的项目名。"""
+        saved = self.operator or {}
+        if not saved or saved.get('restore', True) is False or not self.ready:
+            return []
+        count = self.info.get('channel_count') or 0
+
+        def usable(value):
+            return type(value) is int and 0 <= value < count
+
+        applied = []
+
+        async def step(label, coroutine):
+            try:
+                await coroutine
+            except Exception:
+                LOG.warning('恢复「%s」失败', label, exc_info=True)
+            else:
+                applied.append(label)
+
+        squelch = saved.get('squelch')
+        if type(squelch) is int and squelch != self.settings.get('squelch_level'):
+            await step('禁噪', self.set_squelch(squelch))
+
+        want_dual = saved.get('dual_watch')
+        if isinstance(want_dual, bool) and bool(self.settings.get('dual_watch')) is not want_dual:
+            await step('双守候', self.set_dual_watch(want_dual))
+
+        channel_a, channel_b = saved.get('channel_a'), saved.get('channel_b')
+        if usable(channel_a) and channel_a != self.settings.get('channel_a'):
+            await step('A 路信道', self.set_watch_channel('A', channel_a))
+        if usable(channel_b) and channel_b != self.settings.get('channel_b'):
+            await step('B 路信道', self.set_watch_channel('B', channel_b))
+
+        if self.settings.get('dual_watch'):
+            vfo = 'B' if saved.get('selected_vfo') == 2 else 'A'
+            if (1 if vfo == 'A' else 2) != self.settings.get('selected_vfo'):
+                await step('PTT VFO', self.select_tx_vfo(vfo))
+        else:
+            side = 'B' if str(saved.get('single_watch_side')).upper() == 'B' else 'A'
+            if side != self.single_watch_side:
+                await step('单守线路', self.select_single_watch(side))
+
+        if saved.get('aprs_watch') is True and not self.aprs_watch:
+            await step('APRS 守候', self.set_aprs_watch(True))
+
+        if isinstance(saved.get('recording'), bool):
+            self.recording = saved['recording']
+        return applied
 
     def reset_parsers(self):
         self.last_rx = 0
@@ -155,6 +291,8 @@ class Radio:
                     regions=self.regions,
                     aprs_watch=self.aprs_watch, aprs_channel=self.aprs_channel,
                     channels=list(self.channels.values()),
+                    operator=self.operator or {},
+                    operator_summary=self.operator_summary(),
                     monitor=self.signal_monitor.snapshot())
 
     async def set_tx_enabled(self, enabled):
@@ -446,6 +584,15 @@ class Radio:
             # This program deliberately uses channel mode, preserving the other channel settings.
             await self.read_channel(self.active_channel())
             self.ready = True
+            try:
+                restored = await self.restore_operator()
+                if restored:
+                    LOG.info('网关重连后已恢复上次设置：%s', '、'.join(restored))
+                elif not self.operator:
+                    # 首次运行：把电台现在的状态记成基线，之后重连才有东西可恢复
+                    self.remember_operator()
+            except Exception:
+                LOG.warning('恢复上次设置失败', exc_info=True)
             await self.broadcast(self.snapshot())
             for channel_id in range(info.channel_count):
                 if channel_id not in self.channels:
@@ -978,8 +1125,8 @@ class Radio:
 def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled=None, secure_cookie=None, env_file=None, tailscale_manager=None, lan_url=None):
     gateway_token = gateway_token or os.environ.get('GATEWAY_TOKEN', '')
     control_token = control_token or os.environ.get('CONTROL_TOKEN', '')
-    if not valid_token(gateway_token) or not valid_token(control_token) or any(t.startswith('REPLACE_') for t in (gateway_token, control_token)):
-        raise ValueError('网关密钥和控制台密钥都必须为 6～32 个可打印字符，且不能包含空白或换行')
+    if not valid_gateway_token(gateway_token) or not valid_token(control_token) or any(t.startswith('REPLACE_') for t in (gateway_token, control_token)):
+        raise ValueError('网关密钥必须为 6～128 个可打印字符、控制台密钥 6～32 个，且都不能包含空白或换行')
     if tx_enabled is None:
         tx_enabled = os.environ.get('TX_ENABLED', 'true').lower() == 'true'
     if secure_cookie is None:
@@ -1280,6 +1427,9 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     async def gateway(request):
         supplied = request.headers.get('Authorization', '')
         if not hmac.compare_digest(hashlib.sha256(supplied.encode()).digest(), hashlib.sha256(('Bearer '+gateway_token).encode()).digest()):
+            # 只记长度，不落密钥本身：手机 App 换过密钥时会一直撞 401
+            LOG.warning('网关鉴权失败：请求携带 %s 个字符，服务端配置 %s 个',
+                        len(supplied), len('Bearer ' + gateway_token))
             raise web.HTTPUnauthorized()
         if radio.gateway is not None:
             raise web.HTTPConflict(text='Gateway already connected')
@@ -1461,14 +1611,28 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                 result=f'已切换到第 {channel_id+1} 信道（电台状态已确认）'
                             operation.update(state='done',message=result)
                             radio.last_operation=operation
+                            radio.remember_operator()
                             LOG.info('Radio operation %s channel=%s completed',action,channel_id)
                             await radio.broadcast(radio.snapshot())
                             with contextlib.suppress(ConnectionError):
                                 await ws.send_json(dict(type='ok',message=result))
+                        elif action == 'operator_restore':
+                            if not rights['settings']:
+                                raise ValueError('当前账号没有电台设置权限，不能改设置记忆')
+                            enabled = data.get('enabled')
+                            if type(enabled) is not bool:
+                                raise ValueError('设置记忆开关必须是布尔值')
+                            radio.set_operator_restore(enabled)
+                            await radio.broadcast(radio.snapshot())
+                            with contextlib.suppress(ConnectionError):
+                                await ws.send_json(dict(type='ok', message=(
+                                    '已开启：网关重连后自动恢复上次设置（%s）' % (radio.operator_summary() or '暂无记录')
+                                    if enabled else '已关闭：网关重连后不再恢复上次设置')))
                         elif action == 'record':
                             radio.recording = bool(data.get('enabled'))
                             if not radio.recording:
                                 radio.recorder.close()
+                            radio.remember_operator()
                             await radio.broadcast(radio.snapshot())
                         elif action == 'monitor_set':
                             if not rights['settings']:

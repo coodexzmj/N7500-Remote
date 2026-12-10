@@ -1775,6 +1775,24 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
       <div class="settings-note">音质选择只影响网页收听，录音保留原始格式。网页所在手机或电脑才是麦克风来源。</div>
     </article>
 
+    <article class="card">
+      <div class="card-head">
+        <div><div class="card-kicker">Memory</div><h2 class="card-title">设置记忆</h2></div>
+        <span class="status-pill plain" id="operatorRestoreBadge"><span class="dot"></span>读取中</span>
+      </div>
+      <div class="switch-row">
+        <div class="switch-copy">
+          <div class="switch-title">网关重连后恢复上次设置</div>
+          <p>手机网关 App 断开重连（或电台断电重连）后，自动把上次的双守候、A/B 信道、禁噪等级、PTT VFO 与 APRS 守候放回电台</p>
+        </div>
+        <label class="switch" for="operatorRestore">
+          <input type="checkbox" id="operatorRestore" data-perm="settings" checked>
+          <span class="switch-track"></span>
+        </label>
+      </div>
+      <div class="settings-note" id="operatorRestoreNote">上次保存：—</div>
+    </article>
+
   <div class="n1-local-note">
     <div class="n1-local-icon" aria-hidden="true">N1</div>
     <div>
@@ -3223,6 +3241,7 @@ function render(s){
   radioState=s;
   const r=s.radio||{},info=s.info||{},settings=s.settings||{},channels=s.channels||[];
   updateSquelchControls(settings.squelch_level);
+  renderOperatorMemory(s.operator,s.operator_summary);
   if($('aprsWatchSwitch'))$('aprsWatchSwitch').checked=!!s.aprs_watch;
   if(!$('panel-monitor')?.hidden)renderAprsMap();
   setPill('headerServer',s.ready?'电台在线':s.connected?'正在初始化':'网关离线',s.ready?'good':s.connected?'warn':'bad');
@@ -3462,6 +3481,26 @@ function connect(){
 let me=null;
 function canPtt(){return !!me?.perms?.ptt;}
 function canSettings(){return !!me?.perms?.settings;}
+function operatorMemoryText(saved,summary){
+  if(!saved||!saved.saved)return '还没有保存过设置；改动一次电台参数后会自动记录';
+  const detail=summary||'';
+  return '上次保存：'+formatWhen(saved.saved)+(detail?' · '+detail:'');
+}
+function renderOperatorMemory(saved,summary){
+  const box=$('operatorRestore');
+  if(box){
+    const enabled=!saved||saved.restore!==false;
+    if(box.checked!==enabled)box.checked=enabled;
+  }
+  const badge=$('operatorRestoreBadge');
+  if(badge){
+    const enabled=!saved||saved.restore!==false;
+    badge.className='status-pill '+(enabled?'good':'plain');
+    badge.innerHTML='<span class="dot"></span>'+(enabled?'已开启':'已关闭');
+  }
+  const note=$('operatorRestoreNote');
+  if(note)note.textContent=operatorMemoryText(saved,summary);
+}
 function isOwner(){return me?.role==='owner';}
 function permLabel(){
   if(isOwner())return '全部权限';
@@ -4363,6 +4402,13 @@ $('bgRelease').addEventListener('change',event=>{
 });
 applyRxVolume();
 applyPttMode();
+if($('operatorRestore')){
+  $('operatorRestore').addEventListener('change',event=>{
+    const enabled=event.target.checked;
+    try{send({type:'operator_restore',enabled});}
+    catch(error){event.target.checked=!enabled;commandMessage(error.message,true);}
+  });
+}
 $('recordingChannelFilter').onchange=()=>{
   applyRecordingView();
   scheduleRecordingToBottom();
