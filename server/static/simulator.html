@@ -3493,6 +3493,16 @@ function applyPermissionGates(){
     setPill('pttPermission','只读账号','plain');
     const hint=$('txhint');
     if(hint){hint.hidden=false;hint.textContent='当前账号没有发射权限，只能收听';}
+  }else{
+    // 登录前 me 为空会先把 PTT 锁成只读文案，拿到身份后必须还原，
+    // 否则 owner 会看到一个灰着“无权发射”的按钮（实际可以发射）。
+    const ptt=$('ptt');
+    if(ptt){
+      if(ptt.textContent==='当前账号无权发射')ptt.textContent='按住讲话 · PTT';
+      ptt.disabled=!canPtt()||(ws?ws.readyState!==1:true)||!radioState?.ready||!radioState?.tx_enabled;
+    }
+    const hint=$('txhint');
+    if(hint&&/没有发射权限/.test(hint.textContent)){hint.hidden=true;hint.textContent='';}
   }
   document.dispatchEvent(new CustomEvent('n7500:perms'));
 }

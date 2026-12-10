@@ -18,7 +18,18 @@ PASS: Playwright 18/18（work/auth_ui_test.cjs，430×900，本机 Chrome）：
       只读账号信道页签隐藏 + 双守候锁定 + 无账号管理卡片、
       可发射账号 PTT 可用但仍无电台设置权、无 pageerror
 PASS: 向后兼容：老式 {"token": ...} 登录仍等价 owner（APK 不改）
-尚未闭环：N1 上的真实部署与手机端登录体验、内网/ Tailnet 分享链接实测
+已部署（2026-12-10 15:33–15:46，N1 实机）：
+  PASS: deploy/n1-update.ps1 推送 19 文件 + auth.py，SHA-256 全量校验一致
+  PASS: 线上 Playwright 13/13（work/prod_check.cjs，直连 http://n7500-n1:8081）
+  PASS: owner BI4BYF 登录、只读账号 PTT 禁用 + 信道页隐藏 + 无账号管理入口、
+        错误密码被拒、无 JS 异常
+  PASS: 网关重连 gateway=True/ready=True，Tailscale serve 200
+修复：登录前 me 为空会把 PTT 锁成「当前账号无权发射」，拿到身份后未还原，
+      owner 界面误显示为只读（按钮实际可点）。已在 applyPermissionGates 的
+      canPtt() 分支里还原文案与 disabled 状态。
+遗留：CONTROL_TOKEN 仍等于呼号（旧式 {"token"} 登录等价 owner），建议在
+      「设置 → 访问密钥」改成随机串。
+尚未闭环：手机端（4G/内网）真实登录体验与分享链接实测
 ```
 
 ## 0.4.2-n1 左右滑动切页（本次发布）
