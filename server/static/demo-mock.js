@@ -85,6 +85,79 @@
     return data;
   }
 
+  // ---- 演示房间：让人在演示页里就能看到房间列表、成员和语音气泡 ----
+  const DEMO_ROOM_ID = 204;
+  const DEMO_ROOM_NAME = '演示房间 · 204';
+  const DEMO_HT = { username: 'demo_ht', name: '演示账号', uid: 118210 };
+  const DEMO_MEMBERS = [
+    { uid: DEMO_HT.uid, name: DEMO_HT.name, self: true, owner: true, admin: false },
+    { uid: 118211, name: 'BH1ABC', self: false, owner: false, admin: true },
+    { uid: 118212, name: 'BD4XYZ', self: false, owner: false, admin: false },
+    { uid: 118213, name: 'BG5QWE', self: false, owner: false, admin: false }
+  ];
+  const DEMO_CHANNELS = [
+    { id: DEMO_ROOM_ID, name: DEMO_ROOM_NAME, members: 4, owner: 'BH1ABC', joined: true },
+    { id: 517, name: '演示房间 · 517', members: 2, owner: 'BD4XYZ', joined: false },
+    { id: 318, name: '演示房间 · 318', members: 6, owner: 'BG5QWE', joined: false }
+  ];
+  const demoNow = () => Date.now() / 1000;
+  let demoLoggedIn = true;
+  const demoRoom = {
+    muted: false,
+    messages: [
+      { kind: 'text', text: '演示房间：这里的文字和语音都是假的，用来预览界面。',
+        uid: 118211, name: 'BH1ABC', self: false, at: demoNow() - 150 },
+      { kind: 'text', text: '收到，信号 59，网页这边语音很清楚。',
+        uid: 118212, name: 'BD4XYZ', self: false, at: demoNow() - 120 },
+      { kind: 'voice', text: '', seconds: 2.4, uid: 118211, name: 'BH1ABC', self: false, at: demoNow() - 90 },
+      { kind: 'text', text: '手机 HT App 和网页可以互通，房间链路没问题。',
+        uid: 118213, name: 'BG5QWE', self: false, at: demoNow() - 45 },
+      { kind: 'voice', text: '', seconds: 1.8, uid: DEMO_HT.uid, name: DEMO_HT.name, self: true, at: demoNow() - 12 }
+    ]
+  };
+  const demoPreview = row => row.kind === 'voice'
+    ? '[语音] ' + row.seconds + '″'
+    : String(row.text || '');
+
+  function demoRoomRow() {
+    const last = demoRoom.messages[demoRoom.messages.length - 1] || null;
+    return {
+      id: DEMO_ROOM_ID, name: DEMO_ROOM_NAME, joined: true, active: true,
+      muted: demoRoom.muted, unread: 0, owner: true, members: DEMO_MEMBERS,
+      bit_rates: 0, rx_packets: 486, tx_packets: 92, decoded_frames: 486,
+      last_text: last ? demoPreview(last) : '', last_from: last ? last.name : '',
+      last_at: last ? last.at : 0
+    };
+  }
+
+  function demoRoomState() {
+    const room = demoLoggedIn ? demoRoomRow() : {
+      joined: false, id: 0, name: '', owner: false, members: [], bit_rates: 0,
+      muted: false, unread: 0, active: false, rx_packets: 0, tx_packets: 0,
+      decoded_frames: 0, last_text: '', last_from: '', last_at: 0
+    };
+    return {
+      available: true, demo: true,
+      login: { logged_in: demoLoggedIn, username: demoLoggedIn ? DEMO_HT.username : '',
+               name: demoLoggedIn ? DEMO_HT.name : '', uid: demoLoggedIn ? DEMO_HT.uid : 0 },
+      rooms: demoLoggedIn ? [room] : [], active: demoLoggedIn ? DEMO_ROOM_ID : 0, room,
+      chat: { ready: demoLoggedIn, error: '',
+              messages: demoLoggedIn ? demoRoom.messages.slice(-60) : [] },
+      remember: {}
+    };
+  }
+
+  function demoRoomSay(text) {
+    const row = { kind: 'text', text: String(text || '').trim(), uid: DEMO_HT.uid, name: DEMO_HT.name,
+                  self: true, target: DEMO_ROOM_ID, channel_id: DEMO_ROOM_ID, at: demoNow() };
+    if (!row.text) return null;
+    demoRoom.messages.push(row);
+    return row;
+  }
+  function demoBody(options) {
+    try { return JSON.parse((options && options.body) || '{}'); } catch (error) { return {}; }
+  }
+
   const realFetch = window.fetch ? window.fetch.bind(window) : null;
   // 演示页没有后端：登录、身份和账号列表都假装成一台演示电台。
   const DEMO_IDENTITY = { username: 'demo', role: 'owner', perms: { ptt: true, settings: true } };
@@ -102,16 +175,26 @@
     if (path.startsWith('/api/me')) return Promise.resolve(jsonOut(DEMO_IDENTITY));
     if (path.startsWith('/api/users')) return Promise.resolve(jsonOut({ users: DEMO_USERS, me: DEMO_IDENTITY }));
     if (path.startsWith('/api/password')) return Promise.resolve(jsonOut({ ok: true, message: '演示页不会真的改密码' }));
-    if (path.startsWith('/api/htroom/state')) return Promise.resolve(jsonOut({
-      available: false, demo: true, login: { logged_in: false, username: '', name: '', uid: 0 },
-      rooms: [], active: 0,
-      room: { joined: false, id: 0, name: '', owner: false, members: [], bit_rates: 0,
-              muted: false, unread: 0, active: false, last_text: '', last_from: '', last_at: 0 },
-      chat: { ready: false, error: '', messages: [] }, remember: {}
-    }));
-    if (path.startsWith('/api/htroom/')) return Promise.resolve(new Response(
-      JSON.stringify({ message: '演示页不会登录真正的 HT 账号；房间功能只在 N1 上可用' }),
-      { status: 503, headers: { 'Content-Type': 'application/json' } }));
+    if (path.startsWith('/api/htroom/state')) return Promise.resolve(jsonOut(demoRoomState()));
+    if (path.startsWith('/api/htroom/chat')) {
+      const row = demoRoomSay(demoBody(options).text);
+      return Promise.resolve(jsonOut({ ok: !!row, demo: true, message: row }));
+    }
+    if (path.startsWith('/api/htroom/channels')) return Promise.resolve(jsonOut({ channels: DEMO_CHANNELS, demo: true }));
+    if (path.startsWith('/api/htroom/members')) return Promise.resolve(jsonOut({ members: DEMO_MEMBERS, demo: true }));
+    if (path.startsWith('/api/htroom/mute')) {
+      demoRoom.muted = !!demoBody(options).muted;
+      return Promise.resolve(jsonOut(demoRoomState()));
+    }
+    if (path.startsWith('/api/htroom/logout')) {
+      demoLoggedIn = false;
+      return Promise.resolve(jsonOut(demoRoomState()));
+    }
+    // 登录 / 进退房 / 切房间：演示页始终当作已经在这个房间里，直接回一份状态
+    if (path.startsWith('/api/htroom/')) {
+      demoLoggedIn = true;
+      return Promise.resolve(jsonOut(demoRoomState()));
+    }
     if (path.startsWith('/recordings/')) {
       const name = decodeURIComponent(path.split('/recordings/')[1] || '');
       const item = FAKE_RECORDINGS.find(file => file.name === name) || FAKE_RECORDINGS[0];
@@ -153,6 +236,9 @@
           }
           if (socket.onmessage) socket.onmessage({ data: samples.buffer });
         }, 20);
+      } else if (String(url).includes('/htroom')) {
+        // 房间上行 WS：开着就够（页面靠 onopen 补拉状态），顺便回一条 room_ready
+        socket._emit(JSON.stringify({ type: 'room_ready', room: demoRoomRow(), ptt: true }));
       } else {
         controlClients.add(socket);
         socket._emit(JSON.stringify(snapshot()));
@@ -253,7 +339,8 @@
 
   const OriginalWebSocket = window.WebSocket;
   window.WebSocket = function (url, protocols) {
-    if (String(url).includes('/control') || String(url).includes('/audio')) return new FakeWebSocket(url);
+    if (String(url).includes('/control') || String(url).includes('/audio')
+        || String(url).includes('/htroom')) return new FakeWebSocket(url);
     return new OriginalWebSocket(url, protocols);
   };
   window.WebSocket.prototype = OriginalWebSocket.prototype;

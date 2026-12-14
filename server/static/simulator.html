@@ -89,6 +89,79 @@
     return data;
   }
 
+  // ---- 演示房间：让人在演示页里就能看到房间列表、成员和语音气泡 ----
+  const DEMO_ROOM_ID = 204;
+  const DEMO_ROOM_NAME = '演示房间 · 204';
+  const DEMO_HT = { username: 'demo_ht', name: '演示账号', uid: 118210 };
+  const DEMO_MEMBERS = [
+    { uid: DEMO_HT.uid, name: DEMO_HT.name, self: true, owner: true, admin: false },
+    { uid: 118211, name: 'BH1ABC', self: false, owner: false, admin: true },
+    { uid: 118212, name: 'BD4XYZ', self: false, owner: false, admin: false },
+    { uid: 118213, name: 'BG5QWE', self: false, owner: false, admin: false }
+  ];
+  const DEMO_CHANNELS = [
+    { id: DEMO_ROOM_ID, name: DEMO_ROOM_NAME, members: 4, owner: 'BH1ABC', joined: true },
+    { id: 517, name: '演示房间 · 517', members: 2, owner: 'BD4XYZ', joined: false },
+    { id: 318, name: '演示房间 · 318', members: 6, owner: 'BG5QWE', joined: false }
+  ];
+  const demoNow = () => Date.now() / 1000;
+  let demoLoggedIn = true;
+  const demoRoom = {
+    muted: false,
+    messages: [
+      { kind: 'text', text: '演示房间：这里的文字和语音都是假的，用来预览界面。',
+        uid: 118211, name: 'BH1ABC', self: false, at: demoNow() - 150 },
+      { kind: 'text', text: '收到，信号 59，网页这边语音很清楚。',
+        uid: 118212, name: 'BD4XYZ', self: false, at: demoNow() - 120 },
+      { kind: 'voice', text: '', seconds: 2.4, uid: 118211, name: 'BH1ABC', self: false, at: demoNow() - 90 },
+      { kind: 'text', text: '手机 HT App 和网页可以互通，房间链路没问题。',
+        uid: 118213, name: 'BG5QWE', self: false, at: demoNow() - 45 },
+      { kind: 'voice', text: '', seconds: 1.8, uid: DEMO_HT.uid, name: DEMO_HT.name, self: true, at: demoNow() - 12 }
+    ]
+  };
+  const demoPreview = row => row.kind === 'voice'
+    ? '[语音] ' + row.seconds + '″'
+    : String(row.text || '');
+
+  function demoRoomRow() {
+    const last = demoRoom.messages[demoRoom.messages.length - 1] || null;
+    return {
+      id: DEMO_ROOM_ID, name: DEMO_ROOM_NAME, joined: true, active: true,
+      muted: demoRoom.muted, unread: 0, owner: true, members: DEMO_MEMBERS,
+      bit_rates: 0, rx_packets: 486, tx_packets: 92, decoded_frames: 486,
+      last_text: last ? demoPreview(last) : '', last_from: last ? last.name : '',
+      last_at: last ? last.at : 0
+    };
+  }
+
+  function demoRoomState() {
+    const room = demoLoggedIn ? demoRoomRow() : {
+      joined: false, id: 0, name: '', owner: false, members: [], bit_rates: 0,
+      muted: false, unread: 0, active: false, rx_packets: 0, tx_packets: 0,
+      decoded_frames: 0, last_text: '', last_from: '', last_at: 0
+    };
+    return {
+      available: true, demo: true,
+      login: { logged_in: demoLoggedIn, username: demoLoggedIn ? DEMO_HT.username : '',
+               name: demoLoggedIn ? DEMO_HT.name : '', uid: demoLoggedIn ? DEMO_HT.uid : 0 },
+      rooms: demoLoggedIn ? [room] : [], active: demoLoggedIn ? DEMO_ROOM_ID : 0, room,
+      chat: { ready: demoLoggedIn, error: '',
+              messages: demoLoggedIn ? demoRoom.messages.slice(-60) : [] },
+      remember: {}
+    };
+  }
+
+  function demoRoomSay(text) {
+    const row = { kind: 'text', text: String(text || '').trim(), uid: DEMO_HT.uid, name: DEMO_HT.name,
+                  self: true, target: DEMO_ROOM_ID, channel_id: DEMO_ROOM_ID, at: demoNow() };
+    if (!row.text) return null;
+    demoRoom.messages.push(row);
+    return row;
+  }
+  function demoBody(options) {
+    try { return JSON.parse((options && options.body) || '{}'); } catch (error) { return {}; }
+  }
+
   const realFetch = window.fetch ? window.fetch.bind(window) : null;
   // 演示页没有后端：登录、身份和账号列表都假装成一台演示电台。
   const DEMO_IDENTITY = { username: 'demo', role: 'owner', perms: { ptt: true, settings: true } };
@@ -106,13 +179,26 @@
     if (path.startsWith('/api/me')) return Promise.resolve(jsonOut(DEMO_IDENTITY));
     if (path.startsWith('/api/users')) return Promise.resolve(jsonOut({ users: DEMO_USERS, me: DEMO_IDENTITY }));
     if (path.startsWith('/api/password')) return Promise.resolve(jsonOut({ ok: true, message: '演示页不会真的改密码' }));
-    if (path.startsWith('/api/htroom/state')) return Promise.resolve(jsonOut({
-      available: false, login: { logged_in: false, username: '', name: '', uid: 0 },
-      room: { joined: false, id: 0, name: '', owner: false, members: [], bit_rates: 0 }, remember: {}
-    }));
-    if (path.startsWith('/api/htroom/')) return Promise.resolve(new Response(
-      JSON.stringify({ message: '演示页不会登录真正的 HT 账号；房间功能只在 N1 上可用' }),
-      { status: 503, headers: { 'Content-Type': 'application/json' } }));
+    if (path.startsWith('/api/htroom/state')) return Promise.resolve(jsonOut(demoRoomState()));
+    if (path.startsWith('/api/htroom/chat')) {
+      const row = demoRoomSay(demoBody(options).text);
+      return Promise.resolve(jsonOut({ ok: !!row, demo: true, message: row }));
+    }
+    if (path.startsWith('/api/htroom/channels')) return Promise.resolve(jsonOut({ channels: DEMO_CHANNELS, demo: true }));
+    if (path.startsWith('/api/htroom/members')) return Promise.resolve(jsonOut({ members: DEMO_MEMBERS, demo: true }));
+    if (path.startsWith('/api/htroom/mute')) {
+      demoRoom.muted = !!demoBody(options).muted;
+      return Promise.resolve(jsonOut(demoRoomState()));
+    }
+    if (path.startsWith('/api/htroom/logout')) {
+      demoLoggedIn = false;
+      return Promise.resolve(jsonOut(demoRoomState()));
+    }
+    // 登录 / 进退房 / 切房间：演示页始终当作已经在这个房间里，直接回一份状态
+    if (path.startsWith('/api/htroom/')) {
+      demoLoggedIn = true;
+      return Promise.resolve(jsonOut(demoRoomState()));
+    }
     if (path.startsWith('/recordings/')) {
       const name = decodeURIComponent(path.split('/recordings/')[1] || '');
       const item = FAKE_RECORDINGS.find(file => file.name === name) || FAKE_RECORDINGS[0];
@@ -154,6 +240,9 @@
           }
           if (socket.onmessage) socket.onmessage({ data: samples.buffer });
         }, 20);
+      } else if (String(url).includes('/htroom')) {
+        // 房间上行 WS：开着就够（页面靠 onopen 补拉状态），顺便回一条 room_ready
+        socket._emit(JSON.stringify({ type: 'room_ready', room: demoRoomRow(), ptt: true }));
       } else {
         controlClients.add(socket);
         socket._emit(JSON.stringify(snapshot()));
@@ -254,7 +343,8 @@
 
   const OriginalWebSocket = window.WebSocket;
   window.WebSocket = function (url, protocols) {
-    if (String(url).includes('/control') || String(url).includes('/audio')) return new FakeWebSocket(url);
+    if (String(url).includes('/control') || String(url).includes('/audio')
+        || String(url).includes('/htroom')) return new FakeWebSocket(url);
     return new OriginalWebSocket(url, protocols);
   };
   window.WebSocket.prototype = OriginalWebSocket.prototype;
@@ -278,6 +368,7 @@
   --orange:#c93400;--orange-bg:rgba(255,149,0,.16);--red:#d70015;--red-bg:rgba(255,59,48,.14);
   --shadow:0 18px 50px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.04);--shadow-soft:0 8px 26px rgba(0,0,0,.05);
   --radius-xl:28px;--radius-lg:22px;--radius-md:14px;--radius-sm:10px;
+  --wx-chat-bg:#ededed;--wx-head-bg:rgba(246,246,246,.94);--wx-bubble:#fff;--wx-bubble-self:#95ec69;--wx-self-text:#0d1a0d;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
 }
 :root[data-theme="dark"]{
@@ -288,6 +379,7 @@
     --tint:#0a84ff;--tint-strong:#409cff;--green:#30d158;--green-bg:rgba(48,209,88,.16);
     --orange:#ff9f0a;--orange-bg:rgba(255,159,10,.16);--red:#ff453a;--red-bg:rgba(255,69,58,.16);
     --shadow:0 22px 60px rgba(0,0,0,.5);--shadow-soft:0 10px 30px rgba(0,0,0,.35);
+  --wx-chat-bg:#0b0b0c;--wx-head-bg:rgba(28,28,30,.94);--wx-bubble:#2c2c2e;--wx-bubble-self:#3eb575;--wx-self-text:#07200f;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -779,10 +871,10 @@ body::before{display:none}
 .app-tab:active{transform:scale(.975)}
 .app-tab:focus-visible{outline:0;box-shadow:0 0 0 4px rgba(0,122,255,.18)}
 .tab-panel{display:grid;gap:18px;min-width:0}
-.tab-panel:not([hidden]){animation:tab-appear .28s cubic-bezier(.22,.8,.35,1) both}
+.tab-panel:not([hidden]){animation:tab-appear .28s cubic-bezier(.22,.8,.35,1) backwards}
 @keyframes tab-appear{from{opacity:0;transform:translateY(7px) scale(.998)}to{opacity:1;transform:none}}
-.tab-panel.swipe-in-next:not([hidden]){animation:tab-swipe-next .26s cubic-bezier(.22,.8,.35,1) both}
-.tab-panel.swipe-in-prev:not([hidden]){animation:tab-swipe-prev .26s cubic-bezier(.22,.8,.35,1) both}
+.tab-panel.swipe-in-next:not([hidden]){animation:tab-swipe-next .26s cubic-bezier(.22,.8,.35,1) backwards}
+.tab-panel.swipe-in-prev:not([hidden]){animation:tab-swipe-prev .26s cubic-bezier(.22,.8,.35,1) backwards}
 @keyframes tab-swipe-next{from{opacity:.35;transform:translateX(26px)}to{opacity:1;transform:none}}
 @keyframes tab-swipe-prev{from{opacity:.35;transform:translateX(-26px)}to{opacity:1;transform:none}}
 
@@ -1192,6 +1284,150 @@ html,body{overflow-y:auto;overflow-x:hidden}
 .room-status{margin-top:10px;font-size:12px;color:var(--secondary)}
 .room-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 .room-speaking{margin-top:12px;font-size:12px;color:var(--tint);font-weight:700}
+.card.compact{padding:14px 16px}
+.card.compact .card-head{margin-bottom:0}
+.card.compact .card-kicker{display:none}
+.card.compact .card-title{font-size:14.5px;font-weight:700}
+.card.compact .account-actions{margin-top:10px;gap:8px}
+.card.compact .account-actions .primary,.card.compact .account-actions .secondary{padding:7px 12px;font-size:12px}
+.room-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.room-toolbar .secondary{padding:7px 12px;font-size:11.5px}
+.room-members[hidden]{display:none}
+/* —— 房间：微信式聊天界面 —— */
+.wx-card{
+  display:flex;flex-direction:column;padding:0;overflow:hidden;position:relative;
+  height:clamp(420px,calc(100vh - 268px),720px);height:clamp(420px,calc(100dvh - 268px),720px);
+  width:100%;max-width:760px;margin-inline:auto;background:var(--wx-chat-bg);
+}
+.wx-head{
+  flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 12px;
+  border-bottom:1px solid var(--separator);background:var(--wx-head-bg);
+  backdrop-filter:saturate(180%) blur(18px);-webkit-backdrop-filter:saturate(180%) blur(18px);
+}
+.wx-back{flex:0 0 auto;width:34px;height:34px;min-height:34px;padding:0 2px 2px 0;border-radius:50%;background:transparent;color:var(--label);font-size:26px;line-height:1;display:grid;place-items:center}
+.wx-back:active{background:var(--surface-3)}
+.wx-head-text{flex:1;min-width:0;display:grid;gap:1px;justify-items:center;text-align:center}
+.wx-title{margin:0;max-width:100%;font-size:16.5px;font-weight:650;letter-spacing:-.01em;line-height:1.22;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wx-sub{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:20px;max-width:100%;padding:0;border-radius:0;background:none;color:var(--secondary);font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wx-sub:active{opacity:.55}
+.wx-sub-sep{color:var(--tertiary);opacity:.7}
+.wx-chev{font-size:13px;line-height:1;color:var(--tertiary);transition:transform .16s}
+.wx-sub[aria-expanded="true"] .wx-chev{transform:rotate(90deg)}
+.wx-exit{flex:0 0 auto;min-height:32px;padding:0 12px;border-radius:99px;background:var(--red-bg);color:var(--red);font-size:12px;font-weight:650}
+.wx-exit:active{opacity:.7}
+.wx-chatstate{margin-left:8px;font-size:10.5px;font-weight:700;color:var(--tertiary)}
+.wx-chatstate.live{color:var(--green)}
+.wx-chatstate.bad{color:var(--red)}
+.wx-status{display:flex;align-items:center;margin:0;padding:6px 16px;border-bottom:1px solid var(--separator);background:var(--wx-head-bg);color:var(--tertiary);font-size:11px;font-weight:600}
+#htRoomStatus{cursor:pointer;user-select:none}
+#htRoomStatus.sound-off{color:#e6a23c}
+.wx-members{flex:0 0 auto;max-height:min(38%,220px);overflow:auto;padding:14px 12px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:14px 6px;border-bottom:1px solid var(--separator);background:var(--wx-head-bg);overscroll-behavior:contain}
+.wx-members[hidden]{display:none}
+.wx-member{display:grid;justify-items:center;gap:5px;min-width:0;color:var(--secondary);font-size:11px;line-height:1.2;text-align:center}
+.wx-member .wx-avatar{width:42px;height:42px;border-radius:12px;font-size:16px}
+.wx-member.owner .wx-avatar{box-shadow:0 0 0 2px #ffb02e,0 0 0 3px var(--wx-head-bg)}
+.wx-member.self{color:var(--tint)}
+.wx-member>span:last-child{max-width:60px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wx-log{flex:1 1 auto;min-height:0;overflow-y:auto;padding:14px 12px 12px;display:flex;flex-direction:column;gap:12px;background:var(--wx-chat-bg);overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.wx-time{align-self:center;padding:3px 9px;border-radius:6px;background:rgba(118,118,128,.18);color:var(--tertiary);font-size:10.5px;font-weight:650}
+.wx-row{display:flex;align-items:flex-start;gap:9px;max-width:min(88%,520px)}
+.wx-row.self{align-self:flex-end;flex-direction:row-reverse}
+.wx-avatar{flex:0 0 auto;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--av,#c7c7cc);color:#fff;font-size:14px;font-weight:650;letter-spacing:0;overflow:hidden;user-select:none}
+.wx-body{display:grid;gap:4px;min-width:0;justify-items:start}
+.wx-row.self .wx-body{justify-items:end}
+.wx-name{max-width:190px;padding:0 2px;color:var(--tertiary);font-size:10.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wx-bubble{position:relative;max-width:100%;padding:8px 11px;border-radius:7px;background:var(--wx-bubble);color:var(--label);font-size:14.5px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 1px rgba(0,0,0,.045)}
+.wx-bubble::after{content:"";position:absolute;top:12px;left:-4px;width:9px;height:9px;border-radius:2px;background-color:inherit;transform:rotate(45deg)}
+.wx-row.self .wx-bubble{background:var(--wx-bubble-self);color:var(--wx-self-text)}
+.wx-row.self .wx-bubble::after{left:auto;right:-4px}
+.wx-bubble.wx-voice{display:flex;align-items:center;justify-content:space-between;gap:9px;min-height:20px;padding:9px 12px;white-space:normal}
+.wx-voice-wave{display:inline-flex;align-items:center;gap:3px;flex:0 0 auto}
+.wx-voice-wave i{display:block;width:2.5px;border-radius:2px;background:currentColor;opacity:.62}
+.wx-voice-sec{flex:0 0 auto;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;opacity:.82}
+.wx-empty{margin:auto;padding:0 26px;text-align:center;color:var(--tertiary);font-size:12px;line-height:1.85;white-space:pre-line}
+.wx-speaking{margin:0;padding:5px 16px;border-bottom:1px solid var(--separator);background:var(--green-bg);color:var(--green);font-size:11.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wx-speaking[hidden]{display:none}
+.wx-bar{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:9px 10px calc(9px + env(safe-area-inset-bottom));border-top:1px solid var(--separator);background:var(--wx-head-bg)}
+.wx-icon{flex:0 0 auto;width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;background:var(--surface-2);color:var(--label);display:grid;place-items:center}
+.wx-icon:active{background:var(--surface-3)}
+.wx-icon svg{display:block}
+.wx-icon .wx-ic-kb{display:none}
+.wx-card.voice .wx-ic-mic{display:none}
+.wx-card.voice .wx-ic-kb{display:block}
+.wx-input{flex:1 1 auto;min-width:0;min-height:38px;height:38px;padding:0 12px;border:0;border-radius:9px;background:var(--surface-solid);box-shadow:inset 0 0 0 1px var(--separator);color:var(--label);font-size:15px;outline:none}
+.wx-input:focus{box-shadow:inset 0 0 0 1px var(--tint)}
+.wx-send{flex:0 0 auto;min-height:38px;height:38px;padding:0 17px;border-radius:9px;background:#07c160;color:#fff;font-size:14px;font-weight:600}
+.wx-send:disabled{background:rgba(7,193,96,.42);opacity:1}
+.wx-ptt{display:none;flex:1 1 auto;min-height:38px;height:38px;border-radius:9px;background:var(--surface-solid);box-shadow:inset 0 0 0 1px var(--separator);color:var(--label);font-size:14.5px;font-weight:600;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.wx-ptt.on{background:#d70015;color:#fff;box-shadow:none}
+.wx-ptt[disabled]{opacity:.5}
+.wx-card.voice .wx-input,.wx-card.voice .wx-send{display:none}
+.wx-card.voice .wx-ptt{display:block}
+.wx-card.voice .wx-icon{background:var(--surface-3)}
+/* —— 房间：微信式会话列表 —— */
+.app-tab{position:relative}
+.app-tab .tab-unread{
+  position:absolute;top:1px;right:calc(50% - 17px);min-width:15px;height:15px;padding:0 4px;
+  border-radius:8px;background:#07c160;color:#fff;font-size:10px;font-weight:700;line-height:15px;
+  text-align:center;box-shadow:0 0 0 2px var(--bg);
+}
+.wx-list-card{
+  width:100%;max-width:760px;margin-inline:auto;padding:0;overflow:hidden;
+  display:flex;flex-direction:column;background:var(--surface);
+}
+.wx-list-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;border-bottom:1px solid var(--separator)}
+.wx-list-title{margin:0;font-size:19px;font-weight:700;letter-spacing:-.015em}
+.wx-list-actions{display:flex;align-items:center;gap:6px}
+.wx-hbtn{width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;background:var(--surface-2);color:var(--label);font-size:19px;line-height:1;display:grid;place-items:center}
+.wx-hbtn:active{background:var(--surface-3)}
+.wx-hbtn.add{font-size:23px;font-weight:400}
+.wx-rooms{display:flex;flex-direction:column;max-height:min(64dvh,560px);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.wx-room{display:flex;align-items:center;gap:12px;width:100%;padding:11px 14px;background:transparent;border:0;border-bottom:1px solid var(--separator);color:inherit;text-align:left;border-radius:0}
+.wx-room:last-child{border-bottom:0}
+.wx-room:active{background:var(--surface-2)}
+.wx-room .wx-avatar{width:46px;height:46px;border-radius:12px;font-size:17px}
+.wx-room-main{flex:1 1 auto;min-width:0;display:grid;gap:3px}
+.wx-room-top{display:flex;align-items:baseline;gap:8px;min-width:0}
+.wx-room-name{flex:1 1 auto;min-width:0;font-size:15.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wx-room-time{flex:0 0 auto;color:var(--tertiary);font-size:11px;font-weight:600}
+.wx-room-bottom{display:flex;align-items:center;gap:6px;min-width:0}
+.wx-room-preview{flex:1 1 auto;min-width:0;color:var(--tertiary);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wx-badge{flex:0 0 auto;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#07c160;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.wx-badge[hidden]{display:none}
+.wx-room-mute{flex:0 0 auto;padding:1px 5px;border-radius:6px;background:var(--surface-2);color:var(--tertiary);font-size:10px;font-weight:700;line-height:1.4}
+.wx-room-mute[hidden]{display:none}
+.wx-rooms-empty{margin:0;padding:44px 20px;text-align:center;color:var(--tertiary);font-size:12.5px;line-height:1.85}
+.wx-list-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;border-top:1px solid var(--separator);color:var(--tertiary);font-size:11.5px}
+.wx-list-user{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wx-linkbtn{padding:4px 0;background:none;color:var(--tint);font-size:11.5px;font-weight:650}
+.wx-list-note{margin:0;padding:0 16px 12px;color:var(--tertiary);font-size:11px;line-height:1.6}
+.wx-more{flex:0 0 auto;width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;background:transparent;color:var(--label);font-size:21px;line-height:1;display:grid;place-items:center}
+.wx-more:active{background:var(--surface-3)}
+.wx-sheet{position:fixed;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.42);padding:calc(10px + env(safe-area-inset-top)) 0 env(safe-area-inset-bottom)}
+.wx-sheet[hidden]{display:none}
+.wx-sheet-panel{
+  width:100%;max-width:560px;max-height:calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--surface-solid);
+  border-radius:16px 16px 0 0;padding:10px 14px 14px;display:flex;flex-direction:column;
+  box-shadow:0 -8px 40px rgba(0,0,0,.22);
+}
+.wx-sheet-title{margin:8px 2px 10px;color:var(--tertiary);font-size:12.5px;font-weight:600;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wx-sheet-item{width:100%;padding:14px 10px;border-radius:10px;background:none;color:var(--label);font-size:16px;font-weight:500;text-align:center}
+.wx-sheet-item:active{background:var(--surface-2)}
+.wx-sheet-item.danger{color:var(--red)}
+.wx-sheet-sep{height:1px;margin:6px 10px;background:var(--separator)}
+.wx-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 2px 12px}
+.wx-sheet-head strong{font-size:16px;font-weight:650}
+.wx-sheet-close{width:32px;height:32px;min-height:32px;padding:0;border-radius:50%;background:var(--surface-2);color:var(--secondary);font-size:14px}
+.wx-sheet-body{display:flex;flex-direction:column;gap:10px;min-height:0}
+.wx-sheet .room-list{max-height:40dvh;overflow:auto;display:grid;gap:8px;margin:0}
+.wx-sheet .room-search{margin:0}
+@media (max-width:640px){
+  .wx-card{height:clamp(380px,calc(100dvh - 210px),600px);border-radius:16px}
+  .wx-log{padding:12px 10px 10px;gap:10px}
+  .wx-row{max-width:91%}
+  .wx-bubble{font-size:14px}
+}
 .user-list{display:grid;gap:10px;margin:16px 0}
 .user-row{display:grid;gap:11px;padding:13px 15px;border-radius:var(--radius-md);background:var(--surface-2)}
 .user-row.is-me{box-shadow:inset 0 0 0 1.5px var(--tint)}
@@ -1380,6 +1616,7 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
     <button class="app-tab" id="tab-room" type="button" role="tab" data-tab="room" aria-selected="false" aria-controls="panel-room" tabindex="-1">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 6.5a2.8 2.8 0 0 1 0 5.4"/><path d="M18 19a4.4 4.4 0 0 0-2.2-3.8"/></svg>
       <span>房间</span>
+      <span class="tab-unread" id="roomTabBadge" hidden></span>
     </button>
     <button class="app-tab" id="tab-status" type="button" role="tab" data-tab="status" aria-selected="false" aria-controls="panel-status" tabindex="-1">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
@@ -1681,55 +1918,61 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
       <div><div class="card-kicker">HT Cloud</div><h2 class="card-title">HT 房间</h2></div>
       <span class="tool-safety" id="htAccountBadge">未登录</span>
     </div>
-    <p class="muted" id="htLoginHint">用你的 HT 账号登录，就能进入官方云端房间，和同一房间里的对讲机互通语音。账号密码只留在 N1 内存里，刷新页面后需重新登录。</p>
+    <p class="muted" id="htLoginHint">用你的 HT 账号登录，就能进入官方云端房间，和同一房间里的对讲机互通语音与文字。账号密码只留在 N1 内存里，刷新页面后需重新登录。</p>
     <div class="fields" id="htLoginFields">
       <div class="field-group"><label for="htUser">HT 用户名 / 邮箱</label><input class="input" id="htUser" type="text" autocomplete="username" autocapitalize="off" spellcheck="false"></div>
       <div class="field-group"><label for="htPass">HT 密码</label><input class="input" id="htPass" type="password" autocomplete="current-password"></div>
     </div>
-    <label class="remember-row" for="htRemember"><input type="checkbox" id="htRemember"> 记住账号与上次房间</label>
+    <label class="remember-row" for="htRemember"><input type="checkbox" id="htRemember"> 记住账号</label>
     <div class="account-actions">
       <button class="primary" type="button" id="htLoginBtn">登录 HT</button>
-      <button class="secondary" type="button" id="htLogoutBtn" hidden>退出 HT 账号</button>
-      <button class="secondary" type="button" id="htRefreshBtn" hidden>刷新房间</button>
     </div>
     <p class="error" id="htError" role="alert"></p>
-    <p class="fine" id="htAccountLine" hidden></p>
   </article>
 
-  <article class="card" id="htRoomsCard" hidden>
-    <div class="card-head">
-      <div><div class="card-kicker">Rooms</div><h2 class="card-title">选择房间</h2></div>
-      <span class="tool-safety" id="htRoomCount">0 个</span>
-    </div>
-    <div class="room-search">
-      <input class="input" id="htRoomQuery" type="search" placeholder="搜索房间名称或 ID" autocomplete="off">
-      <button class="secondary" type="button" id="htRoomSearch">搜索</button>
-    </div>
-    <div class="room-list" id="htRoomList" role="list"></div>
-    <p class="room-empty" id="htRoomEmpty" hidden>没有匹配的房间；可以直接在下面填房间 ID 进入。</p>
-    <div class="room-join">
-      <div class="fields">
-        <div class="field-group"><label for="htRoomId">房间 ID</label><input class="input" id="htRoomId" type="text" inputmode="numeric" autocomplete="off" placeholder="例如 100234"></div>
-        <div class="field-group"><label for="htPasscode">房间口令（没有就留空）</label><input class="input" id="htPasscode" type="text" inputmode="numeric" autocomplete="off"></div>
+  <article class="card wx-list-card" id="htRoomsCard" hidden>
+    <header class="wx-list-head">
+      <h2 class="wx-list-title">房间</h2>
+      <div class="wx-list-actions">
+        <button class="wx-hbtn" type="button" id="htRefreshBtn" aria-label="刷新房间" title="刷新">↻</button>
+        <button class="wx-hbtn add" type="button" id="htAddRoom" aria-label="搜索并加入房间" title="搜索并加入房间">+</button>
       </div>
-      <button class="primary wide" type="button" id="htJoinBtn">进入房间</button>
-    </div>
+    </header>
+    <div class="wx-rooms" id="htRoomsJoined" role="list"></div>
+    <p class="wx-rooms-empty" id="htRoomsEmpty" hidden>还没有加入房间<br>点右上角 + 搜索房间</p>
+    <p class="wx-list-note">加入多个房间会同时收消息；不在当前聊天里的消息显示绿色未读数，静音房间不再提示。</p>
+    <footer class="wx-list-foot">
+      <span class="wx-list-user" id="htAccountLine"></span>
+      <button class="wx-linkbtn" type="button" id="htLogoutBtn">退出账号</button>
+    </footer>
   </article>
 
-  <article class="card" id="htRoomCard" hidden>
-    <div class="card-head">
-      <div><div class="card-kicker">Inside</div><h2 class="card-title" id="htRoomName">房间</h2></div>
-      <span class="tool-safety" id="htRoomRole">成员</span>
-    </div>
-    <p class="room-status" id="htRoomStatus">已进入房间</p>
-    <div class="room-members" id="htRoomMembers"></div>
-    <p class="room-speaking" id="htRoomSpeaking" role="status" hidden></p>
-    <button class="room-ptt" id="htRoomPtt" type="button">按住讲话 · PTT</button>
-    <div class="room-actions">
-      <button class="secondary" type="button" id="htMembersRefresh">刷新成员</button>
-      <button class="secondary" type="button" id="htLeaveBtn">退出房间</button>
-    </div>
+  <article class="card wx-card" id="htRoomCard" hidden>
+    <header class="wx-head">
+      <button class="wx-back" id="htRoomBack" type="button" aria-label="返回房间列表">‹</button>
+      <div class="wx-head-text">
+        <h2 class="wx-title" id="htRoomName">房间</h2>
+        <button class="wx-sub" id="htMembersToggle" type="button" aria-expanded="false" title="查看房间成员">
+          <span id="htRoomRole">成员</span><span class="wx-sub-sep">·</span><span id="htMemberCount">0 人在线</span><span class="wx-chev" aria-hidden="true">›</span>
+        </button>
+      </div>
+      <button class="wx-more" id="htRoomMenu" type="button" aria-label="房间设置">⋯</button>
+    </header>
+    <p class="wx-status"><span id="htRoomStatus">已进入房间</span><span class="wx-chatstate" id="htChatState" hidden>文本连接中</span></p>
+    <p class="wx-speaking" id="htRoomSpeaking" role="status" hidden></p>
+    <div class="wx-members" id="htRoomMembers" hidden></div>
+    <div class="wx-log" id="htChatLog" role="log" aria-live="polite" aria-label="房间消息"></div>
+    <form class="wx-bar" id="htChatForm">
+      <button class="wx-icon" id="htVoiceToggle" type="button" aria-label="切换到按住说话" aria-pressed="false">
+        <svg class="wx-ic-mic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <svg class="wx-ic-kb" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 10h1M9.5 10h1M13 10h1M16.5 10h1M6 13.4h1M9.5 13.4h1M13 13.4h1M16.5 13.4h1M8 16h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      <input class="wx-input" id="htChatText" type="text" maxlength="500" placeholder="发消息…" autocomplete="off" enterkeyhint="send" aria-label="房间消息输入框">
+      <button class="wx-send" type="submit" id="htChatSend">发送</button>
+      <button class="wx-ptt" id="htRoomPtt" type="button">按住 说话</button>
+    </form>
   </article>
+
   </section>
 
   <section class="tab-panel status-panel" id="panel-status" role="tabpanel" aria-labelledby="tab-status" hidden>
@@ -2002,6 +2245,42 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
 </section>
 
 </main>
+
+  <div class="wx-sheet" id="htSearchSheet" hidden role="dialog" aria-modal="true" aria-label="搜索房间">
+    <div class="wx-sheet-panel">
+      <header class="wx-sheet-head">
+        <strong>搜索房间</strong>
+        <button class="wx-sheet-close" type="button" id="htSearchClose" aria-label="关闭">✕</button>
+      </header>
+      <div class="wx-sheet-body">
+        <div class="room-search">
+          <input class="input" id="htRoomQuery" type="search" placeholder="房间名称或关键词" autocomplete="off">
+          <button class="secondary" type="button" id="htRoomSearch">搜索</button>
+        </div>
+        <div class="room-list" id="htRoomList" role="list"></div>
+        <p class="room-empty" id="htRoomEmpty" hidden>没有匹配的房间；也可以直接填房间 ID 加入。</p>
+        <div class="room-join">
+          <div class="fields">
+            <div class="field-group"><label for="htRoomId">房间 ID</label><input class="input" id="htRoomId" type="text" inputmode="numeric" autocomplete="off" placeholder="例如 100234"></div>
+            <div class="field-group"><label for="htPasscode">房间口令（没有就留空）</label><input class="input" id="htPasscode" type="text" inputmode="numeric" autocomplete="off"></div>
+          </div>
+          <button class="primary wide" type="button" id="htJoinBtn">加入房间</button>
+        </div>
+        <p class="error" id="htSheetError" role="alert"></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="wx-sheet" id="htRoomSheet" hidden role="dialog" aria-modal="true" aria-label="房间设置">
+    <div class="wx-sheet-panel">
+      <p class="wx-sheet-title" id="htSheetTitle">房间</p>
+      <button class="wx-sheet-item" type="button" id="htMuteBtn">静音</button>
+      <div class="wx-sheet-sep"></div>
+      <button class="wx-sheet-item danger" type="button" id="htLeaveRoom">退出房间</button>
+      <div class="wx-sheet-sep"></div>
+      <button class="wx-sheet-item" type="button" id="htSheetCancel">取消</button>
+    </div>
+  </div>
 
 <dialog id="channelDeleteDialog">
   <div class="dialog-body">
@@ -2978,7 +3257,12 @@ async function setupAudio({capture=false}={}){
   await ensureAudioRunning(capture);
 }
 async function startListening(){
-  if(audioStarting||listening)return;
+  if(audioStarting)return;
+  // 关键：只有在「播放链路真正健全」时才跳过。刷新页面或后台切回后
+  // listening 可能已经是 true，但工作单元 / 下行 WS 还没建好，此时必须重修，
+  // 否则房间语音永远没有声音且没有任何提示。
+  const healthy=listening&&node&&audioWS&&audioWS.readyState<=1;
+  if(healthy)return;
   audioStarting=true;drawAudioInfo();
   try{
     if(!(preparingPTT||pttPrepared)){setAudioSessionType('playback');primeAudioContext();}
@@ -4525,16 +4809,84 @@ loadIdentity().then(identity=>{
 });
 </script>
 <script>
-// HT 云端房间：账号登录 → 选房间（房间名/口令）→ 房间内 PTT
+// HT 云端房间：微信式会话列表（多房间同时收消息 / 静音 / 绿点未读）
 (() => {
   const $id = id => document.getElementById(id);
   let state = null;
   let channels = [];
   let busy = false;
+  let membersOpen = false;
+  let opened = 0;                 // 当前打开的聊天（0 = 房间列表）
+  let sheetRoom = 0;              // 设置面板对应的房间
+  let seen = new Set();
+  let lastAt = 0;
+  let lastUid = 0;
+  let chatSigValue = '';
   window.htSocket = null;
   window.htRoomHeld = false;
 
-  function fail(text){ $id('htError').textContent = text || ''; }
+  const rooms = () => (state && state.rooms) || [];
+  const current = () => rooms().find(room => room.id === opened) || null;
+
+  // 房间语音复用主接收链路（/audio 下行 + 播放工作单元）。这里判断的是
+  // 「真的连着」而不是 listening 标志：刷新后恢复房间时标志可能为 true，
+  // 但工作单元和下行 WS 还没建好，结果房间没声音也没提示。
+  function soundReady(){
+    try{
+      return !!(typeof listening !== 'undefined' && listening && typeof node !== 'undefined' && node
+        && typeof audioWS !== 'undefined' && audioWS && audioWS.readyState === 1);
+    }catch(error){ return false; }
+  }
+  async function ensureRoomAudio(){
+    if(typeof startListening !== 'function') return false;
+    if(soundReady()) return true;
+    try{ await startListening(); }catch(error){}
+    if(soundReady()) return true;
+    try{
+      if(typeof connectAudio === 'function' && typeof listening !== 'undefined' && listening) connectAudio(false);
+    }catch(error){}
+    return soundReady();
+  }
+  window.htEnsureAudio = () => ensureRoomAudio();
+
+  // 状态行后缀显示「声音已开 / 点此开声音」，掉线时自动重连
+  function updateSoundChip(){
+    const chip = $id('htRoomStatus');
+    if(!chip) return;
+    const on = soundReady();
+    const base = chip.dataset.base || (chip.textContent || '').replace(/ · .*$/, '');
+    chip.dataset.base = base;
+    chip.textContent = base + (on ? ' · 声音已开' : ' · 点此开声音');
+    const rx = Number((state && state.room && state.room.rx_packets) || 0);
+    if(on) chip.textContent += rx > 0 ? ' · 已收 ' + rx + ' 包' : ' · 等待声音';
+    chip.classList.toggle('sound-off', !on);
+    chip.title = on ? '房间语音已连接（点一下可重新连接）' : '点击开启房间声音';
+  }
+  // 刷新恢复、切后台回来、网络抖动后都会丢下行；这里兜住，并顺带刷新收包计数
+  clearInterval(window.htSoundTimer);
+  window.htSoundTimer = setInterval(async () => {
+    if(document.hidden || !opened || !state || !state.room || !state.room.joined) return;
+    if(!soundReady()) ensureRoomAudio();
+    try{
+      const fresh = await api('/api/htroom/state');
+      if(fresh && fresh.rooms){
+        const patch = { rooms: fresh.rooms, room: fresh.room, active: fresh.active };
+        // 只合并当前房间的文本：服务端 chat 永远是 active 房间的，串房间会把别人的消息画进来
+        if(fresh.chat && Number(fresh.active) === Number(opened)) patch.chat = fresh.chat;
+        state = Object.assign({}, state, patch);
+        renderList();
+        if(patch.chat) renderChat();   // 断线/后台期间漏掉的消息，靠这里补回来
+      }
+    }catch(error){}
+    updateSoundChip();
+  }, 4000);
+
+  function fail(text){
+    $id('htError').textContent = text || '';
+    if(text && state && state.login && state.login.logged_in) toast(text);
+  }
+  function sheetFail(text){ const el = $id('htSheetError'); if(el) el.textContent = text || ''; }
+  function toast(text){ if(typeof window.message === 'function') window.message(text); }
 
   async function api(path, options){
     const response = await fetch(path, Object.assign({credentials:'same-origin', headers:{'Content-Type':'application/json'}}, options||{}));
@@ -4545,17 +4897,99 @@ loadIdentity().then(identity=>{
     return data;
   }
 
+  function avatarEl(name, uid, size){
+    const el = document.createElement('span');
+    el.className = 'wx-avatar';
+    el.style.setProperty('--av', 'hsl(' + ((Number(uid) || 0) * 47 + 196) % 360 + ' 38% 56%)');
+    if(size){ el.style.width = size + 'px'; el.style.height = size + 'px'; }
+    const text = String(name || '').trim();
+    el.textContent = [...text][0] || '?';
+    el.setAttribute('aria-hidden', 'true');
+    return el;
+  }
+
+  function timeShort(at){
+    if(!at) return '';
+    const date = new Date(at * 1000), now = new Date();
+    const hm = date.toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit', hour12:false});
+    if(date.toDateString() === now.toDateString()) return hm;
+    const yesterday = new Date(now.getTime() - 86400000);
+    if(date.toDateString() === yesterday.toDateString()) return '昨天';
+    return (date.getMonth() + 1) + '/' + date.getDate();
+  }
+
+  function muteIcon(){
+    const el = document.createElement('span');
+    el.className = 'wx-room-mute';
+    el.textContent = '静音';
+    el.title = '已静音：不提示未读';
+    return el;
+  }
+
+  function listRow(room){
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'wx-room';
+    row.setAttribute('role', 'listitem');
+    row.append(avatarEl(room.name, room.id, 46));
+    const main = document.createElement('div');
+    main.className = 'wx-room-main';
+    const top = document.createElement('div');
+    top.className = 'wx-room-top';
+    const name = document.createElement('span');
+    name.className = 'wx-room-name';
+    name.textContent = room.name || '房间';
+    const time = document.createElement('span');
+    time.className = 'wx-room-time';
+    time.textContent = timeShort(room.last_at);
+    top.append(name, time);
+    const bottom = document.createElement('div');
+    bottom.className = 'wx-room-bottom';
+    const preview = document.createElement('span');
+    preview.className = 'wx-room-preview';
+    preview.textContent = room.last_text
+      ? ((room.last_from ? room.last_from + '：' : '') + room.last_text)
+      : '还没有消息';
+    bottom.append(preview);
+    if(room.muted) bottom.append(muteIcon());
+    const badge = document.createElement('span');
+    badge.className = 'wx-badge';
+    badge.hidden = !!room.muted || !room.unread;
+    badge.textContent = room.unread > 99 ? '99+' : String(room.unread || '');
+    bottom.append(badge);
+    main.append(top, bottom);
+    row.append(main);
+    row.onclick = () => openRoom(room.id);
+    return row;
+  }
+
+  function renderList(){
+    const box = $id('htRoomsJoined');
+    const rows = rooms();
+    box.innerHTML = '';
+    rows.forEach(room => box.append(listRow(room)));
+    $id('htRoomsEmpty').hidden = rows.length > 0;
+    let unread = 0;
+    rows.forEach(room => { if(!room.muted) unread += Number(room.unread) || 0; });
+    const badge = $id('roomTabBadge');
+    badge.hidden = !unread;
+    badge.textContent = unread > 99 ? '99+' : String(unread);
+  }
+
   function memberChip(member){
-    const chip = document.createElement('span');
-    chip.className = 'room-member' + (member.self ? ' self' : '') + (member.owner ? ' owner' : '');
-    chip.textContent = member.name + (member.owner ? '（台长）' : '') + (member.admin && !member.owner ? '（管理）' : '');
-    return chip;
+    const cell = document.createElement('div');
+    cell.className = 'wx-member' + (member.self ? ' self' : '') + (member.owner ? ' owner' : '');
+    cell.title = member.name + (member.owner ? '（台长）' : member.admin ? '（管理）' : '');
+    const label = document.createElement('span');
+    label.textContent = (member.owner ? '★ ' : '') + member.name;
+    cell.append(avatarEl(member.name, member.uid, 42), label);
+    return cell;
   }
 
   function renderRoomList(){
     const list = $id('htRoomList');
+    if(!list) return;
     list.innerHTML = '';
-    $id('htRoomCount').textContent = channels.length + ' 个';
     $id('htRoomEmpty').hidden = channels.length > 0;
     channels.forEach(channel => {
       const row = document.createElement('div');
@@ -4565,15 +4999,22 @@ loadIdentity().then(identity=>{
       const name = document.createElement('strong');
       name.textContent = channel.name || ('房间 ' + channel.id);
       const meta = document.createElement('small');
-      meta.textContent = 'ID ' + channel.id + (channel.users ? ' · ' + channel.users + ' 人在线' : '') + (channel.passcode ? ' · 需要口令' : '') + (channel.mine ? ' · 我的房间' : '');
+      meta.textContent = 'ID ' + channel.id + (channel.users ? ' · ' + channel.users + ' 人在线' : '')
+        + (channel.passcode ? ' · 需要口令' : '') + (channel.mine ? ' · 我的房间' : '');
       grow.append(name, meta);
+      const already = rooms().some(room => room.id === Number(channel.id));
       const enter = document.createElement('button');
       enter.type = 'button';
       enter.className = 'secondary';
-      enter.textContent = '进入';
+      enter.textContent = already ? '打开' : '加入';
       enter.onclick = () => {
+        if(already){ closeSearch(); openRoom(Number(channel.id)); return; }
         $id('htRoomId').value = channel.id;
-        if(channel.passcode){ $id('htPasscode').focus(); fail('该房间需要口令，请填写后再进入'); return; }
+        if(channel.passcode){
+          $id('htPasscode').focus();
+          sheetFail('该房间需要口令，填好后点「加入房间」');
+          return;
+        }
         joinRoom(channel.id, channel.name);
       };
       row.append(grow, enter);
@@ -4581,51 +5022,256 @@ loadIdentity().then(identity=>{
     });
   }
 
-  function render(){
-    if(!state) return;
-    const login = state.login || {}, room = state.room || {}, remember = state.remember || {};
-    $id('htAccountBadge').textContent = login.logged_in ? (login.name || login.username) : '未登录';
-    $id('htLoginFields').hidden = !!login.logged_in;
-    $id('htLoginHint').hidden = !!login.logged_in;
-    $id('htLoginBtn').hidden = !!login.logged_in;
-    $id('htLogoutBtn').hidden = !login.logged_in;
-    $id('htRefreshBtn').hidden = !login.logged_in;
-    $id('htRemember').checked = !!remember.username;
-    if(login.logged_in){
-      $id('htAccountLine').hidden = false;
-      $id('htAccountLine').textContent = '已登录：' + (login.name || login.username) + '（UID ' + login.uid + '）';
-      if(!$id('htUser').value) $id('htUser').value = remember.username || login.username || '';
+  // ---- 消息 -----------------------------------------------------------
+  function chatKey(message){
+    const body = message.kind === 'voice' ? message.seconds : (message.text || '');
+    return [message.kind || 'text', message.uid, message.at, body].join('|');
+  }
+
+  function chatTimeLabel(at){
+    if(!at) return '';
+    const date = new Date(at * 1000);
+    const now = new Date();
+    const hm = date.toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit', hour12:false});
+    if(date.toDateString() === now.toDateString()) return hm;
+    const yesterday = new Date(now.getTime() - 86400000);
+    if(date.toDateString() === yesterday.toDateString()) return '昨天 ' + hm;
+    return (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + hm;
+  }
+
+  function chatSig(chat){
+    const list = (chat && chat.messages) || [];
+    return list.length + '|' + (list.length ? chatKey(list[list.length - 1]) : '')
+      + '|' + (chat && chat.ready ? 'r' : '-') + (chat && chat.error ? 'e' : '-');
+  }
+
+  function chatRow(message){
+    const row = document.createElement('div');
+    row.className = 'wx-row' + (message.self ? ' self' : '');
+    const name = message.name || '房间成员';
+    row.append(avatarEl(name, message.uid, 36));
+    const body = document.createElement('div');
+    body.className = 'wx-body';
+    if(!message.self && message.uid !== lastUid){
+      const who = document.createElement('div');
+      who.className = 'wx-name';
+      who.textContent = name;
+      body.append(who);
+    }
+    const bubble = document.createElement('div');
+    bubble.className = 'wx-bubble';
+    if(message.kind === 'voice'){
+      // 语音在收到时已经实时播放过了，气泡是记录（谁、说了多久），不做重播
+      const seconds = Math.max(0.2, Number(message.seconds) || 0);
+      bubble.classList.add('wx-voice');
+      bubble.style.width = Math.round(Math.min(190, 72 + seconds * 15)) + 'px';
+      bubble.title = '房间语音已实时播放（' + seconds.toFixed(1) + ' 秒）';
+      const wave = document.createElement('span');
+      wave.className = 'wx-voice-wave';
+      const bars = Math.max(3, Math.min(10, Math.round(seconds * 1.4)));
+      for(let i = 0; i < bars; i += 1){
+        const bar = document.createElement('i');
+        bar.style.height = (5 + ((i * 5) % 9)) + 'px';
+        wave.append(bar);
+      }
+      const label = document.createElement('span');
+      label.className = 'wx-voice-sec';
+      label.textContent = seconds.toFixed(seconds < 10 ? 1 : 0) + '″';
+      bubble.append(...(message.self ? [label, wave] : [wave, label]));
     }else{
-      $id('htAccountLine').hidden = true;
-      if(remember.username) $id('htUser').value = remember.username;
+      bubble.textContent = message.text || '';
     }
-    $id('htRoomsCard').hidden = !login.logged_in || !!room.joined;
-    $id('htRoomCard').hidden = !room.joined;
+    body.append(bubble);
+    row.append(body);
+    return row;
+  }
 
-    if(room.joined){
-      $id('htRoomName').textContent = room.name || ('房间 ' + room.id);
-      $id('htRoomRole').textContent = room.owner ? '台长' : '成员';
-      $id('htRoomStatus').textContent = '房间 ID ' + room.id + ' · 成员 ' + (room.members || []).length + ' 人' + (room.bit_rates ? ' · 语音码率 ' + Math.round(room.bit_rates / 1000) + ' kbps' : '');
-      const box = $id('htRoomMembers');
-      box.innerHTML = '';
-      (room.members || []).forEach(member => box.append(memberChip(member)));
-      const allowed = typeof canPtt === 'function' ? canPtt() : true;
-      const button = $id('htRoomPtt');
-      button.disabled = !allowed;
-      if(!window.htRoomHeld) button.textContent = allowed ? '按住讲话 · PTT' : '当前账号没有发射权限';
+  function appendChat(message, scroll){
+    const log = $id('htChatLog');
+    if(!log) return;
+    const key = chatKey(message);
+    if(seen.has(key)) return;
+    seen.add(key);
+    if(!lastAt || (message.at && message.at - lastAt > 300)){
+      const stamp = chatTimeLabel(message.at);
+      if(stamp){
+        const sep = document.createElement('div');
+        sep.className = 'wx-time';
+        sep.textContent = stamp;
+        log.append(sep);
+      }
     }
+    const empty = log.querySelector('.wx-empty');
+    if(empty) empty.remove();
+    log.append(chatRow(message));
+    lastUid = message.uid;
+    if(message.at) lastAt = message.at;
+    if(state && state.chat) chatSigValue = chatSig(state.chat);
+    while(log.children.length > 160) log.firstElementChild.remove();
+    if(scroll !== false) log.scrollTop = log.scrollHeight;
+  }
 
-    if(!room.joined && remember.channel_id && !$id('htRoomId').value){
-      $id('htRoomId').value = remember.channel_id;
+  function paintChatState(chat){
+    const link = $id('htChatState');
+    if(!link) return;
+    // 「服务端订阅正常」不等于「这个页面连得上」：socket 断了要说出来，别假装已连接
+    const wire = !!(window.htSocket && window.htSocket.readyState === 1);
+    const ready = !!(chat && chat.ready && !chat.error);
+    link.hidden = false;
+    link.textContent = chat && chat.error ? '文本异常'
+      : (ready && wire ? '文本已连接' : '文本连接中');
+    link.classList.toggle('live', ready && wire);
+    link.classList.toggle('bad', !!(chat && chat.error));
+  }
+
+  function renderChat(){
+    const log = $id('htChatLog');
+    if(!log) return;
+    if(!opened){ log.innerHTML = ''; chatSigValue = ''; return; }
+    const chat = (state && state.chat) || {};
+    const sig = chatSig(chat);
+    if(sig === chatSigValue){
+      paintChatState(chat);
+      return;
+    }
+    chatSigValue = sig;
+    log.innerHTML = '';
+    seen.clear();
+    lastAt = 0;
+    lastUid = 0;
+    const messages = chat.messages || [];
+    messages.forEach(message => appendChat(message, false));
+    if(!messages.length){
+      const empty = document.createElement('div');
+      empty.className = 'wx-empty';
+      empty.textContent = '还没有消息\n和房间里的火腿打个招呼吧';
+      log.append(empty);
+    }
+    paintChatState(chat);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function resetChatView(){
+    const log = $id('htChatLog');
+    if(log) log.innerHTML = '';
+    seen = new Set();
+    lastAt = 0;
+    lastUid = 0;
+    chatSigValue = '';
+    $id('htRoomSpeaking').hidden = true;
+    const link = $id('htChatState');
+    link.hidden = true;
+    link.classList.remove('live', 'bad');
+  }
+
+  function applyIncoming(message){
+    if(!message) return;
+    if(state && !state.chat) state.chat = { ready: true, error: '', messages: [] };
+    const cid = Number(message.channel_id || message.target || 0);
+    const room = rooms().find(row => row.id === cid);
+    if(room){
+      room.last_text = message.kind === 'voice'
+        ? ('[语音] ' + (message.seconds || 0) + '″') : (message.text || '');
+      room.last_from = message.name || '';
+      room.last_at = Number(message.at) || (Date.now() / 1000);
+      if(cid !== opened && !message.self && !room.muted) room.unread = (Number(room.unread) || 0) + 1;
+    }else if(cid !== opened){
+      // 房间列表过期（刚加入/别处加入）：先同步，别把消息悄悄丢掉
+      htLoad().catch(() => {});
+      return;
+    }
+    if(cid === opened){
+      const key = chatKey(message);
+      const list = (state.chat && state.chat.messages) || [];
+      const last = list.length ? chatKey(list[list.length - 1]) : '';
+      if(key !== last) state.chat.messages = list.concat([message]).slice(-200);
+      appendChat(message);
+    }
+    if(room) renderList();
+  }
+
+  async function sendChat(text){
+    const value = String(text || '').trim();
+    if(!value) return false;
+    if(!opened){ fail('请先打开一个房间'); return false; }
+    const button = $id('htChatSend');
+    button.disabled = true;
+    try{
+      const data = await api('/api/htroom/chat', {method:'POST',
+        body:JSON.stringify({channel_id:opened, text:value})});
+      applyIncoming(data.message);
+      $id('htChatText').value = '';
+      fail('');
+      return true;
+    }catch(error){
+      fail(error.message);
+      return false;
+    }finally{
+      button.disabled = false;
     }
   }
 
+  // ---- 渲染 -----------------------------------------------------------
+  function render(){
+    if(!state) return;
+    if(opened && !(state.room || {}).joined) opened = 0;
+    const login = state.login || {}, remember = state.remember || {};
+    const logged = !!login.logged_in;
+    $id('htLoginCard').hidden = logged;
+    $id('htAccountBadge').textContent = logged ? (login.name || login.username) : '未登录';
+    $id('htRemember').checked = !!remember.username;
+    if(!logged && remember.username && !$id('htUser').value) $id('htUser').value = remember.username;
+
+    $id('htRoomsCard').hidden = !logged || !!opened;
+    $id('htRoomCard').hidden = !opened;
+    $id('htAccountLine').textContent = logged
+      ? ((login.name || login.username) + '（UID ' + login.uid + '）') : '';
+    renderList();
+
+    const room = state.room || {};
+    if(!opened || !room.joined) return;
+    $id('htRoomName').textContent = room.name || '房间';
+    $id('htRoomRole').textContent = room.owner ? '台长' : '成员';
+    const total = (room.members || []).length;
+    $id('htMemberCount').textContent = (total >= 40 ? '40+' : total) + ' 人在线';
+    const baseStatus = (room.bit_rates
+      ? '语音 ' + Math.round(room.bit_rates / 1000) + ' kbps' : '已进入房间')
+      + (room.muted ? ' · 已静音' : '');
+    $id('htRoomStatus').dataset.base = baseStatus;
+    $id('htRoomStatus').textContent = baseStatus;
+    updateSoundChip();
+    const members = room.members || [];
+    const box = $id('htRoomMembers');
+    box.hidden = !membersOpen;
+    box.innerHTML = '';
+    if(membersOpen) members.forEach(member => box.append(memberChip(member)));
+    const toggle = $id('htMembersToggle');
+    toggle.setAttribute('aria-expanded', String(membersOpen));
+    toggle.title = membersOpen ? '收起房间成员' : '查看房间成员';
+    renderChat();
+    const allowed = typeof canPtt === 'function' ? canPtt() : true;
+    const button = $id('htRoomPtt');
+    button.disabled = !allowed;
+    if(!window.htRoomHeld) button.textContent = allowed ? '按住 说话' : '当前账号没有发射权限';
+  }
+
+  // ---- 网络 -----------------------------------------------------------
   async function htLoad(){
     try{
       state = await api('/api/htroom/state');
       fail(state.available === false ? 'N1 上缺少房间依赖，请查看服务器日志' : '');
+      if(state.login && state.login.logged_in){
+        if(state.channels && state.channels.length) channels = state.channels;
+        opened = Number(state.active) || 0;
+        ensureSocket();
+        renderChat();
+      }else{
+        opened = 0;
+        closeSocket();
+      }
       render();
-      if(state.login.logged_in && !(state.room || {}).joined && !channels.length) await loadChannels();
+      if(opened) ensureRoomAudio().catch(() => {});   // 刷新后恢复房间也要把声音接上
+      if(state.login && state.login.logged_in && !channels.length) loadChannels('');
     }catch(error){
       fail(error.message);
     }
@@ -4639,7 +5285,7 @@ loadIdentity().then(identity=>{
     }catch(error){
       channels = [];
       renderRoomList();
-      fail(error.message);
+      sheetFail(error.message);
     }
   }
 
@@ -4656,8 +5302,12 @@ loadIdentity().then(identity=>{
         username, password, remember: $id('htRemember').checked})});
       $id('htPass').value = '';
       channels = state.channels || [];
-      render(); renderRoomList();
-      if(typeof message === 'function') message('HT 账号已登录：' + (state.login.name || username));
+      opened = Number(state.active) || 0;
+      resetChatView();
+      render();
+      ensureSocket();
+      if(typeof startListening === 'function' && !listening){ try{ await startListening(); }catch(error){} }
+      toast('HT 账号已登录：' + (state.login.name || username));
     }catch(error){
       fail(error.message);
     }finally{
@@ -4667,71 +5317,167 @@ loadIdentity().then(identity=>{
 
   async function logout(){
     if(busy) return; busy = true;
-    closeSocket();
     try{
+      closeSocket();
+      window.htRoomRelease?.();
       state = await api('/api/htroom/logout', {method:'POST', body:'{}'});
-      channels = [];
-      render(); renderRoomList();
+      channels = []; opened = 0; membersOpen = false;
+      resetChatView();
+      render();
     }catch(error){ fail(error.message); }
     finally{ busy = false; }
   }
 
-  async function joinRoom(channelId, name){
-    if(busy) return;
-    const id = Number(channelId || $id('htRoomId').value);
-    const passcode = Number($id('htPasscode').value || 0);
-    if(!id){ fail('请填写房间 ID'); return; }
+  async function openRoom(channelId){
+    const id = Number(channelId || 0);
+    if(!id || busy) return;
     busy = true;
-    const button = $id('htJoinBtn');
-    button.disabled = true; button.textContent = '正在进入…';
-    fail('');
     try{
-      state = await api('/api/htroom/join', {method:'POST', body:JSON.stringify({
-        channel_id:id, passcode:passcode, channel_name:name || ''})});
-      $id('htPasscode').value = '';
+      state = await api('/api/htroom/active', {method:'POST', body:JSON.stringify({channel_id:id})});
+      opened = id;
+      membersOpen = false;
+      resetChatView();
       render();
-      if(typeof startListening === 'function' && !listening){
-        try{ await startListening(); }catch(error){}
-      }
-      connectSocket();
-      if(typeof message === 'function') message('已进入 HT 房间：' + (state.room.name || id));
+      ensureSocket();
+      await ensureRoomAudio();
+      renderChat();
+      $id('htChatText').value = '';
     }catch(error){
       fail(error.message);
+    }finally{ busy = false; }
+  }
+
+  async function closeRoomView(){
+    window.htRoomRelease?.();
+    if(busy) return;
+    busy = true;
+    try{
+      state = await api('/api/htroom/active', {method:'POST', body:JSON.stringify({channel_id:0})});
+      opened = 0;
+      membersOpen = false;
+      resetChatView();
+      render();
+    }catch(error){ fail(error.message); }
+    finally{ busy = false; }
+  }
+
+  async function joinRoom(channelId, name, passcode){
+    if(busy) return null;
+    const id = Number(channelId || $id('htRoomId').value);
+    const code = Number(passcode || $id('htPasscode').value || 0);
+    if(!id){ sheetFail('请填写房间 ID'); return null; }
+    if(!name){
+      const known = (channels || []).find(channel => Number(channel.id) === id);
+      if(known && known.name) name = known.name;
+    }
+    busy = true;
+    const button = $id('htJoinBtn');
+    button.disabled = true; button.textContent = '正在加入…';
+    sheetFail('');
+    try{
+      state = await api('/api/htroom/join', {method:'POST', body:JSON.stringify({
+        channel_id:id, passcode:code, channel_name:name || ''})});
+      $id('htPasscode').value = '';
+      $id('htRoomId').value = '';
+      opened = id;
+      membersOpen = false;
+      closeSearch();
+      resetChatView();
+      render();
+      ensureSocket();
+      await ensureRoomAudio();
+      toast('已加入房间：' + ((state.room || {}).name || id));
+      return id;
+    }catch(error){
+      sheetFail(error.message);
+      return null;
     }finally{
-      button.disabled = false; button.textContent = '进入房间'; busy = false;
+      button.disabled = false; button.textContent = '加入房间'; busy = false;
     }
   }
 
-  async function leave(){
-    if(busy) return;
+  async function leaveRoom(channelId){
+    const id = Number(channelId || opened || 0);
+    if(!id || busy) return;
     window.htRoomRelease?.();
-    closeSocket();
     busy = true;
     try{
-      state = await api('/api/htroom/leave', {method:'POST', body:'{}'});
+      state = await api('/api/htroom/leave', {method:'POST', body:JSON.stringify({channel_id:id})});
+      if(opened === id){ opened = 0; resetChatView(); }
+      membersOpen = false;
+      closeRoomSheet();
       render();
-      $id('htRoomSpeaking').hidden = true;
-      if(typeof message === 'function') message('已退出 HT 房间');
+      toast('已退出房间');
     }catch(error){ fail(error.message); }
     finally{ busy = false; }
   }
 
-  async function refreshMembers(){
+  async function toggleMute(channelId){
+    const id = Number(channelId || opened || 0);
+    const room = rooms().find(row => row.id === id);
+    if(!room) return;
     try{
-      const data = await api('/api/htroom/members');
-      if(state && state.room) state.room.members = data.members || [];
+      state = await api('/api/htroom/mute', {method:'POST', body:JSON.stringify({
+        channel_id:id, muted: !room.muted})});
+      const updated = rooms().find(row => row.id === id);
+      render();
+      closeRoomSheet();
+      toast(updated && updated.muted ? '已静音：不再提示未读' : '已取消静音');
+    }catch(error){ sheetFail(error.message); }
+  }
+
+  async function refreshMembers(channelId){
+    const id = Number(channelId || opened || 0);
+    if(!id) return;
+    try{
+      const data = await api('/api/htroom/members?channel_id=' + encodeURIComponent(id));
+      const room = rooms().find(row => row.id === Number(data.channel_id));
+      if(room) room.members = data.members || [];
       render();
     }catch(error){ fail(error.message); }
   }
 
+  // ---- 面板 -----------------------------------------------------------
+  function openSearch(){
+    $id('htSearchSheet').hidden = false;
+    sheetFail('');
+    if(!channels.length) loadChannels('');
+    setTimeout(() => { try{ $id('htRoomQuery').focus(); }catch(error){} }, 60);
+  }
+
+  function closeSearch(){
+    $id('htSearchSheet').hidden = true;
+    sheetFail('');
+  }
+
+  function openRoomSheet(){
+    const room = current();
+    if(!room) return;
+    sheetRoom = room.id;
+    $id('htSheetTitle').textContent = room.name || '房间';
+    $id('htMuteBtn').textContent = room.muted ? '取消静音' : '静音（不提示未读）';
+    $id('htRoomSheet').hidden = false;
+  }
+
+  function closeRoomSheet(){
+    $id('htRoomSheet').hidden = true;
+    sheetRoom = 0;
+  }
+
+  // ---- WebSocket ------------------------------------------------------
   function connectSocket(){
     closeSocket();
     const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/htroom');
     socket.binaryType = 'arraybuffer';
+    socket.onopen = () => {
+      // 重连（切后台、换网、代理抖动）后补拉一次：断线期间的消息不会自己回来
+      htLoad().catch(() => {});
+    };
     socket.onmessage = event => {
       let data = {};
       try{ data = JSON.parse(event.data); }catch(error){ return; }
       if(data.type === 'room_voice'){
+        if(!opened || (data.channel_id && data.channel_id !== opened)) return;
         const label = $id('htRoomSpeaking');
         if(data.event === 'start'){
           label.hidden = false;
@@ -4739,25 +5485,42 @@ loadIdentity().then(identity=>{
         }else{
           label.hidden = true;
         }
+      }else if(data.type === 'room_chat'){
+        applyIncoming(data.message);
       }else if(data.type === 'room_state'){
-        if(state) state.room = data.room;
-        render();
+        if(state && state.room && (!data.channel_id || data.channel_id === opened)){
+          state.room = data.room;
+          render();
+        }
       }else if(data.type === 'error'){
         fail(data.message);
         window.htRoomRelease?.();
       }
     };
-    socket.onclose = () => { if(state?.room?.joined) setTimeout(() => { if(state?.room?.joined && !window.htSocket) connectSocket(); }, 1500); };
+    socket.onclose = () => {
+      if(window.htSocket === socket) window.htSocket = null;
+      if(state?.login?.logged_in) setTimeout(() => {
+        if(state?.login?.logged_in && !window.htSocket) connectSocket();
+      }, 1500);
+    };
     window.htSocket = socket;
   }
 
+  function ensureSocket(){
+    if(window.htSocket && window.htSocket.readyState <= 1) return;
+    connectSocket();
+  }
+
   function closeSocket(){
-    if(window.htSocket){
-      try{ window.htSocket.close(); }catch(error){}
-      window.htSocket = null;
+    const socket = window.htSocket;
+    window.htSocket = null;
+    if(socket){
+      socket.onclose = null;
+      try{ socket.close(); }catch(error){}
     }
   }
 
+  // ---- PTT ------------------------------------------------------------
   window.htRoomRelease = function(){
     if(!window.htRoomHeld) return;
     window.htRoomHeld = false;
@@ -4766,36 +5529,74 @@ loadIdentity().then(identity=>{
     const button = $id('htRoomPtt');
     button.classList.remove('on');
     const allowed = typeof canPtt === 'function' ? canPtt() : true;
-    button.textContent = allowed ? '按住讲话 · PTT' : '当前账号没有发射权限';
+    button.textContent = allowed ? '按住 说话' : '当前账号没有发射权限';
   };
 
   async function roomPress(event){
     event.preventDefault();
-    if(!state?.room?.joined || window.htRoomHeld) return;
+    if(!opened || !state?.room?.joined || window.htRoomHeld) return;
     if(typeof canPtt === 'function' && !canPtt()){ fail('当前账号没有发射权限，只能收听'); return; }
     if(typeof held !== 'undefined' && held){ fail('电台正在发射，先松开主 PTT 再进房间讲话'); return; }
     window.htRoomHeld = true;
     const button = $id('htRoomPtt');
     button.classList.add('on');
-    button.textContent = '正在准备麦克风…';
+    button.textContent = '正在连接麦克风…';
     let ready = false;
     try{ ready = await preparePTTAudio({fromPress:true}); }catch(error){ fail(error.message); }
     if(!ready || !window.htRoomHeld){ fail(pttPrepareError || '麦克风未就绪'); window.htRoomRelease(); return; }
     if(event.pointerId !== undefined){ try{ button.setPointerCapture(event.pointerId); }catch(error){} }
     if(typeof startListening === 'function' && !listening){ try{ await startListening(); }catch(error){} }
-    if(!window.htSocket || window.htSocket.readyState > 1) connectSocket();
+    ensureSocket();
     try{ node.port.postMessage({type:'tx', active:true}); }catch(error){ window.htRoomRelease(); return; }
     button.textContent = '松开结束';
   }
 
+  // ---- 事件 -----------------------------------------------------------
   $id('htLoginBtn').onclick = login;
   $id('htLogoutBtn').onclick = logout;
-  $id('htRefreshBtn').onclick = () => loadChannels($id('htRoomQuery').value.trim());
+  $id('htAddRoom').onclick = openSearch;
+  $id('htRefreshBtn').onclick = () => { if(state?.login?.logged_in) loadChannels($id('htRoomQuery').value.trim()); };
+  $id('htSearchClose').onclick = closeSearch;
+  $id('htSearchSheet').addEventListener('click', event => {
+    if(event.target === $id('htSearchSheet')) closeSearch();
+  });
   $id('htRoomSearch').onclick = () => loadChannels($id('htRoomQuery').value.trim());
-  $id('htRoomQuery').onkeydown = event => { if(event.key === 'Enter'){ event.preventDefault(); loadChannels($id('htRoomQuery').value.trim()); } };
+  $id('htRoomQuery').onkeydown = event => {
+    if(event.key === 'Enter'){ event.preventDefault(); loadChannels($id('htRoomQuery').value.trim()); }
+  };
   $id('htJoinBtn').onclick = () => joinRoom(0, '');
-  $id('htLeaveBtn').onclick = leave;
-  $id('htMembersRefresh').onclick = refreshMembers;
+  $id('htRoomBack').onclick = closeRoomView;
+  $id('htRoomStatus').onclick = async () => {
+    if(!opened) return;
+    const ok = await ensureRoomAudio();
+    updateSoundChip();
+    toast(ok ? '房间声音已开启' : '音频还没启动，轻触页面任意处后重试');
+  };
+  $id('htRoomMenu').onclick = openRoomSheet;
+  $id('htSheetCancel').onclick = closeRoomSheet;
+  $id('htRoomSheet').addEventListener('click', event => {
+    if(event.target === $id('htRoomSheet')) closeRoomSheet();
+  });
+  $id('htMuteBtn').onclick = () => toggleMute(sheetRoom || opened);
+  $id('htLeaveRoom').onclick = () => leaveRoom(sheetRoom || opened);
+  $id('htMembersToggle').onclick = () => {
+    membersOpen = !membersOpen;
+    if(membersOpen) refreshMembers(opened);
+    else render();
+  };
+  $id('htChatForm').addEventListener('submit', event => {
+    event.preventDefault();
+    sendChat($id('htChatText').value);
+  });
+  $id('htChatText').addEventListener('keydown', event => {
+    if(event.key === 'Enter' && !event.isComposing){ event.preventDefault(); sendChat($id('htChatText').value); }
+  });
+  $id('htVoiceToggle').onclick = () => {
+    const voice = $id('htRoomCard').classList.toggle('voice');
+    $id('htVoiceToggle').setAttribute('aria-pressed', String(voice));
+    $id('htVoiceToggle').setAttribute('aria-label', voice ? '切换到文字输入' : '切换到按住说话');
+    if(!voice) $id('htChatText').focus();
+  };
   $id('htPass').onkeydown = event => { if(event.key === 'Enter'){ event.preventDefault(); login(); } };
   const pttButton = $id('htRoomPtt');
   pttButton.addEventListener('pointerdown', roomPress);
