@@ -3290,9 +3290,13 @@ async function testSpeaker(){
     message('测试音已通过接收播放线路播放；若无声音，请检查 iPhone 侧边静音拨片、媒体音量和蓝牙耳机。');
   }catch(error){message('扬声器测试失败：'+error.message,true);drawAudioInfo();}
 }
+// 本地 PTT 提示音总开关。采集链 echoCancellation:false，本地合成的提示音
+// 经扬声器会被麦克风原样录进上行，对端听成"尾音"；按下与松开两声都已关闭。
+const PTT_CUE_ENABLED=false;
 function playPttCue(kind){
   // Two short sine notes: rising means the radio granted PTT, falling means the
   // transmission is over. Synthesised on the spot, so there is no asset to load.
+  if(!PTT_CUE_ENABLED)return;
   if(!context)return;
   const schedule=()=>{
     const target=cueGain||context.destination,now=context.currentTime;
