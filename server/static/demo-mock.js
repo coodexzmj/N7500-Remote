@@ -104,7 +104,8 @@
     if (path.startsWith('/api/password')) return Promise.resolve(jsonOut({ ok: true, message: '演示页不会真的改密码' }));
     if (path.startsWith('/api/htroom/state')) return Promise.resolve(jsonOut({
       available: false, login: { logged_in: false, username: '', name: '', uid: 0 },
-      room: { joined: false, id: 0, name: '', owner: false, members: [], bit_rates: 0 }, remember: {}
+      room: { joined: false, id: 0, name: '', owner: false, members: [], bit_rates: 0 },
+      chat: { ready: false, error: '', messages: [] }, remember: {}
     }));
     if (path.startsWith('/api/htroom/')) return Promise.resolve(new Response(
       JSON.stringify({ message: '演示页不会登录真正的 HT 账号；房间功能只在 N1 上可用' }),

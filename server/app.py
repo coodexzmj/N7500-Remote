@@ -1242,7 +1242,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
 
     # ---- HT 云端房间（官方 gRPC + UDP RTP 协议适配） ----------------------
     ht_accounts = {}          # 会话 cookie -> HtAccount
-    ht_listeners = set()      # 打开着房间语音通道的浏览器
+    ht_listeners = {}         # WebSocket -> 会话 cookie（只推给同一 HT 账号的页面）
 
     def ht_remember_path():
         return data_path / 'htroom.json'
@@ -1278,14 +1278,52 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         # 房间语音走和电台一样的播放链路：32 kHz PCM -> μ-law 16 kHz -> 浏览器
         await radio.queue_playback(pcm)
 
-    async def ht_room_event(event):
-        payload = dict(event, type=event.get('type', 'room_voice'))
-        for ws in list(ht_listeners):
+    async def ht_broadcast(account, payload):
+        """只推给这个 HT 账号自己的浏览器页面。"""
+        for ws, sid in list(ht_listeners.items()):
+            if ht_accounts.get(sid) is not account:
+                continue
             with contextlib.suppress(ConnectionError, RuntimeError):
                 await ws.send_json(payload)
 
+    async def ht_room_event(account, event):
+        await ht_broadcast(account, dict(event, type=event.get('type', 'room_voice')))
+
+    def ht_chat_log(account):
+        if account is None:
+            return []
+        log = getattr(account, 'chat_log', None)
+        if log is None:
+            log = account.chat_log = []
+        return log
+
+    def ht_chat_append(account, row):
+        log = ht_chat_log(account)
+        log.append(row)
+        del log[:-120]
+
+    async def ht_chat_incoming(account, row):
+        if account not in ht_accounts.values() or account.room is None:
+            return
+        ht_chat_append(account, row)
+        await ht_broadcast(account, {'type': 'room_chat', 'message': row})
+
+    def ht_chat_start(account, channel_id):
+        """进房后订阅房间文本；失败不影响语音。"""
+        account.close_chat()
+        loop = asyncio.get_running_loop()
+
+        def on_message(row):
+            asyncio.run_coroutine_threadsafe(ht_chat_incoming(account, row), loop)
+
+        try:
+            account.open_chat(on_message, channel_id)
+        except Exception as exc:
+            LOG.warning('HT 房间文本订阅失败：%s', exc)
+
     def ht_room_state(account):
         room = account.room if account is not None else None
+        chat = getattr(account, 'chat', None) if account is not None else None
         return {
             'available': htcloud.available(),
             'login': {
@@ -1301,6 +1339,11 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                 'owner': bool(room.is_owner) if room else False,
                 'members': room.members if room else [],
                 'bit_rates': room.bit_rates if room else 0,
+            },
+            'chat': {
+                'ready': bool(chat) and not getattr(chat, 'error', ''),
+                'error': getattr(chat, 'error', '') if chat else '',
+                'messages': ht_chat_log(account)[-60:] if room else [],
             },
             'remember': ht_remember(),
         }
@@ -1356,6 +1399,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         if account is not None:
             room = account.room
             account.room = None
+            account.close_chat()
             if room is not None:
                 with contextlib.suppress(Exception):
                     await room.close()
@@ -1395,8 +1439,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             with contextlib.suppress(Exception):
                 await old.close()
         name = str(data.get('channel_name') or '').strip() or str(channel_id)
-        room = htcloud.HtRoom(account, channel_id, name, passcode,
-                              on_audio=ht_room_audio, on_level=ht_room_event)
+        room = htcloud.HtRoom(account, channel_id, name, passcode, on_audio=ht_room_audio,
+                              on_level=lambda event: ht_room_event(account, event))
         try:
             joined = await asyncio.wait_for(room.join(), timeout=45)
         except htcloud.HtCloudError as exc:
@@ -1408,6 +1452,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             raise web.HTTPBadGateway(text='加入房间失败：%s' % exc)
         account.room = room
         room.channel_name = joined.get('name') or name
+        account.chat_log = []
+        ht_chat_start(account, channel_id)
         ht_remember_save({'channel_id': channel_id, 'channel_name': room.channel_name})
         LOG.info('已进入 HT 房间：%s（%s），成员 %s 人',
                  room.channel_name, channel_id, len(room.members))
@@ -1421,6 +1467,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             return web.json_response(ht_room_state(account), headers={'Cache-Control': 'no-store'})
         room = account.room
         account.room = None
+        account.close_chat()
         await room.close()
         LOG.info('已退出 HT 房间：%s', room.channel_name)
         return web.json_response(ht_room_state(account), headers={'Cache-Control': 'no-store'})
@@ -1438,6 +1485,32 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             raise web.HTTPBadGateway(text='刷新成员失败：%s' % exc)
         return web.json_response({'members': members}, headers={'Cache-Control': 'no-store'})
 
+    async def ht_chat_send(request):
+        origin(request)
+        authenticated(request)
+        account = ht_account(request)
+        room = account.room
+        if room is None:
+            raise web.HTTPBadRequest(text='当前没有进入房间')
+        data = await read_json(request)
+        text = str(data.get('text') or '').strip()
+        if not text:
+            raise web.HTTPBadRequest(text='请输入消息内容')
+        if len(text) > 500:
+            raise web.HTTPBadRequest(text='消息最多 500 字')
+        try:
+            await asyncio.wait_for(asyncio.to_thread(account.send_chat, text, room.channel_id), timeout=30)
+        except asyncio.TimeoutError:
+            raise web.HTTPGatewayTimeout(text='发送超时，请重试')
+        except Exception as exc:
+            LOG.warning('HT 房间文本发送失败：%s', exc)
+            raise web.HTTPBadGateway(text='发送失败：%s' % exc)
+        row = {'uid': account.uid, 'name': account.display_name, 'text': text,
+               'target': room.channel_id, 'at': time.time(), 'self': True}
+        ht_chat_append(account, row)
+        await ht_broadcast(account, {'type': 'room_chat', 'message': row})
+        return web.json_response({'ok': True, 'message': row}, headers={'Cache-Control': 'no-store'})
+
     async def ht_room_ws(request):
         """房间语音上行：浏览器按住 PTT 时发送 20 ms μ-law 帧。"""
         origin(request)
@@ -1446,7 +1519,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         account = ht_account(request)
         ws = web.WebSocketResponse(heartbeat=10, max_msg_size=4096)
         await ws.prepare(request)
-        ht_listeners.add(ws)
+        ht_listeners[ws] = ht_sid(request)
         await ws.send_json({'type': 'room_ready',
                             'room': ht_room_state(account)['room'],
                             'ptt': bool(rights['ptt'])})
@@ -1468,13 +1541,25 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                         room = account.room
                         if room is not None:
                             room._stop_transmission()
+                    elif action == 'chat':
+                        text = str(data.get('text') or '').strip()
+                        if text and account.room is not None:
+                            try:
+                                await asyncio.wait_for(asyncio.to_thread(
+                                    account.send_chat, text, account.room.channel_id), timeout=30)
+                                row = {'uid': account.uid, 'name': account.display_name, 'text': text,
+                                       'target': account.room.channel_id, 'at': time.time(), 'self': True}
+                                ht_chat_append(account, row)
+                                await ht_broadcast(account, {'type': 'room_chat', 'message': row})
+                            except Exception as exc:
+                                await ws.send_json({'type': 'error', 'message': '文本发送失败：%s' % exc})
                     elif action == 'refresh':
                         if account.room is not None:
                             await account.room.refresh_members()
                             await ws.send_json({'type': 'room_state',
                                                 'room': ht_room_state(account)['room']})
         finally:
-            ht_listeners.discard(ws)
+            ht_listeners.pop(ws, None)
             with contextlib.suppress(Exception):
                 await ws.close()
         return ws
@@ -2114,6 +2199,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app.router.add_post('/api/htroom/join', ht_join)
     app.router.add_post('/api/htroom/leave', ht_leave)
     app.router.add_get('/api/htroom/members', ht_members)
+    app.router.add_post('/api/htroom/chat', ht_chat_send)
     app.router.add_get('/htroom', ht_room_ws)
     app.router.add_get('/api/system', system_status)
     app.router.add_post('/api/settings/tx', update_tx)

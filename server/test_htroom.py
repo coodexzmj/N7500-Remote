@@ -29,6 +29,18 @@ class FakeTailscale:
         pass
 
 
+class FakeChat:
+    error = ''
+
+    def __init__(self, on_message=None, channel_id=0):
+        self.on_message = on_message
+        self.channel_id = channel_id
+        self.stopped = False
+
+    def stop(self):
+        self.stopped = True
+
+
 class FakeAccount:
     """替代真实的 HT 账号：只验证接口编排，不访问 rpc.benshikj.com。"""
 
@@ -40,6 +52,9 @@ class FakeAccount:
         self.display_name = username
         self.room = None
         self.channel = None
+        self.chat = None
+        self.chat_log = []
+        self.sent_chat = []
         self.logged_in = False
         FakeAccount.instances.append(self)
 
@@ -54,7 +69,21 @@ class FakeAccount:
     async def channels(self, query=None):
         return [{'id': 100234, 'name': '演示房间', 'mine': True, 'passcode': False, 'users': 3}]
 
+    def open_chat(self, on_message, channel_id=0):
+        self.close_chat()
+        self.chat = FakeChat(on_message, channel_id)
+        return self.chat
+
+    def close_chat(self):
+        if self.chat is not None:
+            self.chat.stop()
+            self.chat = None
+
+    def send_chat(self, text, channel_id):
+        self.sent_chat.append((text, channel_id))
+
     def close(self):
+        self.close_chat()
         self.logged_in = False
 
 
@@ -199,6 +228,38 @@ class RoomApiTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.post(self.server.make_url('/api/htroom/leave'), headers=self.headers, json={})
         self.assertEqual(response.status, 200)
         self.assertFalse((await response.json())['room']['joined'])
+
+    async def test_chat_posts_message_and_keeps_history(self):
+        await self.login()
+        await self.client.post(self.server.make_url('/api/htroom/login'), headers=self.headers,
+                               json={'username': 'BI4BYF', 'password': 'secret'})
+        response = await self.client.post(self.server.make_url('/api/htroom/chat'), headers=self.headers,
+                                          json={'text': '还没进房间'})
+        self.assertEqual(response.status, 400)
+
+        await self.client.post(self.server.make_url('/api/htroom/join'), headers=self.headers,
+                               json={'channel_id': 100234, 'passcode': 0, 'channel_name': '演示房间'})
+        account = htcloud.HtAccount.instances[-1]
+        self.assertIsNotNone(account.chat, '进房后应订阅房间文本')
+
+        response = await self.client.post(self.server.make_url('/api/htroom/chat'), headers=self.headers,
+                                          json={'text': '  你好，房间  '})
+        self.assertEqual(response.status, 200)
+        data = await response.json()
+        self.assertEqual(data['message']['text'], '你好，房间')
+        self.assertTrue(data['message']['self'])
+        self.assertEqual(account.sent_chat, [('你好，房间', 100234)])
+
+        state = await (await self.client.get(self.server.make_url('/api/htroom/state'))).json()
+        self.assertEqual([m['text'] for m in state['chat']['messages']], ['你好，房间'])
+        self.assertTrue(state['chat']['ready'])
+
+        response = await self.client.post(self.server.make_url('/api/htroom/chat'), headers=self.headers,
+                                          json={'text': '   '})
+        self.assertEqual(response.status, 400)
+
+        await self.client.post(self.server.make_url('/api/htroom/leave'), headers=self.headers, json={})
+        self.assertIsNone(account.chat, '退出房间应停止文本订阅')
 
     async def test_room_socket_reports_ready(self):
         await self.login()

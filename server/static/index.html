@@ -935,6 +935,25 @@ html,body{overflow-y:auto;overflow-x:hidden}
 .room-status{margin-top:10px;font-size:12px;color:var(--secondary)}
 .room-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 .room-speaking{margin-top:12px;font-size:12px;color:var(--tint);font-weight:700}
+.card.compact{padding:14px 16px}
+.card.compact .card-head{margin-bottom:0}
+.card.compact .card-kicker{display:none}
+.card.compact .card-title{font-size:14.5px;font-weight:700}
+.card.compact .account-actions{margin-top:10px;gap:8px}
+.card.compact .account-actions .primary,.card.compact .account-actions .secondary{padding:7px 12px;font-size:12px}
+.room-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.room-toolbar .secondary{padding:7px 12px;font-size:11.5px}
+.room-members[hidden]{display:none}
+.room-chat{margin-top:16px;padding-top:12px;border-top:1px solid var(--separator)}
+.room-chat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;font-weight:700;color:var(--tertiary)}
+.room-chat-log{margin-top:8px;display:grid;gap:6px;max-height:190px;overflow-y:auto}
+.chat-msg{justify-self:start;max-width:86%;padding:7px 10px;border-radius:12px;background:var(--surface-2);font-size:12.5px;line-height:1.35;overflow-wrap:anywhere}
+.chat-msg.self{justify-self:end;background:var(--tint);color:#fff}
+.chat-msg.pending{opacity:.6}
+.chat-meta{display:block;margin-bottom:2px;font-size:10px;font-weight:650;opacity:.72}
+.room-chat-form{display:flex;gap:8px;margin-top:10px}
+.room-chat-form .input{flex:1;min-width:0}
+.room-chat-form .primary{padding:9px 14px;font-size:12.5px}
 .user-list{display:grid;gap:10px;margin:16px 0}
 .user-row{display:grid;gap:11px;padding:13px 15px;border-radius:var(--radius-md);background:var(--surface-2)}
 .user-row.is-me{box-shadow:inset 0 0 0 1.5px var(--tint)}
@@ -1343,13 +1362,24 @@ html,body{overflow-y:auto;overflow-x:hidden}
       <span class="tool-safety" id="htRoomRole">成员</span>
     </div>
     <p class="room-status" id="htRoomStatus">已进入房间</p>
-    <div class="room-members" id="htRoomMembers"></div>
-    <p class="room-speaking" id="htRoomSpeaking" role="status" hidden></p>
-    <button class="room-ptt" id="htRoomPtt" type="button">按住讲话 · PTT</button>
-    <div class="room-actions">
-      <button class="secondary" type="button" id="htMembersRefresh">刷新成员</button>
+    <div class="room-toolbar">
+      <button class="secondary" type="button" id="htMembersToggle" aria-expanded="false">在线成员 0</button>
       <button class="secondary" type="button" id="htLeaveBtn">退出房间</button>
     </div>
+    <div class="room-members" id="htRoomMembers" hidden></div>
+    <p class="room-speaking" id="htRoomSpeaking" role="status" hidden></p>
+    <button class="room-ptt" id="htRoomPtt" type="button">按住讲话 · PTT</button>
+    <section class="room-chat" aria-label="房间文字">
+      <div class="room-chat-head">
+        <span>房间文字</span>
+        <span id="htChatState">未连接</span>
+      </div>
+      <div class="room-chat-log" id="htChatLog" role="log" aria-live="polite"></div>
+      <form class="room-chat-form" id="htChatForm">
+        <input class="input" id="htChatText" type="text" maxlength="500" placeholder="给房间里发文字…" autocomplete="off">
+        <button class="primary" type="submit" id="htChatSend">发送</button>
+      </form>
+    </section>
   </article>
   </section>
 
@@ -4152,6 +4182,8 @@ loadIdentity().then(identity=>{
   let state = null;
   let channels = [];
   let busy = false;
+  let membersOpen = false;
+  const chatSeen = new Set();
   window.htSocket = null;
   window.htRoomHeld = false;
 
@@ -4202,9 +4234,76 @@ loadIdentity().then(identity=>{
     });
   }
 
+  function chatRow(message){
+    const row = document.createElement('div');
+    row.className = 'chat-msg' + (message.self ? ' self' : '');
+    const meta = document.createElement('span');
+    meta.className = 'chat-meta';
+    const when = message.at ? new Date(message.at * 1000) : null;
+    meta.textContent = (message.name || '房间成员') + (when ? ' · ' + when.toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'}) : '');
+    const body = document.createElement('span');
+    body.textContent = message.text || '';
+    row.append(meta, body);
+    return row;
+  }
+
+  function chatKey(message){
+    return [message.uid, message.at, message.text].join('|');
+  }
+
+  function appendChat(message, scroll){
+    const log = $id('htChatLog');
+    if(!log) return;
+    const key = chatKey(message);
+    if(chatSeen.has(key)) return;
+    chatSeen.add(key);
+    log.append(chatRow(message));
+    while(log.children.length > 120) log.firstElementChild.remove();
+    if(scroll !== false) log.scrollTop = log.scrollHeight;
+  }
+
+  function renderChat(){
+    const room = (state && state.room) || {};
+    const chat = (state && state.chat) || {};
+    const log = $id('htChatLog');
+    log.innerHTML = '';
+    chatSeen.clear();
+    (chat.messages || []).forEach(message => appendChat(message, false));
+    const head = $id('htChatState');
+    if(!room.joined) head.textContent = '';
+    else if(chat.error) head.textContent = '文本通道异常';
+    else head.textContent = chat.ready ? '已连接' : '连接中…';
+    log.scrollTop = log.scrollHeight;
+  }
+
+  async function sendChat(text){
+    const value = String(text || '').trim();
+    if(!value) return false;
+    if(!state?.room?.joined){ fail('请先进入房间'); return false; }
+    const button = $id('htChatSend');
+    button.disabled = true;
+    try{
+      const data = await api('/api/htroom/chat', {method:'POST', body:JSON.stringify({text:value})});
+      if(data.message){
+        if(!state.chat) state.chat = {messages:[]};
+        state.chat.messages = (state.chat.messages || []).concat([data.message]);
+        appendChat(data.message);
+      }
+      $id('htChatText').value = '';
+      fail('');
+      return true;
+    }catch(error){
+      fail(error.message);
+      return false;
+    }finally{
+      button.disabled = false;
+    }
+  }
+
   function render(){
     if(!state) return;
     const login = state.login || {}, room = state.room || {}, remember = state.remember || {};
+    $id('htLoginCard').classList.toggle('compact', !!login.logged_in);
     $id('htAccountBadge').textContent = login.logged_in ? (login.name || login.username) : '未登录';
     $id('htLoginFields').hidden = !!login.logged_in;
     $id('htLoginHint').hidden = !!login.logged_in;
@@ -4227,9 +4326,15 @@ loadIdentity().then(identity=>{
       $id('htRoomName').textContent = room.name || ('房间 ' + room.id);
       $id('htRoomRole').textContent = room.owner ? '台长' : '成员';
       $id('htRoomStatus').textContent = '房间 ID ' + room.id + ' · 成员 ' + (room.members || []).length + ' 人' + (room.bit_rates ? ' · 语音码率 ' + Math.round(room.bit_rates / 1000) + ' kbps' : '');
+      const members = room.members || [];
       const box = $id('htRoomMembers');
+      box.hidden = !membersOpen;
       box.innerHTML = '';
-      (room.members || []).forEach(member => box.append(memberChip(member)));
+      if(membersOpen) members.forEach(member => box.append(memberChip(member)));
+      const toggle = $id('htMembersToggle');
+      toggle.textContent = (membersOpen ? '收起成员' : '在线成员 ' + members.length);
+      toggle.setAttribute('aria-expanded', String(membersOpen));
+      renderChat();
       const allowed = typeof canPtt === 'function' ? canPtt() : true;
       const button = $id('htRoomPtt');
       button.disabled = !allowed;
@@ -4332,6 +4437,9 @@ loadIdentity().then(identity=>{
       state = await api('/api/htroom/leave', {method:'POST', body:'{}'});
       render();
       $id('htRoomSpeaking').hidden = true;
+      $id('htChatLog').innerHTML = '';
+      chatSeen.clear();
+      $id('htChatState').textContent = '';
       if(typeof message === 'function') message('已退出 HT 房间');
     }catch(error){ fail(error.message); }
     finally{ busy = false; }
@@ -4360,6 +4468,9 @@ loadIdentity().then(identity=>{
         }else{
           label.hidden = true;
         }
+      }else if(data.type === 'room_chat'){
+        if(state && state.chat) state.chat.messages = (state.chat.messages || []).concat([data.message]);
+        appendChat(data.message);
       }else if(data.type === 'room_state'){
         if(state) state.room = data.room;
         render();
@@ -4416,7 +4527,15 @@ loadIdentity().then(identity=>{
   $id('htRoomQuery').onkeydown = event => { if(event.key === 'Enter'){ event.preventDefault(); loadChannels($id('htRoomQuery').value.trim()); } };
   $id('htJoinBtn').onclick = () => joinRoom(0, '');
   $id('htLeaveBtn').onclick = leave;
-  $id('htMembersRefresh').onclick = refreshMembers;
+  $id('htMembersToggle').onclick = () => {
+    membersOpen = !membersOpen;
+    if(membersOpen) refreshMembers();
+    else render();
+  };
+  $id('htChatForm').addEventListener('submit', event => {
+    event.preventDefault();
+    sendChat($id('htChatText').value);
+  });
   $id('htPass').onkeydown = event => { if(event.key === 'Enter'){ event.preventDefault(); login(); } };
   const pttButton = $id('htRoomPtt');
   pttButton.addEventListener('pointerdown', roomPress);

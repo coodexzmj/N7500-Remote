@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import io
 import json
 import logging
@@ -132,6 +133,21 @@ def nbss_from_packet(packet):
         return {}
 
 
+TEXT_MESSAGE = 1
+GROUP_TARGET = 2
+
+
+def message_text(message):
+    """HT 文本消息体：Type=Text 时 raw 是 UTF-8 文本。"""
+    raw = bytes(message.raw or b'')
+    if int(message.type) != TEXT_MESSAGE or not raw:
+        return ''
+    try:
+        return raw.decode('utf-8')
+    except UnicodeDecodeError:
+        return ''
+
+
 def uid_from_jwt(token):
     try:
         payload = token.split('.')[1]
@@ -194,6 +210,7 @@ class HtAccount:
         self.display_name = username
         self.channel = None
         self.room = None
+        self.chat = None
         self._profiles = {}
 
     # ---- 控制面 ---------------------------------------------------------
@@ -274,6 +291,109 @@ class HtAccount:
             except Exception:
                 pass
             self.channel = None
+
+    # ---- 文本消息（IM）--------------------------------------------------
+    def open_chat(self, on_message, channel_id=0):
+        """订阅官方 IM 流：房间文本走 `IM/ReceiveMessage` 服务端流。"""
+        self.close_chat()
+        self.chat = HtChat(self, on_message, channel_id)
+        self.chat.start()
+        return self.chat
+
+    def close_chat(self):
+        chat = getattr(self, 'chat', None)
+        self.chat = None
+        if chat is not None:
+            chat.stop()
+
+    def send_chat(self, text, channel_id):
+        classes = _classes()
+        self._unary('/benshikj.IM/SendMessage',
+                    classes('SendMessageRequest')(
+                        targetType=GROUP_TARGET,
+                        target=int(channel_id),
+                        data=classes('Message')(type=TEXT_MESSAGE,
+                                                raw=str(text).encode('utf-8'))),
+                    'SendMessageResult', timeout=25)
+
+
+class HtChat:
+    """官方 IM 服务端流的读取线程；断线自动重连。"""
+
+    def __init__(self, account, on_message=None, channel_id=0):
+        self.account = account
+        self.on_message = on_message
+        self.channel_id = int(channel_id or 0)
+        self._stop = False
+        self._stream = None
+        self._thread = None
+        self.error = ''
+
+    def start(self):
+        self._thread = threading.Thread(target=self._reader, name='HtChat', daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        self._stop = True
+        stream = self._stream
+        self._stream = None
+        if stream is not None:
+            with contextlib.suppress(Exception):
+                stream.cancel()
+
+    def _name_of(self, uid):
+        profile = self.account._profiles.get(uid) or {}
+        name = profile.get('nickname') or profile.get('username') or ''
+        if name or uid <= 0:
+            return name or ('用户 %d' % uid)
+        try:
+            classes = _classes()
+            result = self.account._unary('/benshikj.User/GetPublicProfile',
+                                         classes('UserPublicProfileRequest')(uid=uid, syncAt=0),
+                                         'UserPublicProfileResult', timeout=15)
+            if result.HasField('data'):
+                profile = {'uid': uid,
+                           'username': str(result.data.username or ''),
+                           'nickname': str(result.data.nickname or '')}
+                self.account._profiles[uid] = profile
+                return profile['nickname'] or profile['username'] or ('用户 %d' % uid)
+        except Exception as exc:
+            LOG.debug('HT 文本发送者资料读取失败 uid=%s: %s', uid, exc)
+        return '用户 %d' % uid
+
+    def _reader(self):
+        classes = _classes()
+        while not self._stop:
+            try:
+                request = classes('ReceiveMessageRequest')()
+                stream = self.account.channel.stream_stream(
+                    '/benshikj.IM/ReceiveMessage',
+                    request_serializer=lambda message: message.SerializeToString(),
+                    response_deserializer=classes('ReceiveMessageResult').FromString)
+                self._stream = stream
+                for result in stream(iter([request]), metadata=metadata(self.account.token)):
+                    if self._stop:
+                        break
+                    target = int(result.target)
+                    if self.channel_id and int(result.targetType) == GROUP_TARGET and target != self.channel_id:
+                        continue
+                    text = message_text(result.data)
+                    if not text:
+                        continue
+                    uid = int(result.source)
+                    row = {'uid': uid, 'name': self._name_of(uid), 'text': text,
+                           'target': target, 'at': time.time(),
+                           'self': uid == int(self.account.uid)}
+                    if self.on_message is not None:
+                        with contextlib.suppress(Exception):
+                            self.on_message(row)
+            except Exception as exc:
+                if not self._stop:
+                    self.error = str(exc)
+                    LOG.warning('HT 文本接收中断：%s', exc)
+            if self._stop:
+                break
+            time.sleep(2.0)
 
 
 class HtRoom:
