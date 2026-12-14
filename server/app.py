@@ -14,18 +14,19 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web, WSMsgType
 from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, empty_channel, patch_channel_power, patch_channel_settings, patch_dual_watch, patch_selected_vfo, patch_channel_slot, patch_squelch_level, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, patch_watch_channel, UNSET, END, p
-from audio import SbcDecoder, SbcEncoder, Recorder, RATE, uplink_pcm, export_wav
+from audio import SbcDecoder, SbcEncoder, Recorder, RATE, uplink_pcm, export_wav, export_opus
 from transcribe import Transcriber
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
 from signal_monitor import SignalMonitor
 from tailscale_manager import TailscaleManager
 from morse import morse_for_recording
+import htcloud
 from auth import (UserStore, Sessions, permissions_of, valid_name, valid_password,
                   PERMISSION_LABELS, MIN_PASSWORD, MAX_PASSWORD, SESSION_TTL)
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.4.4-n1'
+SERVER_VERSION = '0.4.5-n1'
 
 
 
@@ -1227,6 +1228,9 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         return response
 
     async def logout(request):
+        account = ht_accounts.pop(ht_sid(request), None)
+        if account is not None:
+            account.close()
         sessions.close(request.cookies.get('session', ''))
         response = web.json_response({'ok': True})
         response.del_cookie('session')
@@ -1235,6 +1239,245 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
 
     async def whoami(request):
         return web.json_response(identify(authenticated(request)), headers={'Cache-Control': 'no-store'})
+
+    # ---- HT 云端房间（官方 gRPC + UDP RTP 协议适配） ----------------------
+    ht_accounts = {}          # 会话 cookie -> HtAccount
+    ht_listeners = set()      # 打开着房间语音通道的浏览器
+
+    def ht_remember_path():
+        return data_path / 'htroom.json'
+
+    def ht_remember():
+        try:
+            data = json.loads(ht_remember_path().read_text(encoding='utf-8'))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def ht_remember_save(patch):
+        data = ht_remember()
+        data.update({key: value for key, value in patch.items() if value is not None})
+        try:
+            path = ht_remember_path()
+            path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8', newline='\n')
+            with contextlib.suppress(OSError):
+                os.chmod(path, 0o600)
+        except OSError as exc:
+            LOG.warning('房间记忆写入失败：%s', exc)
+
+    def ht_sid(request):
+        return request.cookies.get('session', '')
+
+    def ht_account(request):
+        account = ht_accounts.get(ht_sid(request))
+        if account is None:
+            raise web.HTTPUnauthorized(text='请先登录 HT 账号')
+        return account
+
+    async def ht_room_audio(pcm):
+        # 房间语音走和电台一样的播放链路：32 kHz PCM -> μ-law 16 kHz -> 浏览器
+        await radio.queue_playback(pcm)
+
+    async def ht_room_event(event):
+        payload = dict(event, type=event.get('type', 'room_voice'))
+        for ws in list(ht_listeners):
+            with contextlib.suppress(ConnectionError, RuntimeError):
+                await ws.send_json(payload)
+
+    def ht_room_state(account):
+        room = account.room if account is not None else None
+        return {
+            'available': htcloud.available(),
+            'login': {
+                'logged_in': account is not None,
+                'username': account.username if account else '',
+                'name': account.display_name if account else '',
+                'uid': account.uid if account else 0,
+            },
+            'room': {
+                'joined': bool(room),
+                'id': room.channel_id if room else 0,
+                'name': room.channel_name if room else '',
+                'owner': bool(room.is_owner) if room else False,
+                'members': room.members if room else [],
+                'bit_rates': room.bit_rates if room else 0,
+            },
+            'remember': ht_remember(),
+        }
+
+    async def ht_state(request):
+        authenticated(request)
+        return web.json_response(ht_room_state(ht_accounts.get(ht_sid(request))),
+                                 headers={'Cache-Control': 'no-store'})
+
+    async def ht_login(request):
+        origin(request)
+        authenticated(request)
+        if not htcloud.available():
+            raise web.HTTPServiceUnavailable(text='房间功能缺少依赖：%s' % (htcloud.IMPORT_ERROR or '未知'))
+        data = await read_json(request)
+        username = str(data.get('username', '')).strip()
+        password = str(data.get('password', ''))
+        if not username or not password:
+            raise web.HTTPBadRequest(text='请输入 HT 用户名和密码')
+        key = ht_sid(request)
+        previous = ht_accounts.pop(key, None)
+        if previous is not None:
+            previous.close()
+        account = htcloud.HtAccount(username)
+        try:
+            account.uid, account.display_name = await asyncio.wait_for(account.login(password), timeout=45)
+        except htcloud.HtCloudError as exc:
+            account.close()
+            raise web.HTTPUnauthorized(text=str(exc))
+        except asyncio.TimeoutError:
+            account.close()
+            raise web.HTTPGatewayTimeout(text='连接 HT 服务器超时，请重试')
+        except Exception as exc:
+            account.close()
+            LOG.warning('HT 登录失败：%s', exc)
+            raise web.HTTPBadGateway(text='连接 HT 服务器失败：%s' % exc)
+        ht_accounts[key] = account
+        ht_remember_save({'username': username} if data.get('remember') is True else {'username': ''})
+        try:
+            channels = await asyncio.wait_for(account.channels(), timeout=30)
+        except Exception as exc:
+            LOG.warning('HT 房间列表读取失败：%s', exc)
+            channels = []
+        LOG.info('HT 账号登录成功：%s（uid=%s，%s 个房间）', username, account.uid, len(channels))
+        state = ht_room_state(account)
+        state['channels'] = channels
+        return web.json_response(state, headers={'Cache-Control': 'no-store'})
+
+    async def ht_logout(request):
+        origin(request)
+        authenticated(request)
+        account = ht_accounts.pop(ht_sid(request), None)
+        if account is not None:
+            room = account.room
+            account.room = None
+            if room is not None:
+                with contextlib.suppress(Exception):
+                    await room.close()
+            account.close()
+        return web.json_response({'ok': True, **ht_room_state(None)}, headers={'Cache-Control': 'no-store'})
+
+    async def ht_channels(request):
+        authenticated(request)
+        account = ht_account(request)
+        query = (request.query.get('query') or '').strip()
+        try:
+            rows = await asyncio.wait_for(account.channels(query or None), timeout=30)
+        except asyncio.TimeoutError:
+            raise web.HTTPGatewayTimeout(text='读取房间列表超时')
+        except Exception as exc:
+            LOG.warning('HT 房间列表失败：%s', exc)
+            raise web.HTTPBadGateway(text='读取房间列表失败：%s' % exc)
+        return web.json_response({'channels': rows}, headers={'Cache-Control': 'no-store'})
+
+    async def ht_join(request):
+        origin(request)
+        authenticated(request)
+        account = ht_account(request)
+        data = await read_json(request)
+        try:
+            channel_id = int(data.get('channel_id') or 0)
+            passcode = int(data.get('passcode') or 0)
+        except (TypeError, ValueError):
+            raise web.HTTPBadRequest(text='房间 ID / 口令必须是数字')
+        if channel_id <= 0:
+            raise web.HTTPBadRequest(text='请选择房间或填写房间 ID')
+        if not 0 <= passcode <= 99999999:
+            raise web.HTTPBadRequest(text='房间口令超出范围')
+        if account.room is not None:
+            old = account.room
+            account.room = None
+            with contextlib.suppress(Exception):
+                await old.close()
+        name = str(data.get('channel_name') or '').strip() or str(channel_id)
+        room = htcloud.HtRoom(account, channel_id, name, passcode,
+                              on_audio=ht_room_audio, on_level=ht_room_event)
+        try:
+            joined = await asyncio.wait_for(room.join(), timeout=45)
+        except htcloud.HtCloudError as exc:
+            raise web.HTTPBadRequest(text=str(exc))
+        except asyncio.TimeoutError:
+            raise web.HTTPGatewayTimeout(text='进入房间超时，请重试')
+        except Exception as exc:
+            LOG.warning('加入 HT 房间失败：%s', exc)
+            raise web.HTTPBadGateway(text='加入房间失败：%s' % exc)
+        account.room = room
+        room.channel_name = joined.get('name') or name
+        ht_remember_save({'channel_id': channel_id, 'channel_name': room.channel_name})
+        LOG.info('已进入 HT 房间：%s（%s），成员 %s 人',
+                 room.channel_name, channel_id, len(room.members))
+        return web.json_response(ht_room_state(account), headers={'Cache-Control': 'no-store'})
+
+    async def ht_leave(request):
+        origin(request)
+        authenticated(request)
+        account = ht_accounts.get(ht_sid(request))
+        if account is None or account.room is None:
+            return web.json_response(ht_room_state(account), headers={'Cache-Control': 'no-store'})
+        room = account.room
+        account.room = None
+        await room.close()
+        LOG.info('已退出 HT 房间：%s', room.channel_name)
+        return web.json_response(ht_room_state(account), headers={'Cache-Control': 'no-store'})
+
+    async def ht_members(request):
+        authenticated(request)
+        account = ht_account(request)
+        if account.room is None:
+            raise web.HTTPBadRequest(text='当前没有进入房间')
+        try:
+            members = await asyncio.wait_for(account.room.refresh_members(), timeout=30)
+        except asyncio.TimeoutError:
+            raise web.HTTPGatewayTimeout(text='刷新成员超时')
+        except Exception as exc:
+            raise web.HTTPBadGateway(text='刷新成员失败：%s' % exc)
+        return web.json_response({'members': members}, headers={'Cache-Control': 'no-store'})
+
+    async def ht_room_ws(request):
+        """房间语音上行：浏览器按住 PTT 时发送 20 ms μ-law 帧。"""
+        origin(request)
+        record = authenticated(request)
+        rights = permissions_of(record)
+        account = ht_account(request)
+        ws = web.WebSocketResponse(heartbeat=10, max_msg_size=4096)
+        await ws.prepare(request)
+        ht_listeners.add(ws)
+        await ws.send_json({'type': 'room_ready',
+                            'room': ht_room_state(account)['room'],
+                            'ptt': bool(rights['ptt'])})
+        try:
+            async for msg in ws:
+                if msg.type == WSMsgType.BINARY:
+                    if not rights['ptt']:
+                        await ws.send_json({'type': 'error', 'message': '当前账号没有发射权限'})
+                        continue
+                    room = account.room
+                    if room is not None and msg.data:
+                        room.push_uplink(uplink_pcm(msg.data))
+                elif msg.type == WSMsgType.TEXT:
+                    data = json.loads(msg.data)
+                    action = data.get('type')
+                    if action == 'ping':
+                        await ws.send_json({'type': 'pong', 'sent': data.get('sent')})
+                    elif action == 'ptt_stop':
+                        room = account.room
+                        if room is not None:
+                            room._stop_transmission()
+                    elif action == 'refresh':
+                        if account.room is not None:
+                            await account.room.refresh_members()
+                            await ws.send_json({'type': 'room_state',
+                                                'room': ht_room_state(account)['room']})
+        finally:
+            ht_listeners.discard(ws)
+            with contextlib.suppress(Exception):
+                await ws.close()
+        return ws
 
     async def list_users(request):
         require(request)
@@ -1746,20 +1989,26 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     async def download(request):
         authenticated(request)
         name, file = stored_recording(request)
-        if request.query.get('format') == 'wav' and file.suffix != '.wav':
+        wanted = request.query.get('format')
+        if wanted == 'wav' and file.suffix != '.wav':
             # Playback streams the stored Opus; only an explicit export pays for WAV.
             temp = await wav_copy(file)
-            wanted = file.stem + '.wav'
             return web.FileResponse(temp, headers={
                 'Cache-Control': 'no-store',
-                'Content-Disposition': f'attachment; filename="{wanted}"',
+                'Content-Disposition': f'attachment; filename="{file.stem}.wav"',
+            })
+        if wanted == 'opus':
+            # Same story for Opus: an old WAV recording is encoded once on export.
+            target = await asyncio.to_thread(export_opus, file, radio.recorder.exports)
+            return web.FileResponse(target, headers={
+                'Cache-Control': 'no-store',
+                'Content-Type': 'audio/ogg',
+                'Content-Disposition': f'attachment; filename="{file.stem}.ogg"',
             })
         headers = {'Cache-Control': 'no-store'}
         if file.suffix == '.ogg':
             # aiohttp guesses octet-stream for .ogg, which <audio> refuses to play.
             headers['Content-Type'] = 'audio/ogg'
-        if request.query.get('format') == 'wav':
-            headers['Content-Disposition'] = f'attachment; filename="{name}"'
         return web.FileResponse(file, headers=headers)
 
     async def transcribe(request):
@@ -1858,6 +2107,14 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app.router.add_patch('/api/users/{name}', update_user)
     app.router.add_delete('/api/users/{name}', delete_user)
     app.router.add_post('/api/password', change_password)
+    app.router.add_get('/api/htroom/state', ht_state)
+    app.router.add_post('/api/htroom/login', ht_login)
+    app.router.add_post('/api/htroom/logout', ht_logout)
+    app.router.add_get('/api/htroom/channels', ht_channels)
+    app.router.add_post('/api/htroom/join', ht_join)
+    app.router.add_post('/api/htroom/leave', ht_leave)
+    app.router.add_get('/api/htroom/members', ht_members)
+    app.router.add_get('/htroom', ht_room_ws)
     app.router.add_get('/api/system', system_status)
     app.router.add_post('/api/settings/tx', update_tx)
     app.router.add_post('/api/settings/control-token', update_control_token)

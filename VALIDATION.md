@@ -5,6 +5,25 @@
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
+## 0.4.5-n1 HT 云端房间 + Opus 导出（2026-12-14）
+
+```text
+PASS: Python 119/119（新增 test_htroom.py 11 项：RTP/NBSS 往返、心跳体、控制扩展、
+      JWT uid、未登录 401、错误口令 401、房间列表与「记住账号」、进/退房间、
+      /htroom WebSocket 上报 room_ready 且 μ-law 上行转成 32 kHz PCM）
+PASS: 协议工具在 N1 实测：grpcio 1.86.0 / protobuf 7.37.0 / msgpack 1.2.4
+      （aarch64 wheel 离线安装，PyPI 直连从设备 pip 取不到版本）
+PASS: N1 上真实调用 rpc.benshikj.com:800：TLS 握手 + /benshikj.User/Login 返回
+      ErrNameOrPassword（服务端把该错误解码为「账号或密码不正确」），
+      证明 gRPC 方法名、Protobuf 描述符与 metadata 全部正确
+PASS: 浏览器验收 work/prod_room_check.cjs 9/9：页签出现「房间」、面板与登录卡片可见、
+      未登录徽标、错误账号被拒绝并留在登录卡片、无 JS 异常
+PASS: 录音「下载 Opus」：存储为 .ogg 时直接返回原文件（OggS），
+      老 .wav 录制 ?format=opus 一次性转码（新增 test_legacy_wav_recording_exports_opus）
+未闭环: 用真实 HT 账号进房间、双向语音与成员刷新需要账号配合验证
+未闭环: 房间 PTT 与电台 PTT 同时按下未做互斥压力测试（界面上已阻止同时按）
+```
+
 ## 0.4.4-n1 录音改存 Opus（2026-12-14）
 
 ```text

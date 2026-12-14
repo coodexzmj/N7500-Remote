@@ -1,0 +1,182 @@
+syntax = "proto3";
+
+package benshikj;
+
+enum StatusCode {
+  ok = 0;
+  ErrNameOrPassword = 1;
+  ErrUserHaveNoPassword = 2;
+  ErrNotLogin = 3;
+  ErrUnconfirmed = 4;
+}
+enum ActionForUser {
+  Nop = 0;
+  Delete = 1;
+  Lock = 2;
+  Logout = 3;
+}
+message UserPublicProfile {
+  int64 uid = 1;
+  string username = 2;
+  string nickname = 3;
+  bytes photo = 4;
+  int64 updateAt = 5;
+}
+message DeviceInformation {
+  string did = 1;
+}
+message UserPublicProfileRequest {
+  int64 uid = 1;
+  int64 syncAt = 2;
+}
+message UserPublicProfileResult {
+  enum Status {
+    ok = 0;
+    unchanged = 1;
+  }
+  UserPublicProfileResult.Status status = 1;
+  UserPublicProfile data = 2;
+}
+message OpenIDLoginRequest {
+  enum Type {
+    QQ = 0;
+    WeiXin = 1;
+    Apple = 2;
+    Google = 3;
+  }
+  OpenIDLoginRequest.Type type = 1;
+  string openID = 2;
+  string accessToken = 3;
+  string nickname = 4;
+}
+message LoginRequest {
+  string usernameOrEmail = 1;
+  string password = 2;
+}
+message LoginResult {
+  string accessToken = 1;
+  int64 accessTokenExpires = 2;
+  string refreshToken = 3;
+  int64 refreshTokenExpires = 4;
+  StatusCode code = 5;
+}
+message LoadProfileRequest {
+  bool loadPhoto = 1;
+  int64 syncAt = 2;
+}
+message UserProfile {
+  int64 uid = 1;
+  string username = 2;
+  string nickname = 3;
+  string email = 4;
+  bytes photo = 5;
+  int64 updateAt = 6;
+}
+message LoadProfileResult {
+  enum Status {
+    ok = 0;
+    unchanged = 1;
+  }
+  LoadProfileResult.Status status = 1;
+  UserProfile data = 2;
+}
+message UpdateProfileRequest {
+  message Update {
+  bool nickname = 1;
+  bool photo = 2;
+  }
+  UserProfile data = 1;
+  UpdateProfileRequest.Update update = 2;
+}
+message UpdateProfileResult {
+}
+message SetUserPhotoRequest {
+  bytes photo = 1;
+}
+message GetUserPhotoRequest {
+  int64 syncAt = 1;
+}
+message GetUserPhotoResult {
+  bytes photo = 1;
+}
+message LogoutResult {
+  StatusCode code = 1;
+}
+message LogoutRequest {
+  string accessToken = 1;
+  string refreshToken = 2;
+}
+message FreshAccessTokenRequest {
+  string accessToken = 1;
+  string refreshToken = 2;
+}
+message FreshAccessTokenResult {
+  string accessToken = 1;
+  int64 accessTokenExpires = 2;
+  string refreshToken = 3;
+  int64 refreshTokenExpires = 4;
+  StatusCode code = 5;
+}
+message GetUserIDsRequest {
+  int32 offset = 1;
+  int32 limit = 2;
+}
+message GetUserIDsResult {
+  repeated int64 userIDs = 1;
+}
+message DeleteUserRequest {
+  repeated int64 userIDs = 1;
+}
+message DeleteUserResult {
+}
+message GetStatusRequest {
+}
+message GetStatusResult {
+  int64 userCount = 1;
+}
+message DoActionForUsersRequest {
+  repeated ActionForUser actions = 1;
+  repeated int64 userIDs = 2;
+}
+message DoActionForUsersResult {
+}
+message UserInfo {
+  int64 uid = 1;
+  string username = 2;
+  string nickname = 3;
+}
+message GetUserInfosRequest {
+  string queryText = 1;
+  int32 offset = 2;
+  int32 limit = 3;
+}
+message GetUserInfosResult {
+  repeated UserInfo users = 1;
+}
+message GetPushMessageRequest {
+  int64 messageID = 1;
+  int32 limit = 2;
+}
+message PushMessage {
+  string messageID = 1;
+  string title = 2;
+  string message = 3;
+}
+message GetPushMessageResult {
+  repeated PushMessage messages = 1;
+}
+service User {
+  rpc GetPublicProfile (UserPublicProfileRequest) returns (UserPublicProfileResult);
+  rpc Login (LoginRequest) returns (LoginResult);
+  rpc OpenIDLogin (OpenIDLoginRequest) returns (LoginResult);
+  rpc Logout (LogoutRequest) returns (LogoutResult);
+  rpc FreshAccessToken (FreshAccessTokenRequest) returns (FreshAccessTokenResult);
+  rpc LoadProfile (LoadProfileRequest) returns (LoadProfileResult);
+  rpc UpdateProfile (UpdateProfileRequest) returns (UpdateProfileResult);
+  rpc GetUserIDs (GetUserIDsRequest) returns (GetUserIDsResult);
+  rpc GetUserInfos (GetUserInfosRequest) returns (GetUserInfosResult);
+  rpc DeleteUsers (DeleteUserRequest) returns (DeleteUserResult);
+  rpc GetStatus (GetStatusRequest) returns (GetStatusResult);
+  rpc DoActionForUsers (DoActionForUsersRequest) returns (DoActionForUsersResult);
+  rpc GetPushMessage (GetPushMessageRequest) returns (GetPushMessageResult);
+}

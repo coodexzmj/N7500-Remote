@@ -1008,6 +1008,11 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         response=await self.client.get(self.server.make_url('/recordings/'+item['name']+'?format=wav'))
         self.assertEqual(response.status,200)
         self.assertEqual((await response.read())[:4],b'RIFF','the export endpoint must hand out WAV')
+        response=await self.client.get(self.server.make_url('/recordings/'+item['name']+'?format=opus'))
+        self.assertEqual(response.status,200)
+        self.assertEqual((await response.read())[:4],b'OggS','Opus export of a stored Opus is the file itself')
+        self.assertIn('attachment',response.headers.get('Content-Disposition',''))
+        self.assertIn('.ogg',response.headers.get('Content-Disposition',''))
         seen=[]
         class FakeTranscriber:
             async def transcribe(self,path):
@@ -1022,6 +1027,21 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(path.suffix,'.wav','ASR must receive a WAV copy')
         self.assertTrue(existed)
         self.assertFalse(path.exists(),'the temporary WAV must be cleaned up')
+
+    async def test_legacy_wav_recording_exports_opus(self):
+        await self.login()
+        radio=self.app['radio']
+        name='20260101T000000-rx-deadbeef.wav'
+        target=radio.recorder.directory/name
+        with wave.open(str(target),'wb') as wav:
+            wav.setnchannels(1);wav.setsampwidth(2);wav.setframerate(RATE)
+            wav.writeframes(bytes(RATE*2))
+        response=await self.client.get(self.server.make_url('/recordings/'+name+'?format=opus'))
+        self.assertEqual(response.status,200)
+        body=await response.read()
+        self.assertEqual(body[:4],b'OggS','a legacy WAV must be encoded to Opus on export')
+        self.assertLess(len(body),RATE*2//4,'the Opus export must be far smaller than the 32 kHz WAV')
+        self.assertIn('.ogg',response.headers.get('Content-Disposition',''))
 
     async def test_system_api_shows_server_gateway_radio_and_tailscale(self):
         self.assertEqual(
@@ -1328,7 +1348,9 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('id="liveStatusGrid"',remote)
         self.assertIn('class="status-pill live-brand"',remote)
         self.assertIn('id="mode"',remote)
-        self.assertIn('grid-template-columns:repeat(5,minmax(0,1fr))',remote)
+        self.assertIn('grid-template-columns:repeat(6,minmax(0,1fr))',remote)
+        self.assertIn('id="tab-room"',remote)
+        self.assertIn('id="panel-room"',remote)
         self.assertIn('id="tab-monitor"', remote)
         self.assertIn('id="panel-monitor"', remote)
         self.assertIn('id="monitorClear"', remote)

@@ -102,6 +102,13 @@
     if (path.startsWith('/api/me')) return Promise.resolve(jsonOut(DEMO_IDENTITY));
     if (path.startsWith('/api/users')) return Promise.resolve(jsonOut({ users: DEMO_USERS, me: DEMO_IDENTITY }));
     if (path.startsWith('/api/password')) return Promise.resolve(jsonOut({ ok: true, message: '演示页不会真的改密码' }));
+    if (path.startsWith('/api/htroom/state')) return Promise.resolve(jsonOut({
+      available: false, login: { logged_in: false, username: '', name: '', uid: 0 },
+      room: { joined: false, id: 0, name: '', owner: false, members: [], bit_rates: 0 }, remember: {}
+    }));
+    if (path.startsWith('/api/htroom/')) return Promise.resolve(new Response(
+      JSON.stringify({ message: '演示页不会登录真正的 HT 账号；房间功能只在 N1 上可用' }),
+      { status: 503, headers: { 'Content-Type': 'application/json' } }));
     if (path.startsWith('/recordings/')) {
       const name = decodeURIComponent(path.split('/recordings/')[1] || '');
       const item = FAKE_RECORDINGS.find(file => file.name === name) || FAKE_RECORDINGS[0];

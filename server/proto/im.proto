@@ -1,0 +1,209 @@
+syntax = "proto3";
+
+package benshikj;
+
+import "google/protobuf/wrappers.proto";
+
+enum IdentifyType {
+  Undefined = 0;
+  UserID = 1;
+  GroupID = 2;
+}
+message GetChannelConnectionParmRequest {
+  uint64 channelID = 1;
+}
+message ChannelMemberAuth {
+  bool ban = 1;
+  bool isAdmin = 2;
+  int32 callPriority = 3;
+  int32 mini_speak_level = 4;
+}
+message RfChannelFields {
+  int32 txFreq = 1;
+  int32 rxFreq = 2;
+  int32 txSubAudio = 3;
+  int32 rxSubAudio = 4;
+  int32 bandwidth = 5;
+}
+message ChannelFields {
+  uint64 channelID = 1;
+  string name = 2;
+  int32 bitRates = 3;
+  int32 passcode = 4;
+  bool searchable = 5;
+  RfChannelFields rf = 6;
+  string location = 7;
+  int32 mini_speak_level = 8;
+}
+message GetChannelConnectionParmResult {
+  string ip = 2;
+  int32 port = 3;
+  int32 bitRates = 4;
+  ChannelMemberAuth auth = 5;
+  RfChannelFields rfCh = 6;
+}
+message UserChannel {
+  int64 ownUserId = 1;
+  uint64 channelId = 2;
+  string name = 3;
+  ChannelMemberAuth auth = 4;
+  RfChannelFields rf = 5;
+}
+message GetUserChannelsRequest {
+  int32 offset = 1;
+  int32 limit = 2;
+}
+message GetUserChannelsResult {
+  repeated UserChannel channels = 1;
+}
+message GetChannelsRequest {
+  string queryText = 1;
+  int32 offset = 2;
+  int32 limit = 3;
+}
+message IIChannel {
+  uint64 id = 1;
+  string name = 2;
+  bool hasPasscode = 3;
+  int32 userCount = 4;
+}
+message IIChannelMember {
+  int64 userID = 1;
+  bool ban = 2;
+  bool isAdmin = 3;
+  int32 callPriority = 4;
+}
+message GetChannelsResult {
+  repeated IIChannel channels = 1;
+}
+message SaveChannelRequest {
+  ChannelFields channel = 1;
+}
+message SaveChannelResult {
+  uint64 channelID = 1;
+}
+message SetChannelSpeakLevelRequest {
+  int32 channel_id = 1;
+  int32 mini_speak_level = 2;
+}
+message SetChannelSpeakLevelResult {
+}
+message JoinChannelRequest {
+  uint64 channelID = 1;
+  int32 passcode = 2;
+}
+message JoinChannelResult {
+}
+message QuitChannelRequest {
+  uint64 channelID = 1;
+}
+message QuitChannelResult {
+}
+message GetChannelRequest {
+  uint64 channelID = 1;
+}
+message GetChannelResult {
+  ChannelFields channel = 1;
+}
+message DeleteChannelRequest {
+  uint64 channelID = 1;
+}
+message DeleteChannelResult {
+}
+message GetChannelStatusRequest {
+  uint64 channelID = 1;
+  int64 updateAt = 2;
+}
+message GetChannelStatusResult {
+  repeated int64 onlineUser = 1;
+  int64 updateAt = 2;
+}
+message GetChannelMembersRequest {
+  uint64 channelID = 1;
+}
+message GetChannelMembersResult {
+  int64 ownUserID = 1;
+  repeated IIChannelMember members = 2;
+}
+message RemoveUserFromChannelRequest {
+  uint64 channelID = 1;
+  int64 userID = 2;
+}
+message RemoveUserFromChannelResult {
+}
+message SetChannelMemberAuthRequest {
+  uint64 channelID = 1;
+  int64 userID = 2;
+  google.protobuf.BoolValue ban = 3;
+  google.protobuf.BoolValue isAdmin = 4;
+  google.protobuf.Int32Value callPriority = 5;
+}
+message SetChannelMemberAuthResult {
+}
+message ServerLocation {
+  string id = 1;
+  string name = 2;
+}
+message GetServerLocationsRequest {
+}
+message GetServerLocationsResult {
+  repeated ServerLocation locations = 1;
+}
+message GetImUrlRequest {
+}
+message GetImUrlResult {
+  string url = 1;
+  string hostnameOverride = 2;
+}
+message UserStatus {
+  int64 userID = 1;
+  bool online = 2;
+}
+message Message {
+  enum Type {
+    Undefined = 0;
+    Text = 1;
+    Photo = 2;
+    AFSK = 3;
+  }
+  Message.Type type = 1;
+  bytes raw = 2;
+  UserStatus userStatus = 3;
+}
+message SendMessageRequest {
+  IdentifyType targetType = 1;
+  int64 target = 2;
+  Message data = 3;
+}
+message SendMessageResult {
+}
+message ReceiveMessageRequest {
+}
+message ReceiveMessageResult {
+  IdentifyType sourceType = 1;
+  int64 source = 2;
+  IdentifyType targetType = 3;
+  int64 target = 4;
+  Message data = 5;
+}
+service IHT {
+  rpc GetChannels (GetChannelsRequest) returns (GetChannelsResult);
+  rpc GetUserChannels (GetUserChannelsRequest) returns (GetUserChannelsResult);
+  rpc GetChannelConnectionParm (GetChannelConnectionParmRequest) returns (GetChannelConnectionParmResult);
+  rpc SaveChannel (SaveChannelRequest) returns (SaveChannelResult);
+  rpc SetChannelSpeakLevel (SetChannelSpeakLevelRequest) returns (SetChannelSpeakLevelResult);
+  rpc DeleteChannel (DeleteChannelRequest) returns (DeleteChannelResult);
+  rpc JoinChannel (JoinChannelRequest) returns (JoinChannelResult);
+  rpc QuitChannel (QuitChannelRequest) returns (QuitChannelResult);
+  rpc GetChannel (GetChannelRequest) returns (GetChannelResult);
+  rpc GetChannelStatus (GetChannelStatusRequest) returns (GetChannelStatusResult);
+  rpc GetChannelMembers (GetChannelMembersRequest) returns (GetChannelMembersResult);
+  rpc SetChannelMemberAuth (SetChannelMemberAuthRequest) returns (SetChannelMemberAuthResult);
+  rpc RemoveUserFromChannel (RemoveUserFromChannelRequest) returns (RemoveUserFromChannelResult);
+  rpc GetServerLocations (GetServerLocationsRequest) returns (GetServerLocationsResult);
+  rpc GetImUrl (GetImUrlRequest) returns (GetImUrlResult);
+}
+service IM {
+  rpc SendMessage (SendMessageRequest) returns (SendMessageResult);
+  rpc ReceiveMessage (stream ReceiveMessageRequest) returns (stream ReceiveMessageResult);
+}

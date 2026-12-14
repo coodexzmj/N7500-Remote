@@ -1,0 +1,550 @@
+"""HT 官方云端房间（频道）客户端。
+
+协议来自官方 `com.benshikj.ht` 2.9.2.1：账号与控制面是 TLS gRPC + Protobuf
+（`rpc.benshikj.com:800`），语音是 UDP RTP（payload type 96，Opus 48 kHz），
+RTP 扩展里用 MessagePack 携带 NBSS 成员信息。
+
+这里只做协议适配：登录、列房间、进/退房间、房间语音收发。不绕过登录、房间口令
+或服务端权限；账号只保存在内存里，不落盘。
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import io
+import json
+import logging
+import random
+import socket
+import struct
+import threading
+import time
+from pathlib import Path
+
+LOG = logging.getLogger('n7500')
+
+HOST = 'rpc.benshikj.com:800'
+USER_AGENT = 'com.benshikj.ht/2.9.2.1'
+LOCALE = 'zh'
+HEARTBEAT_SECONDS = 25
+# 官方心跳体里的 I 字段是 25*2+8=58
+HEARTBEAT_FIELD = HEARTBEAT_SECONDS * 2 + 8
+TX_STOP_AFTER = 0.45
+PROTO_DIR = Path(__file__).with_name('proto')
+
+# 这些房间（频道）是官方协议里的概念；本模块不缓存账号与口令。
+try:  # grpc 在设备上可能尚未安装，缺依赖时只让房间功能不可用
+    import grpc
+    import msgpack
+    from google.protobuf import descriptor_pool, message_factory, wrappers_pb2
+    IMPORT_ERROR = None
+except Exception as exc:  # pragma: no cover - 依赖缺失分支
+    grpc = None
+    msgpack = None
+    IMPORT_ERROR = str(exc)
+
+
+class HtCloudError(RuntimeError):
+    """给界面看的房间错误。"""
+
+
+def available():
+    return IMPORT_ERROR is None
+
+
+def _classes():
+    """从 APK 恢复的 FileDescriptorProto 动态构造消息类。"""
+    pool = descriptor_pool.Default()
+    try:
+        pool.FindFileByName('google/protobuf/wrappers.proto')
+    except KeyError:
+        pool.AddSerializedFile(wrappers_pb2.DESCRIPTOR.serialized_pb)
+    for name in ('um.proto.bin', 'im.proto.bin'):
+        path = PROTO_DIR / name
+        if not path.is_file():
+            raise HtCloudError('缺少协议描述文件 %s' % name)
+        try:
+            pool.FindFileByName(name.replace('.bin', ''))
+        except KeyError:
+            pool.AddSerializedFile(path.read_bytes())
+    return lambda name: message_factory.GetMessageClass(pool.FindMessageTypeByName('benshikj.' + name))
+
+
+def metadata(token=None):
+    md = [('hl', LOCALE), ('user_agent', USER_AGENT)]
+    if token:
+        md.append(('access_token', token))
+    return tuple(md)
+
+
+def heartbeat_packet(user_id):
+    return b'\x00' + msgpack.packb({'I': HEARTBEAT_FIELD, 'U': user_id, 'V': 0}, use_bin_type=True)
+
+
+def nbss_extension(nbss):
+    payload = msgpack.packb(nbss, use_bin_type=True)
+    words = (len(payload) + 3) // 4
+    return struct.pack('!HH', 4, words) + payload + b'\x00' * (words * 4 - len(payload))
+
+
+def control_extension(code):
+    return struct.pack('!HHI', 3, 1, code & 0xFFFFFFFF)
+
+
+def rtp_packet(seq, timestamp, ssrc, payload, extension=None):
+    x = 1 if extension else 0
+    header = struct.pack('!BBHII', 0x80 | (x << 4), 96, seq & 0xFFFF,
+                         timestamp & 0xFFFFFFFF, ssrc & 0xFFFFFFFF)
+    return header + (extension or b'') + payload
+
+
+def rtp_extension(packet):
+    if len(packet) < 12 or (packet[0] >> 6) != 2:
+        return None
+    offset = 12 + (packet[0] & 0x0F) * 4
+    if not ((packet[0] >> 4) & 1) or len(packet) < offset + 4:
+        return None
+    words = struct.unpack('!H', packet[offset + 2:offset + 4])[0]
+    end = offset + 4 + words * 4
+    return packet[offset:end] if end <= len(packet) else None
+
+
+def rtp_payload(packet):
+    extension = rtp_extension(packet)
+    if extension is None:
+        if len(packet) < 12 or (packet[0] >> 6) != 2:
+            return None
+        offset = 12 + (packet[0] & 0x0F) * 4
+    else:
+        offset = packet.index(extension) + len(extension)
+    return packet[offset:] if offset <= len(packet) else None
+
+
+def nbss_from_packet(packet):
+    extension = rtp_extension(packet)
+    if not extension or len(extension) < 4:
+        return {}
+    if struct.unpack('!H', extension[:2])[0] != 4:
+        return {}
+    try:
+        return msgpack.Unpacker(io.BytesIO(extension[4:]), raw=False).unpack()
+    except Exception:
+        return {}
+
+
+def uid_from_jwt(token):
+    try:
+        payload = token.split('.')[1]
+        payload += '=' * (-len(payload) % 4)
+        data = json.loads(base64.urlsafe_b64decode(payload))
+        for key in ('uid', 'userID', 'userId', 'sub', 'id'):
+            if data.get(key) is not None:
+                return int(data[key])
+    except Exception:
+        pass
+    return 0
+
+
+class _Downmix:
+    """Opus 48 kHz 立体声/单声道 → 32 kHz 单声道 s16，供浏览器播放链路使用。"""
+
+    def __init__(self, rate=32000):
+        self.resampler = None
+        self.rate = rate
+
+    def convert(self, frame):
+        import av
+        import numpy as np
+        arr = frame.to_ndarray()
+        channels = int(getattr(frame.layout, 'nb_channels', 1) or 1)
+        if arr.dtype != np.int16:
+            arr = np.clip(arr.astype(np.float64) * 32767.0, -32768, 32767)
+        if channels > 1:
+            mono = arr.mean(axis=0) if (arr.ndim == 2 and arr.shape[0] == channels) else arr.reshape(-1, channels).mean(axis=1)
+        else:
+            mono = arr.reshape(-1)
+        pcm16 = np.rint(np.clip(mono, -32768, 32767)).astype(np.int16)
+        source_rate = int(getattr(frame, 'sample_rate', 0) or 48000)
+        if source_rate == self.rate:
+            return pcm16.tobytes()
+        if self.resampler is None:
+            self.resampler = av.AudioResampler(format='s16', layout='mono', rate=self.rate, frame_size=1024)
+        out = bytearray()
+        for chunk in self.resampler.resample(_frame(pcm16, source_rate)):
+            out.extend(bytes(chunk.planes[0])[:chunk.samples * 2])
+        return bytes(out)
+
+
+def _frame(pcm16, rate):
+    import av
+    frame = av.AudioFrame(format='s16', layout='mono', samples=len(pcm16) // 2)
+    frame.sample_rate = rate
+    frame.planes[0].update(pcm16)
+    return frame
+
+
+class HtAccount:
+    """一次 HT 账号登录：登录、列房间、进房间。"""
+
+    def __init__(self, username):
+        self.username = username
+        self.token = ''
+        self.uid = 0
+        self.display_name = username
+        self.channel = None
+        self.room = None
+        self._profiles = {}
+
+    # ---- 控制面 ---------------------------------------------------------
+    def _unary(self, path, request, response_name, timeout=60):
+        factory = _classes()
+        response_type = factory(response_name)
+        method = self.channel.unary_unary(
+            path,
+            request_serializer=lambda message: message.SerializeToString(),
+            response_deserializer=response_type.FromString)
+        return method(request, metadata=metadata(self.token), timeout=timeout)
+
+    def _login_sync(self, password):
+        classes = _classes()
+        self.channel = grpc.secure_channel(HOST, grpc.ssl_channel_credentials())
+        grpc.channel_ready_future(self.channel).result(timeout=15)
+        login = self._unary('/benshikj.User/Login',
+                            classes('LoginRequest')(usernameOrEmail=self.username, password=password),
+                            'LoginResult')
+        if not login.accessToken:
+            code = getattr(login, 'code', 0)
+            raise HtCloudError('账号或密码不正确' if code == 1 else '登录失败（服务器未返回令牌）')
+        self.token = login.accessToken
+        self.uid = uid_from_jwt(self.token)
+        try:
+            profile = self._unary('/benshikj.User/LoadProfile',
+                                  classes('LoadProfileRequest')(loadPhoto=False),
+                                  'LoadProfileResult', timeout=30)
+            if profile.HasField('data'):
+                data = profile.data
+                if data.uid:
+                    self.uid = int(data.uid)
+                name = (data.nickname or data.username or '').strip()
+                if name:
+                    self.display_name = name
+                self._profiles[self.uid] = {'uid': self.uid,
+                                            'username': str(data.username or self.username),
+                                            'nickname': str(data.nickname or name)}
+        except Exception as exc:
+            LOG.warning('HT 账号资料读取失败：%s', exc)
+        return login
+
+    async def login(self, password):
+        await asyncio.to_thread(self._login_sync, password)
+        return self.uid, self.display_name
+
+    def _channels_sync(self, query=None):
+        classes = _classes()
+        if query:
+            result = self._unary('/benshikj.IHT/GetChannels',
+                                 classes('GetChannelsRequest')(queryText=query, offset=0, limit=50),
+                                 'GetChannelsResult')
+            return [{'id': int(c.id), 'name': c.name, 'mine': False,
+                     'passcode': bool(c.hasPasscode), 'users': int(c.userCount)} for c in result.channels]
+        result = self._unary('/benshikj.IHT/GetUserChannels',
+                             classes('GetUserChannelsRequest')(offset=0, limit=100),
+                             'GetUserChannelsResult')
+        return [{'id': int(c.channelId), 'name': c.name, 'mine': True,
+                 'passcode': False, 'users': 0} for c in result.channels]
+
+    async def channels(self, query=None):
+        return await asyncio.to_thread(self._channels_sync, query)
+
+    def close(self):
+        if self.room is not None:
+            self.room._shutdown = True
+            with self.room._cond:
+                self.room._cond.notify_all()
+            if self.room.sock is not None:
+                try:
+                    self.room.sock.close()
+                except OSError:
+                    pass
+            self.room = None
+        if self.channel is not None:
+            try:
+                self.channel.close()
+            except Exception:
+                pass
+            self.channel = None
+
+
+class HtRoom:
+    """一个已加入的房间：UDP 语音收发 + 成员快照。"""
+
+    def __init__(self, account, channel_id, channel_name, passcode=0,
+                 on_audio=None, on_level=None):
+        self.account = account
+        self.channel_id = int(channel_id)
+        self.channel_name = channel_name or str(channel_id)
+        self.passcode = int(passcode or 0)
+        self.on_audio = on_audio
+        self.on_level = on_level
+        self.parm = None
+        self.remote = None
+        self.sock = None
+        self.ssrc = random.randint(1, 0x7FFFFFFF)
+        self.seq = random.randint(0, 0xFFFF)
+        self.priority = 0
+        self.encoder = None
+        self.decoder = None
+        self.downmix = _Downmix()
+        self.tx_buffer = bytearray()
+        self.tx_active = False
+        self.tx_timestamp = random.randint(0, 0xFFFFFFFF)
+        self.last_audio_at = 0.0
+        self.tx_thread = None
+        self._lock = threading.RLock()
+        self._cond = threading.Condition(self._lock)
+        self._shutdown = False
+        self._loop = None
+        self.members = []
+        self.rx_sender = ''
+        self.rx_active = False
+        self.rx_last_at = 0.0
+        self.last_heartbeat = 0.0
+        self.bit_rates = 32000
+        self.is_owner = False
+
+    # ---- 加入 / 退出 ----------------------------------------------------
+    def _join_sync(self):
+        classes = _classes()
+        try:
+            self.account._unary('/benshikj.IHT/JoinChannel',
+                                classes('JoinChannelRequest')(channelID=self.channel_id,
+                                                              passcode=self.passcode),
+                                'JoinChannelResult')
+        except Exception as exc:
+            detail = getattr(exc, 'details', lambda: str(exc))()
+            raise HtCloudError('进入房间失败：%s' % detail)
+        self.parm = self.account._unary(
+            '/benshikj.IHT/GetChannelConnectionParm',
+            classes('GetChannelConnectionParmRequest')(channelID=self.channel_id),
+            'GetChannelConnectionParmResult')
+        if not self.parm.ip or not self.parm.port:
+            raise HtCloudError('服务器没有返回语音地址')
+        self.bit_rates = int(self.parm.bitRates or 32000)
+        if self.parm.HasField('auth'):
+            self.priority = int(self.parm.auth.callPriority or 0)
+        self.remote = (self.parm.ip, int(self.parm.port))
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(('0.0.0.0', 0))
+        self.sock.settimeout(0.5)
+        self._send_heartbeat()
+        self.members = self._members_sync()
+
+    def _members_sync(self):
+        classes = _classes()
+        result = self.account._unary('/benshikj.IHT/GetChannelMembers',
+                                     classes('GetChannelMembersRequest')(channelID=self.channel_id),
+                                     'GetChannelMembersResult', timeout=30)
+        owner = int(result.ownUserID or 0)
+        self.is_owner = owner > 0 and owner == self.account.uid
+        rows = []
+        for member in result.members[:40]:
+            uid = int(member.userID)
+            profile = self.account._profiles.get(uid) or {}
+            if not profile and uid > 0:
+                profile = self._profile_sync(uid)
+            rows.append({'uid': uid,
+                         'name': profile.get('nickname') or profile.get('username') or ('用户 %d' % uid),
+                         'admin': bool(member.isAdmin),
+                         'owner': uid == owner,
+                         'self': uid == self.account.uid})
+        rows.sort(key=lambda row: (not row['owner'], not row['self'], row['name']))
+        return rows
+
+    def _profile_sync(self, uid):
+        classes = _classes()
+        try:
+            result = self.account._unary('/benshikj.User/GetPublicProfile',
+                                         classes('UserPublicProfileRequest')(uid=uid, syncAt=0),
+                                         'UserPublicProfileResult', timeout=15)
+            if result.HasField('data'):
+                data = result.data
+                profile = {'uid': uid,
+                           'username': str(data.username or ''),
+                           'nickname': str(data.nickname or '')}
+                self.account._profiles[uid] = profile
+                return profile
+        except Exception as exc:
+            LOG.debug('HT 成员资料读取失败 uid=%s: %s', uid, exc)
+        return {}
+
+    async def join(self):
+        self._loop = asyncio.get_running_loop()
+        await asyncio.to_thread(self._join_sync)
+        threading.Thread(target=self._rx_worker, name='HtRoomRx', daemon=True).start()
+        self.tx_thread = threading.Thread(target=self._tx_worker, name='HtRoomTx', daemon=True)
+        self.tx_thread.start()
+        return {'id': self.channel_id, 'name': self.channel_name, 'members': self.members,
+                'owner': self.is_owner, 'bit_rates': self.bit_rates}
+
+    async def refresh_members(self):
+        self.members = await asyncio.to_thread(self._members_sync)
+        return self.members
+
+    def _send_heartbeat(self):
+        try:
+            self.sock.sendto(heartbeat_packet(self.account.uid), self.remote)
+            self.last_heartbeat = time.monotonic()
+        except OSError as exc:
+            LOG.debug('HT 心跳发送失败：%s', exc)
+
+    def _quit_sync(self):
+        try:
+            classes = _classes()
+            self.account._unary('/benshikj.IHT/QuitChannel',
+                                classes('QuitChannelRequest')(channelID=self.channel_id),
+                                'QuitChannelResult', timeout=15)
+        except Exception as exc:
+            LOG.warning('退出 HT 房间失败：%s', exc)
+
+    # ---- 收 --------------------------------------------------------------
+    def _rx_worker(self):
+        import av
+        decoder = av.CodecContext.create('libopus', 'r')
+        while not self._shutdown:
+            now = time.monotonic()
+            if now - self.last_heartbeat >= HEARTBEAT_SECONDS:
+                self._send_heartbeat()
+            if self.rx_active and now - self.rx_last_at > 0.6:
+                self.rx_active = False
+                self.rx_sender = ''
+                self._notify({'type': 'room_voice', 'event': 'end'})
+            try:
+                data, _ = self.sock.recvfrom(65535)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            payload = rtp_payload(data)
+            if not payload:
+                continue
+            nbss = nbss_from_packet(data)
+            sender = str(nbss.get('From') or '').strip()
+            if not self.rx_active or (sender and sender != self.rx_sender):
+                self.rx_active = True
+                self.rx_sender = sender or 'HT'
+                self._notify({'type': 'room_voice', 'event': 'start', 'from': self.rx_sender})
+            self.rx_last_at = time.monotonic()
+            try:
+                for frame in decoder.decode(av.Packet(payload)):
+                    pcm = self.downmix.convert(frame)
+                    if pcm and self.on_audio is not None and self._loop is not None:
+                        asyncio.run_coroutine_threadsafe(self.on_audio(pcm), self._loop)
+            except Exception as exc:
+                LOG.debug('HT 房间音频解码失败：%s', exc)
+
+    def _notify(self, event):
+        if self.on_level is not None and self._loop is not None:
+            asyncio.run_coroutine_threadsafe(self.on_level(event), self._loop)
+
+    # ---- 发 --------------------------------------------------------------
+    def push_uplink(self, pcm32):
+        """浏览器上行 32 kHz s16 单声道 PCM。"""
+        if not pcm32 or self._shutdown:
+            return
+        if len(pcm32) % 2:
+            pcm32 = pcm32[:-1]
+        with self._cond:
+            self.last_audio_at = time.perf_counter()
+            self.tx_buffer.extend(pcm32)
+            self._cond.notify_all()
+
+    def _encode(self, pcm48):
+        import av
+        if self.encoder is None:
+            self.encoder = av.CodecContext.create('libopus', 'w')
+            self.encoder.sample_rate = 48000
+            self.encoder.layout = 'mono'
+            self.encoder.format = 's16'
+            self.encoder.bit_rate = max(8000, min(64000, int(self.bit_rates or 32000)))
+            self.encoder.open()
+        frame = _frame(pcm48, 48000)
+        return [bytes(packet) for packet in self.encoder.encode(frame)]
+
+    def _send_packet(self, payload, extension=None):
+        if self.sock is None:
+            return
+        try:
+            self.sock.sendto(rtp_packet(self.seq, self.tx_timestamp, self.ssrc, payload, extension), self.remote)
+        except OSError as exc:
+            LOG.debug('HT 房间上行发送失败：%s', exc)
+            return
+        self.seq = (self.seq + 1) & 0xFFFF
+        self.tx_timestamp = (self.tx_timestamp + 960) & 0xFFFFFFFF
+
+    def _tx_worker(self):
+        """每 20 ms 发一包，先把 32 kHz 缓冲升到 48 kHz。"""
+        import av
+        resampler = av.AudioResampler(format='s16', layout='mono', rate=48000, frame_size=960)
+        pending = bytearray()
+        next_tick = time.perf_counter()
+        while not self._shutdown:
+            with self._cond:
+                if not self.tx_buffer and len(pending) < 1920:
+                    if self.tx_active and time.perf_counter() - self.last_audio_at > TX_STOP_AFTER:
+                        self._stop_transmission()
+                    self._cond.wait(0.02)
+                    next_tick = time.perf_counter()
+                    continue
+                chunk = b''
+                if self.tx_buffer:
+                    chunk = bytes(self.tx_buffer[:1280])  # 20 ms @ 32 kHz
+                    del self.tx_buffer[:len(chunk)]
+            if chunk:
+                for out in resampler.resample(_frame(chunk, 32000)):
+                    pending.extend(bytes(out.planes[0])[:out.samples * 2])
+            while len(pending) >= 1920:
+                block = bytes(pending[:1920])
+                del pending[:1920]
+                try:
+                    packets = self._encode(block)
+                except Exception as exc:
+                    LOG.warning('HT 房间 Opus 编码失败：%s', exc)
+                    continue
+                if packets and not self.tx_active:
+                    self.tx_active = True
+                nbss = {'Uid': self.account.uid}
+                if self.priority:
+                    nbss['CallPriority'] = self.priority
+                if self.account.display_name:
+                    nbss['From'] = self.account.display_name
+                extension = nbss_extension(nbss)
+                for packet in packets:
+                    self._send_packet(packet, extension)
+                now = time.perf_counter()
+                next_tick += 0.020
+                delay = next_tick - now
+                if delay > 0:
+                    time.sleep(delay)
+                elif delay < -0.100:
+                    next_tick = now
+
+    def _stop_transmission(self):
+        if not self.tx_active:
+            return
+        self.tx_active = False
+        with self._cond:
+            self.tx_buffer.clear()
+        self._send_packet(b'', control_extension(1))
+
+    async def close(self):
+        self._stop_transmission()
+        self._shutdown = True
+        with self._cond:
+            self._cond.notify_all()
+        if self.tx_thread is not None:
+            self.tx_thread.join(timeout=1.0)
+        if self.sock is not None:
+            self.sock.close()
+            self.sock = None
+        if self.account is not None:
+            await asyncio.to_thread(self._quit_sync)

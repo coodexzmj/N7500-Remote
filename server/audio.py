@@ -199,6 +199,28 @@ class OpusWriter:
             self.container.close()
 
 
+def export_opus(path, directory):
+    """Return an Ogg/Opus path for a stored recording, transcoding legacy WAV."""
+    path = Path(path)
+    if path.suffix == RECORDING_SUFFIX:
+        return path
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / ('%s-%d.ogg' % (path.stem, time.time_ns()))
+    writer = OpusWriter(target)
+    try:
+        with av.open(str(path)) as source:
+            resampler = av.AudioResampler(format='s16', layout='mono', rate=RATE)
+            for frame in source.decode(audio=0):
+                for out in resampler.resample(frame):
+                    writer.write(bytes(out.planes[0])[:out.samples * 2])
+            for out in resampler.resample(None):
+                writer.write(bytes(out.planes[0])[:out.samples * 2])
+    finally:
+        writer.close()
+    return target
+
+
 class Recorder:
     """Separate RX/TX recordings; close every five minutes or at end of traffic."""
     def __init__(self, directory, quota_bytes=200 * 1024**2, max_files=2000):

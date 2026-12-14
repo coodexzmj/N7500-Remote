@@ -4,3 +4,7 @@ av==16.1.0
 typing_extensions==4.15.0
 sherpa-onnx==2.0.2
 vosk==0.3.45
+# HT 云端房间（官方 gRPC + UDP RTP/Opus 协议）
+grpcio==1.86.0
+protobuf==7.37.0
+msgpack==1.2.4

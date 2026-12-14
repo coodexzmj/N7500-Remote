@@ -90,7 +90,8 @@ if (-not $DryRun) {
 # 2. plan
 $defaultFiles = @(
   'app.py', 'protocol.py', 'streaming.py', 'audio.py', 'morse.py',
-  'signal_monitor.py', 'transcribe.py', 'tailscale_manager.py', 'requirements.txt',
+  'signal_monitor.py', 'transcribe.py', 'tailscale_manager.py', 'htcloud.py', 'requirements.txt',
+  'proto/im.proto', 'proto/im.proto.bin', 'proto/um.proto', 'proto/um.proto.bin',
   'static/index.html', 'static/local-webview.html', 'static/pcm-worklet.js',
   'static/natural-voice.js', 'static/demo-mock.js', 'static/simulator.html', 'static/leaflet.js', 'static/leaflet.css',
   'static/keytest.html'

@@ -2,6 +2,28 @@
 
 本项目从 `0.2.0-n1` 基线继续迭代。每个阶段使用独立小版本，便于本地回退和后续统一上传。
 
+## 0.4.5-n1 · HT 官方云端房间 + 录音可导出 Opus
+
+日期：2026-12-14
+
+- 新增「房间」页签：用 **HT 官方账号**登录，选择/搜索房间，输入房间口令进入，
+  和同一房间里的对讲机互通语音。界面按官方 APK 的流程做：登陆页 → 房间列表 →
+  房间名/口令 → 房间内 PTT；「记住账号与上次房间」写 `data/htroom.json`（0600），
+  **密码不落盘**，只在 N1 内存里。
+- 协议直接复用之前 HTCommander 已逆向的官方链路（`com.benshikj.ht` 2.9.2.1）：
+  - 控制面：`rpc.benshikj.com:800`，TLS gRPC + Protobuf，metadata 带 `access_token`；
+    `User/Login`、`IHT/GetUserChannels`、`IHT/GetChannels`、`IHT/JoinChannel`、
+    `IHT/GetChannelConnectionParm`、`IHT/GetChannelMembers`、`IHT/QuitChannel`。
+  - 语音面：UDP RTP（PT=96），Opus 48 kHz 单声道，RTP 扩展用 MessagePack 承载 NBSS；
+    心跳 `I=58,U=<uid>,V=0`，PTT 结束发空载荷 + 控制扩展 `[00 03 00 01 00 00 00 01]`。
+  - 房间语音接入现有播放链路（48 kHz → 32 kHz → μ-law 16 kHz），浏览器侧不用改播放器；
+    房间 PTT 复用现有麦克风采集（worklet 的 μ-law 帧改投房间 WS）。
+- 协议描述文件 `server/proto/{im,um}.proto[.bin]` 随代码发布，用动态 Protobuf 加载，
+  不依赖生成代码的版本。
+- N1 新增依赖：`grpcio` / `protobuf` / `msgpack`（aarch64 wheel 离线安装，见 INSTALL）。
+- 录音：新增「下载 Opus」。原格式直接给 `.ogg`；老 `.wav` 录制在导出时一次性编码成 Opus。
+  列表里的格式标签按实际容器显示，不再一律写 WAV。
+
 ## 0.4.4-n1 · 录音改存 Opus（体积降到约 1/19）
 
 日期：2026-12-14

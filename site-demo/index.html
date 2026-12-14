@@ -107,6 +107,13 @@
     if (path.startsWith('/api/me')) return Promise.resolve(jsonOut(DEMO_IDENTITY));
     if (path.startsWith('/api/users')) return Promise.resolve(jsonOut({ users: DEMO_USERS, me: DEMO_IDENTITY }));
     if (path.startsWith('/api/password')) return Promise.resolve(jsonOut({ ok: true, message: '演示页不会真的改密码' }));
+    if (path.startsWith('/api/htroom/state')) return Promise.resolve(jsonOut({
+      available: false, login: { logged_in: false, username: '', name: '', uid: 0 },
+      room: { joined: false, id: 0, name: '', owner: false, members: [], bit_rates: 0 }, remember: {}
+    }));
+    if (path.startsWith('/api/htroom/')) return Promise.resolve(new Response(
+      JSON.stringify({ message: '演示页不会登录真正的 HT 账号；房间功能只在 N1 上可用' }),
+      { status: 503, headers: { 'Content-Type': 'application/json' } }));
     if (path.startsWith('/recordings/')) {
       const name = decodeURIComponent(path.split('/recordings/')[1] || '');
       const item = FAKE_RECORDINGS.find(file => file.name === name) || FAKE_RECORDINGS[0];
@@ -719,7 +726,7 @@ body::before{display:none}
 
 .app-tabbar{
   position:relative;top:0;z-index:18;width:min(760px,100%);margin:0 auto 22px;
-  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:4px;
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;padding:4px;
   border:1px solid var(--separator);border-radius:19px;
   background:var(--surface);backdrop-filter:blur(28px) saturate(175%);
   -webkit-backdrop-filter:blur(28px) saturate(175%);
@@ -1163,6 +1170,29 @@ html,body{overflow-y:auto;overflow-x:hidden}
 .account-actions button{padding:10px 16px}
 .account-form{margin-top:16px;padding-top:6px;border-top:1px solid var(--separator)}
 .account-form .primary{margin-top:14px}
+.room-search{display:flex;gap:8px;margin-top:14px}
+.room-search .input{flex:1;min-width:0}
+.room-list{display:grid;gap:8px;margin-top:14px}
+.room-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--separator);border-radius:12px;background:var(--surface-2)}
+.room-row .grow{display:grid;gap:2px;min-width:0;flex:1}
+.room-row strong{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.room-row small{font-size:10.5px;color:var(--tertiary);font-weight:600}
+.room-row .secondary{padding:7px 12px;font-size:11.5px}
+.room-empty{margin-top:14px;font-size:12px;color:var(--tertiary)}
+.room-join{margin-top:16px;padding-top:14px;border-top:1px solid var(--separator)}
+.room-join .primary{margin-top:14px}
+.remember-row{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:12px;color:var(--secondary)}
+.room-members{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.room-member{padding:5px 9px;border-radius:9px;background:var(--surface-2);color:var(--secondary);font-size:11.5px;font-weight:650}
+.room-member.self{background:var(--tint);color:#fff}
+.room-member.owner{box-shadow:0 0 0 1px var(--tint) inset}
+.room-member.speaking{background:#34c759;color:#fff}
+.room-ptt{width:100%;margin-top:18px;padding:18px;border-radius:16px;background:var(--tint);color:#fff;font-size:16px;font-weight:750;touch-action:none}
+.room-ptt.on{background:#d70015}
+.room-ptt[disabled]{opacity:.45}
+.room-status{margin-top:10px;font-size:12px;color:var(--secondary)}
+.room-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.room-speaking{margin-top:12px;font-size:12px;color:var(--tint);font-weight:700}
 .user-list{display:grid;gap:10px;margin:16px 0}
 .user-row{display:grid;gap:11px;padding:13px 15px;border-radius:var(--radius-md);background:var(--surface-2)}
 .user-row.is-me{box-shadow:inset 0 0 0 1.5px var(--tint)}
@@ -1347,6 +1377,10 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
     <button class="app-tab" id="tab-recording" type="button" role="tab" data-tab="recording" aria-selected="false" aria-controls="panel-recording" tabindex="-1">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 5.5h8a3.5 3.5 0 0 1 0 7H10l-3.5 3v-3H6.5a3.5 3.5 0 0 1 0-7Z"/><path d="M13.5 11.5h4a3 3 0 0 1 3 3v1.5a3 3 0 0 1-3 3h-1v2l-3-2h-1"/></svg>
       <span>录音</span>
+    </button>
+    <button class="app-tab" id="tab-room" type="button" role="tab" data-tab="room" aria-selected="false" aria-controls="panel-room" tabindex="-1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 6.5a2.8 2.8 0 0 1 0 5.4"/><path d="M18 19a4.4 4.4 0 0 0-2.2-3.8"/></svg>
+      <span>房间</span>
     </button>
     <button class="app-tab" id="tab-status" type="button" role="tab" data-tab="status" aria-selected="false" aria-controls="panel-status" tabindex="-1">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
@@ -1639,6 +1673,63 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
           <strong id="recordingEmptyTitle">暂无已完成录音</strong>
           <p id="recordingEmptyText">暂无录音。完成一次接收或发射后，这里会自动更新。</p>
         </div>
+  </article>
+  </section>
+
+  <section class="tab-panel room-panel" id="panel-room" role="tabpanel" aria-labelledby="tab-room" hidden>
+  <article class="card" id="htLoginCard">
+    <div class="card-head">
+      <div><div class="card-kicker">HT Cloud</div><h2 class="card-title">HT 房间</h2></div>
+      <span class="tool-safety" id="htAccountBadge">未登录</span>
+    </div>
+    <p class="muted" id="htLoginHint">用你的 HT 账号登录，就能进入官方云端房间，和同一房间里的对讲机互通语音。账号密码只留在 N1 内存里，刷新页面后需重新登录。</p>
+    <div class="fields" id="htLoginFields">
+      <div class="field-group"><label for="htUser">HT 用户名 / 邮箱</label><input class="input" id="htUser" type="text" autocomplete="username" autocapitalize="off" spellcheck="false"></div>
+      <div class="field-group"><label for="htPass">HT 密码</label><input class="input" id="htPass" type="password" autocomplete="current-password"></div>
+    </div>
+    <label class="remember-row" for="htRemember"><input type="checkbox" id="htRemember"> 记住账号与上次房间</label>
+    <div class="account-actions">
+      <button class="primary" type="button" id="htLoginBtn">登录 HT</button>
+      <button class="secondary" type="button" id="htLogoutBtn" hidden>退出 HT 账号</button>
+      <button class="secondary" type="button" id="htRefreshBtn" hidden>刷新房间</button>
+    </div>
+    <p class="error" id="htError" role="alert"></p>
+    <p class="fine" id="htAccountLine" hidden></p>
+  </article>
+
+  <article class="card" id="htRoomsCard" hidden>
+    <div class="card-head">
+      <div><div class="card-kicker">Rooms</div><h2 class="card-title">选择房间</h2></div>
+      <span class="tool-safety" id="htRoomCount">0 个</span>
+    </div>
+    <div class="room-search">
+      <input class="input" id="htRoomQuery" type="search" placeholder="搜索房间名称或 ID" autocomplete="off">
+      <button class="secondary" type="button" id="htRoomSearch">搜索</button>
+    </div>
+    <div class="room-list" id="htRoomList" role="list"></div>
+    <p class="room-empty" id="htRoomEmpty" hidden>没有匹配的房间；可以直接在下面填房间 ID 进入。</p>
+    <div class="room-join">
+      <div class="fields">
+        <div class="field-group"><label for="htRoomId">房间 ID</label><input class="input" id="htRoomId" type="text" inputmode="numeric" autocomplete="off" placeholder="例如 100234"></div>
+        <div class="field-group"><label for="htPasscode">房间口令（没有就留空）</label><input class="input" id="htPasscode" type="text" inputmode="numeric" autocomplete="off"></div>
+      </div>
+      <button class="primary wide" type="button" id="htJoinBtn">进入房间</button>
+    </div>
+  </article>
+
+  <article class="card" id="htRoomCard" hidden>
+    <div class="card-head">
+      <div><div class="card-kicker">Inside</div><h2 class="card-title" id="htRoomName">房间</h2></div>
+      <span class="tool-safety" id="htRoomRole">成员</span>
+    </div>
+    <p class="room-status" id="htRoomStatus">已进入房间</p>
+    <div class="room-members" id="htRoomMembers"></div>
+    <p class="room-speaking" id="htRoomSpeaking" role="status" hidden></p>
+    <button class="room-ptt" id="htRoomPtt" type="button">按住讲话 · PTT</button>
+    <div class="room-actions">
+      <button class="secondary" type="button" id="htMembersRefresh">刷新成员</button>
+      <button class="secondary" type="button" id="htLeaveBtn">退出房间</button>
+    </div>
   </article>
   </section>
 
@@ -2852,6 +2943,13 @@ async function setupAudio({capture=false}={}){
       try{keepAlive=context.createConstantSource();keepAlive.offset.value=0;keepAlive.connect(node);keepAlive.start();}catch(error){keepAlive=null;}
       node.onprocessorerror=()=>{audioDeliveryError='手机播放线程崩溃，请重新打开网页';drawAudioInfo();};
       node.port.onmessage=({data})=>{
+        if(data.type==='pcm'&&window.htRoomHeld){
+          // 房间 PTT 期间麦克风帧改走房间通道，不再进电台链路
+          try{
+            if(window.htSocket?.readyState===1)window.htSocket.send(data.pcm);
+          }catch(error){window.htRoomRelease?.();}
+          return;
+        }
         if(data.type==='pcm'&&active&&held&&ws?.readyState===1){
           // Uplink congestion must not end a transmission on the first hiccup.
           // Keep the send queue bounded by skipping frames, and only give up
@@ -4058,6 +4156,7 @@ function recordingTime(timestamp){
   return recordingClockPart(date.getHours())+':'+recordingClockPart(date.getMinutes())+':'+recordingClockPart(date.getSeconds());
 }
 function fileSize(bytes){const value=Number(bytes)||0;return value>=1048576?(value/1048576).toFixed(1)+' MB':Math.max(1,Math.round(value/1024))+' KB';}
+function recordingFormat(name){return /\.wav$/i.test(String(name||''))?'WAV':'Opus';}
 function recordingDuration(meta){
   const total=Math.max(1,Math.round(Number(meta?.durationSeconds)||0)),hours=Math.floor(total/3600),minutes=Math.floor(total%3600/60),seconds=total%60;
   return hours?hours+':'+recordingClockPart(minutes)+':'+recordingClockPart(seconds):minutes+':'+recordingClockPart(seconds);
@@ -4159,17 +4258,19 @@ function createRecordingMessage(meta){
   play.setAttribute('aria-label','播放'+(direction?.title||'录音')+' '+(meta.sourceLabel||'来源未记录')+' '+recordingTime(meta.timestamp)+'，'+fileSize(meta.size));
   play.append(playIcon,playText);player.append(play);play.onclick=()=>startRecordingPlayback(meta,row);
   const footer=document.createElement('div'),detail=document.createElement('span'),actions=document.createElement('div'),more=document.createElement('button'),menu=document.createElement('div');
-  footer.className='voice-footer';detail.className='voice-meta';detail.textContent='WAV · '+fileSize(meta.size)+' · '+recordingDuration(meta)+' · '+(meta.sourceLabel||'来源未记录');
+  footer.className='voice-footer';detail.className='voice-meta';detail.textContent=recordingFormat(meta.name)+' · '+fileSize(meta.size)+' · '+recordingDuration(meta)+' · '+(meta.sourceLabel||'来源未记录');
   actions.className='voice-actions';more.type='button';more.className='voice-more';more.textContent='⋯';more.setAttribute('aria-label','打开录音操作菜单');more.setAttribute('aria-haspopup','menu');more.setAttribute('aria-expanded','false');
   menu.className='voice-menu';menu.hidden=true;menu.setAttribute('role','menu');
-  const transcribe=document.createElement('button'),morse=document.createElement('button'),download=document.createElement('a');
+  const transcribe=document.createElement('button'),morse=document.createElement('button'),download=document.createElement('a'),downloadOpus=document.createElement('a');
   transcribe.type='button';transcribe.className='voice-transcribe';transcribe.textContent='语音转文字';transcribe.setAttribute('role','menuitem');
   transcribe.onclick=event=>{event.stopPropagation();transcribeRecording(meta,row);};
   morse.type='button';morse.className='voice-morse';morse.textContent='摩尔斯解码';morse.setAttribute('role','menuitem');
   morse.onclick=event=>{event.stopPropagation();decodeRecordingMorse(meta,row);};
   download.className='voice-download';download.href=recordingUrl(meta.name)+'?format=wav';download.download=meta.name.replace(/\.(ogg|wav)$/i,'.wav');download.textContent='下载 WAV';download.setAttribute('role','menuitem');
   download.setAttribute('aria-label','下载'+recordingTime(meta.timestamp)+'的WAV录音');
-  menu.append(transcribe,morse,download);more.onclick=event=>{event.stopPropagation();toggleRecordingMenu(row,more);};
+  downloadOpus.className='voice-download';downloadOpus.href=recordingUrl(meta.name)+'?format=opus';downloadOpus.download=meta.name.replace(/\.(ogg|wav)$/i,'.ogg');downloadOpus.textContent='下载 Opus';downloadOpus.setAttribute('role','menuitem');
+  downloadOpus.setAttribute('aria-label','下载'+recordingTime(meta.timestamp)+'的Opus录音，约为WAV的二十分之一');
+  menu.append(transcribe,morse,download,downloadOpus);more.onclick=event=>{event.stopPropagation();toggleRecordingMenu(row,more);};
   actions.append(more,menu);footer.append(detail,actions);bubble.append(head,player,footer);row.append(avatar,bubble);
   return row;
 }
@@ -4425,6 +4526,288 @@ loadIdentity().then(identity=>{
 });
 </script>
 <script>
+// HT 云端房间：账号登录 → 选房间（房间名/口令）→ 房间内 PTT
+(() => {
+  const $id = id => document.getElementById(id);
+  let state = null;
+  let channels = [];
+  let busy = false;
+  window.htSocket = null;
+  window.htRoomHeld = false;
+
+  function fail(text){ $id('htError').textContent = text || ''; }
+
+  async function api(path, options){
+    const response = await fetch(path, Object.assign({credentials:'same-origin', headers:{'Content-Type':'application/json'}}, options||{}));
+    const text = await response.text();
+    let data = {};
+    try{ data = text ? JSON.parse(text) : {}; }catch(error){ data = {message:text}; }
+    if(!response.ok) throw Error(data.message || data.error || ('请求失败（HTTP ' + response.status + '）'));
+    return data;
+  }
+
+  function memberChip(member){
+    const chip = document.createElement('span');
+    chip.className = 'room-member' + (member.self ? ' self' : '') + (member.owner ? ' owner' : '');
+    chip.textContent = member.name + (member.owner ? '（台长）' : '') + (member.admin && !member.owner ? '（管理）' : '');
+    return chip;
+  }
+
+  function renderRoomList(){
+    const list = $id('htRoomList');
+    list.innerHTML = '';
+    $id('htRoomCount').textContent = channels.length + ' 个';
+    $id('htRoomEmpty').hidden = channels.length > 0;
+    channels.forEach(channel => {
+      const row = document.createElement('div');
+      row.className = 'room-row';
+      const grow = document.createElement('div');
+      grow.className = 'grow';
+      const name = document.createElement('strong');
+      name.textContent = channel.name || ('房间 ' + channel.id);
+      const meta = document.createElement('small');
+      meta.textContent = 'ID ' + channel.id + (channel.users ? ' · ' + channel.users + ' 人在线' : '') + (channel.passcode ? ' · 需要口令' : '') + (channel.mine ? ' · 我的房间' : '');
+      grow.append(name, meta);
+      const enter = document.createElement('button');
+      enter.type = 'button';
+      enter.className = 'secondary';
+      enter.textContent = '进入';
+      enter.onclick = () => {
+        $id('htRoomId').value = channel.id;
+        if(channel.passcode){ $id('htPasscode').focus(); fail('该房间需要口令，请填写后再进入'); return; }
+        joinRoom(channel.id, channel.name);
+      };
+      row.append(grow, enter);
+      list.append(row);
+    });
+  }
+
+  function render(){
+    if(!state) return;
+    const login = state.login || {}, room = state.room || {}, remember = state.remember || {};
+    $id('htAccountBadge').textContent = login.logged_in ? (login.name || login.username) : '未登录';
+    $id('htLoginFields').hidden = !!login.logged_in;
+    $id('htLoginHint').hidden = !!login.logged_in;
+    $id('htLoginBtn').hidden = !!login.logged_in;
+    $id('htLogoutBtn').hidden = !login.logged_in;
+    $id('htRefreshBtn').hidden = !login.logged_in;
+    $id('htRemember').checked = !!remember.username;
+    if(login.logged_in){
+      $id('htAccountLine').hidden = false;
+      $id('htAccountLine').textContent = '已登录：' + (login.name || login.username) + '（UID ' + login.uid + '）';
+      if(!$id('htUser').value) $id('htUser').value = remember.username || login.username || '';
+    }else{
+      $id('htAccountLine').hidden = true;
+      if(remember.username) $id('htUser').value = remember.username;
+    }
+    $id('htRoomsCard').hidden = !login.logged_in || !!room.joined;
+    $id('htRoomCard').hidden = !room.joined;
+
+    if(room.joined){
+      $id('htRoomName').textContent = room.name || ('房间 ' + room.id);
+      $id('htRoomRole').textContent = room.owner ? '台长' : '成员';
+      $id('htRoomStatus').textContent = '房间 ID ' + room.id + ' · 成员 ' + (room.members || []).length + ' 人' + (room.bit_rates ? ' · 语音码率 ' + Math.round(room.bit_rates / 1000) + ' kbps' : '');
+      const box = $id('htRoomMembers');
+      box.innerHTML = '';
+      (room.members || []).forEach(member => box.append(memberChip(member)));
+      const allowed = typeof canPtt === 'function' ? canPtt() : true;
+      const button = $id('htRoomPtt');
+      button.disabled = !allowed;
+      if(!window.htRoomHeld) button.textContent = allowed ? '按住讲话 · PTT' : '当前账号没有发射权限';
+    }
+
+    if(!room.joined && remember.channel_id && !$id('htRoomId').value){
+      $id('htRoomId').value = remember.channel_id;
+    }
+  }
+
+  async function htLoad(){
+    try{
+      state = await api('/api/htroom/state');
+      fail(state.available === false ? 'N1 上缺少房间依赖，请查看服务器日志' : '');
+      render();
+      if(state.login.logged_in && !(state.room || {}).joined && !channels.length) await loadChannels();
+    }catch(error){
+      fail(error.message);
+    }
+  }
+
+  async function loadChannels(query){
+    try{
+      const data = await api('/api/htroom/channels' + (query ? '?query=' + encodeURIComponent(query) : ''));
+      channels = data.channels || [];
+      renderRoomList();
+    }catch(error){
+      channels = [];
+      renderRoomList();
+      fail(error.message);
+    }
+  }
+
+  async function login(){
+    if(busy) return; busy = true;
+    const username = $id('htUser').value.trim();
+    const password = $id('htPass').value;
+    if(!username || !password){ fail('请输入 HT 用户名和密码'); busy = false; return; }
+    fail('');
+    const button = $id('htLoginBtn');
+    button.disabled = true; button.textContent = '正在登录…';
+    try{
+      state = await api('/api/htroom/login', {method:'POST', body:JSON.stringify({
+        username, password, remember: $id('htRemember').checked})});
+      $id('htPass').value = '';
+      channels = state.channels || [];
+      render(); renderRoomList();
+      if(typeof message === 'function') message('HT 账号已登录：' + (state.login.name || username));
+    }catch(error){
+      fail(error.message);
+    }finally{
+      button.disabled = false; button.textContent = '登录 HT'; busy = false;
+    }
+  }
+
+  async function logout(){
+    if(busy) return; busy = true;
+    closeSocket();
+    try{
+      state = await api('/api/htroom/logout', {method:'POST', body:'{}'});
+      channels = [];
+      render(); renderRoomList();
+    }catch(error){ fail(error.message); }
+    finally{ busy = false; }
+  }
+
+  async function joinRoom(channelId, name){
+    if(busy) return;
+    const id = Number(channelId || $id('htRoomId').value);
+    const passcode = Number($id('htPasscode').value || 0);
+    if(!id){ fail('请填写房间 ID'); return; }
+    busy = true;
+    const button = $id('htJoinBtn');
+    button.disabled = true; button.textContent = '正在进入…';
+    fail('');
+    try{
+      state = await api('/api/htroom/join', {method:'POST', body:JSON.stringify({
+        channel_id:id, passcode:passcode, channel_name:name || ''})});
+      $id('htPasscode').value = '';
+      render();
+      if(typeof startListening === 'function' && !listening){
+        try{ await startListening(); }catch(error){}
+      }
+      connectSocket();
+      if(typeof message === 'function') message('已进入 HT 房间：' + (state.room.name || id));
+    }catch(error){
+      fail(error.message);
+    }finally{
+      button.disabled = false; button.textContent = '进入房间'; busy = false;
+    }
+  }
+
+  async function leave(){
+    if(busy) return;
+    window.htRoomRelease?.();
+    closeSocket();
+    busy = true;
+    try{
+      state = await api('/api/htroom/leave', {method:'POST', body:'{}'});
+      render();
+      $id('htRoomSpeaking').hidden = true;
+      if(typeof message === 'function') message('已退出 HT 房间');
+    }catch(error){ fail(error.message); }
+    finally{ busy = false; }
+  }
+
+  async function refreshMembers(){
+    try{
+      const data = await api('/api/htroom/members');
+      if(state && state.room) state.room.members = data.members || [];
+      render();
+    }catch(error){ fail(error.message); }
+  }
+
+  function connectSocket(){
+    closeSocket();
+    const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/htroom');
+    socket.binaryType = 'arraybuffer';
+    socket.onmessage = event => {
+      let data = {};
+      try{ data = JSON.parse(event.data); }catch(error){ return; }
+      if(data.type === 'room_voice'){
+        const label = $id('htRoomSpeaking');
+        if(data.event === 'start'){
+          label.hidden = false;
+          label.textContent = (data.from || '房间成员') + ' 正在讲话…';
+        }else{
+          label.hidden = true;
+        }
+      }else if(data.type === 'room_state'){
+        if(state) state.room = data.room;
+        render();
+      }else if(data.type === 'error'){
+        fail(data.message);
+        window.htRoomRelease?.();
+      }
+    };
+    socket.onclose = () => { if(state?.room?.joined) setTimeout(() => { if(state?.room?.joined && !window.htSocket) connectSocket(); }, 1500); };
+    window.htSocket = socket;
+  }
+
+  function closeSocket(){
+    if(window.htSocket){
+      try{ window.htSocket.close(); }catch(error){}
+      window.htSocket = null;
+    }
+  }
+
+  window.htRoomRelease = function(){
+    if(!window.htRoomHeld) return;
+    window.htRoomHeld = false;
+    try{ node?.port.postMessage({type:'tx', active:false}); }catch(error){}
+    try{ if(window.htSocket?.readyState === 1) window.htSocket.send(JSON.stringify({type:'ptt_stop'})); }catch(error){}
+    const button = $id('htRoomPtt');
+    button.classList.remove('on');
+    const allowed = typeof canPtt === 'function' ? canPtt() : true;
+    button.textContent = allowed ? '按住讲话 · PTT' : '当前账号没有发射权限';
+  };
+
+  async function roomPress(event){
+    event.preventDefault();
+    if(!state?.room?.joined || window.htRoomHeld) return;
+    if(typeof canPtt === 'function' && !canPtt()){ fail('当前账号没有发射权限，只能收听'); return; }
+    if(typeof held !== 'undefined' && held){ fail('电台正在发射，先松开主 PTT 再进房间讲话'); return; }
+    window.htRoomHeld = true;
+    const button = $id('htRoomPtt');
+    button.classList.add('on');
+    button.textContent = '正在准备麦克风…';
+    let ready = false;
+    try{ ready = await preparePTTAudio({fromPress:true}); }catch(error){ fail(error.message); }
+    if(!ready || !window.htRoomHeld){ fail(pttPrepareError || '麦克风未就绪'); window.htRoomRelease(); return; }
+    if(event.pointerId !== undefined){ try{ button.setPointerCapture(event.pointerId); }catch(error){} }
+    if(typeof startListening === 'function' && !listening){ try{ await startListening(); }catch(error){} }
+    if(!window.htSocket || window.htSocket.readyState > 1) connectSocket();
+    try{ node.port.postMessage({type:'tx', active:true}); }catch(error){ window.htRoomRelease(); return; }
+    button.textContent = '松开结束';
+  }
+
+  $id('htLoginBtn').onclick = login;
+  $id('htLogoutBtn').onclick = logout;
+  $id('htRefreshBtn').onclick = () => loadChannels($id('htRoomQuery').value.trim());
+  $id('htRoomSearch').onclick = () => loadChannels($id('htRoomQuery').value.trim());
+  $id('htRoomQuery').onkeydown = event => { if(event.key === 'Enter'){ event.preventDefault(); loadChannels($id('htRoomQuery').value.trim()); } };
+  $id('htJoinBtn').onclick = () => joinRoom(0, '');
+  $id('htLeaveBtn').onclick = leave;
+  $id('htMembersRefresh').onclick = refreshMembers;
+  $id('htPass').onkeydown = event => { if(event.key === 'Enter'){ event.preventDefault(); login(); } };
+  const pttButton = $id('htRoomPtt');
+  pttButton.addEventListener('pointerdown', roomPress);
+  pttButton.addEventListener('pointerup', () => window.htRoomRelease());
+  pttButton.addEventListener('pointercancel', () => window.htRoomRelease());
+  pttButton.addEventListener('pointerleave', () => { if(window.htRoomHeld) window.htRoomRelease(); });
+  window.addEventListener('blur', () => window.htRoomRelease());
+  window.htLoad = htLoad;
+})();
+</script>
+<script>
 (() => {
   const tabs = [...document.querySelectorAll('.app-tab')];
   const panels = [...document.querySelectorAll('.tab-panel')];
@@ -4471,6 +4854,7 @@ loadIdentity().then(identity=>{
       if (recordingRefreshPending) scheduleRecordingRefresh(0);
     }
     if (name === 'monitor') renderAprsMap();
+    if (name === 'room') htLoad();
     window.scrollTo({top:0,behavior:'instant'});
     if (scrollTarget) setTimeout(() => document.getElementById(scrollTarget)?.scrollIntoView({ block: 'start' }), 0);
   }

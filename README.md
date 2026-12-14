@@ -51,6 +51,7 @@ N7500 电台
 - 支持原版 HT 语义的固件双守候：Live Radio 同时显示 A/B 两条信道，每条包含信道名、RX/TX 频率、场强与信道选择；PTT 通过 A/B 单选切换固件 selected VFO，A/B 槽位独立写入且互不牵连；开启/关闭双守保留当前选择并清扫描，网页不模拟 A/B 扫描。双守候关闭时可点击 A/B 卡片切换当前单守线路，两条线路配置保持不变，PTT 主发射随所选线路联动（固件工作信道未跟随时自动重同步一次），当前线路显示实时接收场强，备用线路灰色；接收侧由固件上报的接收状态与 `rx_side` 共同判断，只有真正接收的一路显示场强并高亮；A/B 配置成同一信道时明确提示无法区分。
 - 双守候与信道页的下拉选择会保留操作者的临时选择，不会被状态刷新拉回当前信道；写入成功或服务端槽位实际变化后再同步显示。远程页与 N1 本机页均适用。
 - 服务端提供独立的 `/local-webview` 本机操作页面；网关应用主页面有“打开操控台”按钮（苹果风格分组菜单），使用本机回环地址与既有登录会话，兼容 WebView/Chromium 52，并保留本地麦克风 PTT；拒绝麦克风后仍可收听和查看状态。
+- 「房间」页签接入 HT 官方云端房间（协议复用已逆向的 `com.benshikj.ht` 2.9.2.1：TLS gRPC 控制面 + UDP RTP/Opus 48 kHz 语音面）。用 HT 账号登录后列出我的房间、按名称/ID 搜索房间、输入房间口令进入，进入后可与同房间的对讲机互通语音；页面显示成员与台长标记、房间语音码率和「谁在讲话」。账号密码只存在 N1 内存，`data/htroom.json` 只记账号名与上次房间（0600）；房间语音并入现有播放链路，房间 PTT 复用现有麦克风采集。
 - 发射音频为麦克风原声直出（经 6.5 kHz 低通后进入 TX 工作线程）；本地变声与 VCClient 变声在 0.2.43 已整体移除，上行链路不再有任何变声处理。
 - iPhone 网页进入并取得发射许可后会自动完成麦克风、音频会话和 PCM 工作线程预热；正常松开 PTT 后保留准备状态，页面隐藏或断线时释放，降低下一次按下的等待时间。
 - 控制连接建立后接收保持常开；Live Radio 可静音本机扬声器，静音期间场强、录音状态和多人接收继续更新。
@@ -98,6 +99,16 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 # 编辑 /opt/n7500/.env：设置 PORT、LAN_URL、网关/控制台密钥和 Tailscale 路径
 ```
+
+房间功能需要 `grpcio` / `protobuf` / `msgpack`（已在 `requirements.txt` 里）。安卓设备的 chroot 内 pip 常常取不到 aarch64 版本，可以在一台能上网的机器上先下好再离线装：
+
+```bash
+pip download --only-binary=:all: --platform manylinux2014_aarch64   --python-version 310 --implementation cp --no-deps -d wheels grpcio protobuf msgpack
+adb push wheels /data/local/tmp/wheels
+su 0 chroot /data/n7500-server/rootfs /bin/sh -c   'cp -r /data/local/tmp/wheels /tmp/wheels && /opt/n7500/venv/bin/pip install --no-index --find-links=/tmp/wheels grpcio protobuf msgpack'
+```
+
+房间的登录态只保存在内存里，重启服务需要重新登录；`data/htroom.json` 只记账号名和上次房间。
 
 至少替换 `.env.example` 中的两个密钥占位符。两个密钥允许相同，但服务会拒绝仍以 `REPLACE_` 开头的占位值。
 
