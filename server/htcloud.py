@@ -397,13 +397,18 @@ class HtAccount:
             raise HtCloudError('文字不能为空')
         callsign = (self.display_name or self.username or 'HT').strip()
         payload = encode_bss(callsign, text)
-        self._unary('/benshikj.IM/SendMessage',
-                    classes('SendMessageRequest')(
-                        targetType=GROUP_TARGET,
-                        target=int(channel_id),
-                        data=classes('Message')(type=AFSK_MESSAGE, raw=payload)),
-                    'SendMessageResult', timeout=25)
+        # 先登记再发：服务器可能在自己的 RPC 返回前就把副本回灌到接收流
         self._recent_text[text] = time.time()
+        try:
+            self._unary('/benshikj.IM/SendMessage',
+                        classes('SendMessageRequest')(
+                            targetType=GROUP_TARGET,
+                            target=int(channel_id),
+                            data=classes('Message')(type=AFSK_MESSAGE, raw=payload)),
+                        'SendMessageResult', timeout=25)
+        except Exception:
+            self._recent_text.pop(text, None)
+            raise
 
 
 class HtChat:
@@ -416,6 +421,7 @@ class HtChat:
         self._stop = False
         self._stream = None
         self._thread = None
+        self.connections = 0
         self.error = ''
 
     def start(self):
@@ -450,17 +456,24 @@ class HtChat:
             LOG.debug('HT 文本发送者资料读取失败 uid=%s: %s', uid, exc)
         return '用户 %d' % uid
 
+    def _requests(self, factory):
+        """双向流要保持请求侧打开：官方客户端也不发有意义的负载，但不会半关闭。"""
+        yield factory('ReceiveMessageRequest')()
+        while not self._stop:
+            time.sleep(1.0)
+
     def _reader(self):
         classes = _classes()
         while not self._stop:
             try:
-                request = classes('ReceiveMessageRequest')()
                 stream = self.account.channel.stream_stream(
                     '/benshikj.IM/ReceiveMessage',
                     request_serializer=lambda message: message.SerializeToString(),
                     response_deserializer=classes('ReceiveMessageResult').FromString)
                 self._stream = stream
-                for result in stream(iter([request]), metadata=metadata(self.account.token)):
+                self.connections += 1
+                LOG.info('HT 文本流已连接（第 %d 次，房间 %s）', self.connections, self.channel_id or '-')
+                for result in stream(self._requests(classes), metadata=metadata(self.account.token)):
                     if self._stop:
                         break
                     target = int(result.target)

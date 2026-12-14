@@ -26,7 +26,7 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.4.8-n1'
+SERVER_VERSION = '0.4.9-n1'
 
 
 
@@ -1443,6 +1443,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             remembered = ht_remember()
             if int(remembered.get('channel_id') or 0) == channel_id:
                 name = str(remembered.get('channel_name') or '')
+        if not name:
+            name = str(getattr(account, 'channel_names', {}).get(channel_id) or '')
         room = htcloud.HtRoom(account, channel_id, name, passcode, on_audio=ht_room_audio,
                               on_level=lambda event: ht_room_event(account, event))
         try:

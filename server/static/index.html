@@ -4555,6 +4555,10 @@ loadIdentity().then(identity=>{
     const id = Number(channelId || $id('htRoomId').value);
     const passcode = Number($id('htPasscode').value || 0);
     if(!id){ fail('请填写房间 ID'); return; }
+    if(!name){
+      const known = (channels || []).find(channel => Number(channel.id) === id);
+      if(known && known.name) name = known.name;
+    }
     busy = true;
     const button = $id('htJoinBtn');
     button.disabled = true; button.textContent = '正在进入…';

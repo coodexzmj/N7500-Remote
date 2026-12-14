@@ -44,6 +44,17 @@ class ChatCodecTests(unittest.TestCase):
         self.assertEqual(decoded['callsign'], 'BG1ABC')
         self.assertEqual(decoded['text'], '')
 
+    def test_consume_echo_is_single_shot(self):
+        account = htcloud.HtAccount('tester')
+        account._recent_text['hi'] = __import__('time').time()
+        self.assertTrue(account.consume_echo('hi'))
+        self.assertFalse(account.consume_echo('hi'))
+
+    def test_consume_echo_expires(self):
+        account = htcloud.HtAccount('tester')
+        account._recent_text['old'] = __import__('time').time() - 30
+        self.assertFalse(account.consume_echo('old'))
+
 
 if __name__ == '__main__':
     unittest.main()
