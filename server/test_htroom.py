@@ -45,6 +45,8 @@ class FakeAccount:
     """替代真实的 HT 账号：只验证接口编排，不访问 rpc.benshikj.com。"""
 
     instances = []
+    # 类体在导入时求值，此时 htcloud.HtAccount 还是真类；测试里它会被替换成 FakeAccount
+    _real_remember_text = staticmethod(htcloud.HtAccount.remember_text)
 
     def __init__(self, username):
         self.username = username
@@ -57,7 +59,11 @@ class FakeAccount:
         self.sent_chat = []
         self.logged_in = False
         self.channel_names = {100234: '演示房间', 200345: '第二个房间'}
+        self.text_history = {}
         FakeAccount.instances.append(self)
+
+    def remember_text(self, channel_id, row):
+        return self._real_remember_text(self, channel_id, row)
 
     async def login(self, password):
         if password != 'secret':
@@ -452,6 +458,91 @@ class RoomApiTests(unittest.IsolatedAsyncioTestCase):
         data = await (await self.client.get(self.server.make_url('/api/htroom/state'),
                                            headers=self.headers)).json()
         self.assertEqual(data['room']['decoded_frames'], 0)
+
+    # ---- 文本缓存：没加入房间也要留住消息 ---------------------------------
+    async def test_text_for_unjoined_room_is_backfilled_on_join(self):
+        """现场问题：IM 流是账号级的，未加入房间的正文会被丢掉，进房后聊天窗口一片空白。"""
+        await self.ht_login()
+        await self.incoming(300456, '路人甲的消息')
+        self.assertEqual((await self.state())['rooms'], [], '还没加入就不该出现在房间列表')
+        self.assertEqual([r['text'] for r in self.account.text_history[300456]], ['路人甲的消息'])
+
+        data = await (await self.join(300456)).json()
+        self.assertEqual([m['text'] for m in data['chat']['messages']], ['路人甲的消息'],
+                         '进房应把之前收到的历史补回来')
+        self.assertEqual(data['room']['last_text'], '路人甲的消息')
+        self.assertEqual(data['room']['unread'], 0, '刚进房不应显示未读')
+
+    async def test_text_history_caps_per_room(self):
+        await self.ht_login()
+        for index in range(70):
+            await self.incoming(100234, '第 %d 条' % index, at=1700000000.0 + index)
+        self.assertEqual(len(self.account.text_history[100234]), 60)
+        self.assertEqual(self.account.text_history[100234][-1]['text'], '第 69 条')
+
+    async def test_join_seeds_history_even_when_room_created_later(self):
+        """先收消息、后进房（房间对象还不存在）也要能补；重复进房不重复补。"""
+        await self.ht_login()
+        await self.incoming(100234, 'A')
+        await self.incoming(100234, 'B')
+        first = await (await self.join(100234)).json()
+        self.assertEqual([m['text'] for m in first['chat']['messages']], ['A', 'B'])
+        second = await (await self.join(100234)).json()   # 已在房间里：只切换
+        self.assertEqual([m['text'] for m in second['chat']['messages']], ['A', 'B'])
+
+
+
+class RoomTailTests(unittest.TestCase):
+    """松开 PTT 的收尾：不能直接断流，否则对端用 PLC 把最后一句拖成尾音。"""
+
+    def make_room(self, last_sample=8000):
+        import types
+        account = types.SimpleNamespace(uid=42, display_name='BR4AA')
+        room = htcloud.HtRoom(account, 100234, '演示房间')
+        room._last_sample = last_sample
+        return room
+
+    def test_tail_pcm_fades_out_then_silence(self):
+        room = self.make_room(8000)
+        pcm = room._tail_pcm()
+        frames = len(pcm) // (htcloud.TAIL_FADE_SAMPLES * 2)
+        self.assertEqual(frames, 1 + htcloud.TAIL_SILENCE_FRAMES)
+        first = int.from_bytes(pcm[:2], 'little', signed=True)
+        self.assertEqual(first, 8000, '淡出起点应是最后发送的样本，避免爆音')
+        fade_end = int.from_bytes(pcm[htcloud.TAIL_FADE_SAMPLES * 2 - 2:
+                                      htcloud.TAIL_FADE_SAMPLES * 2], 'little', signed=True)
+        self.assertEqual(fade_end, 0, '淡出结束应到 0')
+        self.assertEqual(set(pcm[htcloud.TAIL_FADE_SAMPLES * 2:]), {0}, '后面全是真静音')
+
+    def test_tail_pcm_is_all_zero_when_user_stopped_at_silence(self):
+        room = self.make_room(0)
+        self.assertEqual(set(room._tail_pcm()), {0})
+
+    def test_stop_transmission_flushes_fade_before_control_packet(self):
+        room = self.make_room()
+        sent = []
+        room._send_packet = lambda payload, extension=None: sent.append((payload, extension))
+        room._encode = lambda pcm: [b'dummy']
+        room.tx_active = True
+        room._stop_transmission()
+        self.assertTrue(room._stop_flush, '应收起尾而不是立刻断流')
+        self.assertEqual(sent, [], '控制包必须等收尾帧发完再发')
+
+        room._finish_transmission()
+        self.assertFalse(room._stop_flush)
+        self.assertFalse(room.tx_active)
+        self.assertEqual(len(sent), 1 + htcloud.TAIL_SILENCE_FRAMES + 1)   # 4 帧收尾 + 控制包
+        self.assertTrue(all(payload == b'dummy' for payload, _ in sent[:-1]))
+        self.assertEqual(sent[-1][0], b'', '最后才是控制包')
+        self.assertEqual(sent[-1][1], htcloud.control_extension(1))
+
+    def test_stop_without_transmission_sends_nothing(self):
+        room = self.make_room()
+        sent = []
+        room._send_packet = lambda payload, extension=None: sent.append(payload)
+        room._stop_transmission()
+        self.assertFalse(room._stop_flush)
+        self.assertEqual(sent, [], '没在发射就不要补尾音')
 
 
 if __name__ == '__main__':

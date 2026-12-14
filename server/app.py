@@ -26,7 +26,7 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.2-n1'
+SERVER_VERSION = '0.5.3-n1'
 
 
 
@@ -1328,18 +1328,41 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             'last_at': room.last_at,
         }
 
+    def ht_seed_room(account, room):
+        """进房时把 IM 流先收到的历史补进房间，避免「消息来过但聊天窗口是空的」。"""
+        rows = getattr(account, 'text_history', {}).get(room.channel_id) or []
+        seeded = []
+        for row in rows[-60:]:
+            if int(row.get('target') or row.get('channel_id') or 0) not in (0, room.channel_id):
+                continue
+            seeded.append(dict(row, channel_id=room.channel_id))
+        if seeded:
+            room.messages = seeded
+            last = seeded[-1]
+            room.last_at = float(last.get('at') or 0)
+            room.last_text = str(last.get('text') or '')
+            room.last_from = str(last.get('name') or '')
+        return len(seeded)
+
     async def ht_chat_incoming(account, row):
         if account not in ht_accounts.values():
             return
-        room = account.rooms.get(int(row.get('target') or 0))
+        target = int(row.get('target') or 0)
+        room = account.rooms.get(target)
+        row = dict(row, channel_id=target)
+        # 无论是否已加入该房间都留一份，进房时补历史
+        account.remember_text(target, row)
         if room is None:
+            LOG.debug('HT 文本 房间 %s 未加入，已缓存 %s 条', target,
+                      len(account.text_history.get(target) or []))
             return
-        row = dict(row, channel_id=room.channel_id)
+        row['channel_id'] = room.channel_id
         room.touch(row)
         if (not row.get('self') and not room.muted
                 and int(account.active or 0) != room.channel_id):
             room.unread += 1
         await ht_broadcast(account, {'type': 'room_chat', 'message': row})
+
 
     def ht_chat_start(account):
         """登录后订阅官方 IM 文本流；多房间共用一条流，按 target 分发。"""
@@ -1527,9 +1550,11 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         room.muted = channel_id in ht_muted_ids()
         account.rooms[channel_id] = room
         ht_activate(account, channel_id)
+        seeded = ht_seed_room(account, room)
         ht_remember_save({'channel_id': channel_id, 'channel_name': room.channel_name})
-        LOG.info('已进入 HT 房间：%s（%s），成员 %s 人，当前共 %s 个房间',
-                 room.channel_name, channel_id, len(room.members), len(account.rooms))
+        LOG.info('已进入 HT 房间：%s（%s），成员 %s 人，当前共 %s 个房间%s',
+                 room.channel_name, channel_id, len(room.members), len(account.rooms),
+                 ('，补历史 %s 条' % seeded) if seeded else '')
         return web.json_response(ht_room_state(account), headers={'Cache-Control': 'no-store'})
 
     async def ht_leave(request):

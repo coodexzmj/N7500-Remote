@@ -31,6 +31,10 @@ HEARTBEAT_SECONDS = 25
 # 官方心跳体里的 I 字段是 25*2+8=58
 HEARTBEAT_FIELD = HEARTBEAT_SECONDS * 2 + 8
 TX_STOP_AFTER = 0.45
+# 松开 PTT 时不要直接断流：对端 Opus 会用 PLC 把最后一帧往外推，听起来就是很重的拖尾。
+# 先送一小段从最后样本线性淡出的音频，再补几帧真静音，让对端解码器平滑收敛到静音。
+TAIL_FADE_SAMPLES = 960          # 48 kHz 下 20 ms
+TAIL_SILENCE_FRAMES = 3          # 再补 60 ms 静音
 PROTO_DIR = Path(__file__).with_name('proto')
 
 # 这些房间（频道）是官方协议里的概念；本模块不缓存账号与口令。
@@ -267,6 +271,8 @@ class HtAccount:
         self._profiles = {}
         self._recent_text = {}
         self.channel_names = {}
+        # 房间文本缓存：未加入/已退出的房间也会收流，先把正文留着，进房后再补上历史
+        self.text_history = {}   # channel_id -> [row, ...]（每个房间最多 60 条）
 
     # ---- 控制面 ---------------------------------------------------------
     def _unary(self, path, request, response_name, timeout=60):
@@ -360,6 +366,23 @@ class HtAccount:
 
     def room_of(self, channel_id):
         return self.rooms.get(int(channel_id or 0))
+
+    def remember_text(self, channel_id, row):
+        """把房间文本按房间缓存下来（不依赖是否已加入），供进房后补历史。"""
+        channel_id = int(channel_id or 0)
+        if not channel_id:
+            return []
+        rows = self.text_history.get(channel_id)
+        if rows is None:
+            rows = self.text_history[channel_id] = []
+            while len(self.text_history) > 64:
+                oldest = next(iter(self.text_history))
+                if oldest == channel_id:
+                    break
+                self.text_history.pop(oldest, None)
+        rows.append(dict(row))
+        del rows[:-60]
+        return rows
 
     def close(self):
         for room in list(self.rooms.values()):
@@ -547,6 +570,8 @@ class HtRoom:
         self.downmix = _Downmix()
         self.tx_buffer = bytearray()
         self.tx_active = False
+        self._stop_flush = False      # 松开 PTT：由发送线程补淡出+静音收尾
+        self._last_sample = 0         # 最后一帧的最后一个样本，用于淡出起点
         self.tx_timestamp = random.randint(0, 0xFFFFFFFF)
         self.last_audio_at = 0.0
         self.tx_thread = None
@@ -753,6 +778,8 @@ class HtRoom:
         with self._cond:
             self.last_audio_at = time.perf_counter()
             self.tx_buffer.extend(pcm32)
+            if len(pcm32) >= 2:
+                self._last_sample = int.from_bytes(pcm32[-2:], 'little', signed=True)
             self._cond.notify_all()
 
     def _encode(self, pcm48):
@@ -778,6 +805,47 @@ class HtRoom:
         self.seq = (self.seq + 1) & 0xFFFF
         self.tx_timestamp = (self.tx_timestamp + 960) & 0xFFFFFFFF
 
+    def _tail_pcm(self):
+        """松开 PTT 的收尾音频：从最后样本线性淡出 + 几帧真静音（48 kHz s16）。"""
+        last = max(-32768, min(32767, int(getattr(self, '_last_sample', 0) or 0)))
+        samples = bytearray()
+        span = max(1, TAIL_FADE_SAMPLES - 1)   # 最后一个样本正好落到 0
+        for index in range(TAIL_FADE_SAMPLES):
+            value = int(last * (1.0 - index / float(span)))
+            samples += int(value).to_bytes(2, 'little', signed=True)
+        samples += b'\x00\x00' * (TAIL_FADE_SAMPLES * TAIL_SILENCE_FRAMES)
+        return bytes(samples)
+
+    def _tail_payloads(self):
+        pcm = self._tail_pcm()
+        size = TAIL_FADE_SAMPLES * 2
+        payloads = []
+        for offset in range(0, len(pcm), size):
+            payloads.extend(self._encode(pcm[offset:offset + size]))
+        return payloads
+
+    def _nbss_extension(self):
+        nbss = {'Uid': self.account.uid}
+        if self.priority:
+            nbss['CallPriority'] = self.priority
+        if self.account.display_name:
+            nbss['From'] = self.account.display_name
+        return nbss_extension(nbss)
+
+    def _finish_transmission(self):
+        """发送线程侧收尾：淡出 → 静音 → 控制包，别让对端把尾音外推。"""
+        with self._cond:
+            self._stop_flush = False
+        try:
+            extension = self._nbss_extension()
+            for payload in self._tail_payloads():
+                self._send_packet(payload, extension)
+                self.tx_packets += 1
+        except Exception as exc:
+            LOG.debug('HT 房间上行收尾失败：%s', exc)
+        self.tx_active = False
+        self._send_packet(b'', control_extension(1))
+
     def _tx_worker(self):
         """每 20 ms 发一包，先把 32 kHz 缓冲升到 48 kHz。"""
         import av
@@ -785,6 +853,11 @@ class HtRoom:
         pending = bytearray()
         next_tick = time.perf_counter()
         while not self._shutdown:
+            if self._stop_flush:
+                pending.clear()          # 残留的半帧直接丢，别在控制包之后再冒出来
+                self._finish_transmission()
+                next_tick = time.perf_counter()
+                continue
             with self._cond:
                 if not self.tx_buffer and len(pending) < 1920:
                     if self.tx_active and time.perf_counter() - self.last_audio_at > TX_STOP_AFTER:
@@ -809,12 +882,7 @@ class HtRoom:
                     continue
                 if packets and not self.tx_active:
                     self.tx_active = True
-                nbss = {'Uid': self.account.uid}
-                if self.priority:
-                    nbss['CallPriority'] = self.priority
-                if self.account.display_name:
-                    nbss['From'] = self.account.display_name
-                extension = nbss_extension(nbss)
+                extension = self._nbss_extension()
                 for packet in packets:
                     self._send_packet(packet, extension)
                     self.tx_packets += 1
@@ -830,15 +898,23 @@ class HtRoom:
                     next_tick = now
 
     def _stop_transmission(self):
-        if not self.tx_active:
+        """松开 PTT：交给发送线程补淡出+静音再收尾（直接断流会被对端 PLC 拖出尾音）。"""
+        if not self.tx_active and not self._stop_flush:
+            with self._cond:
+                self.tx_buffer.clear()
             return
-        self.tx_active = False
         with self._cond:
             self.tx_buffer.clear()
-        self._send_packet(b'', control_extension(1))
+            self._stop_flush = True
+            self._cond.notify_all()
 
     async def close(self):
         self._stop_transmission()
+        # 给发送线程 200 ms 把收尾帧发完，再停线程
+        for _ in range(10):
+            if not self._stop_flush:
+                break
+            await asyncio.sleep(0.02)
         self._shutdown = True
         with self._cond:
             self._cond.notify_all()

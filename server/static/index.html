@@ -4396,7 +4396,14 @@ loadIdentity().then(identity=>{
     if(!soundReady()) ensureRoomAudio();
     try{
       const fresh = await api('/api/htroom/state');
-      if(fresh && fresh.rooms){ state = Object.assign({}, state, { rooms: fresh.rooms, room: fresh.room, active: fresh.active }); }
+      if(fresh && fresh.rooms){
+        const patch = { rooms: fresh.rooms, room: fresh.room, active: fresh.active };
+        // 只合并当前房间的文本：服务端 chat 永远是 active 房间的，串房间会把别人的消息画进来
+        if(fresh.chat && Number(fresh.active) === Number(opened)) patch.chat = fresh.chat;
+        state = Object.assign({}, state, patch);
+        renderList();
+        if(patch.chat) renderChat();   // 断线/后台期间漏掉的消息，靠这里补回来
+      }
     }catch(error){}
     updateSoundChip();
   }, 4000);
@@ -4613,10 +4620,13 @@ loadIdentity().then(identity=>{
   function paintChatState(chat){
     const link = $id('htChatState');
     if(!link) return;
+    // 「服务端订阅正常」不等于「这个页面连得上」：socket 断了要说出来，别假装已连接
+    const wire = !!(window.htSocket && window.htSocket.readyState === 1);
     const ready = !!(chat && chat.ready && !chat.error);
     link.hidden = false;
-    link.textContent = chat && chat.error ? '文本异常' : (ready ? '文本已连接' : '文本连接中');
-    link.classList.toggle('live', ready);
+    link.textContent = chat && chat.error ? '文本异常'
+      : (ready && wire ? '文本已连接' : '文本连接中');
+    link.classList.toggle('live', ready && wire);
     link.classList.toggle('bad', !!(chat && chat.error));
   }
 
@@ -4662,13 +4672,19 @@ loadIdentity().then(identity=>{
 
   function applyIncoming(message){
     if(!message) return;
+    if(state && !state.chat) state.chat = { ready: true, error: '', messages: [] };
     const cid = Number(message.channel_id || message.target || 0);
     const room = rooms().find(row => row.id === cid);
-    if(!room) return;
-    room.last_text = message.text || '';
-    room.last_from = message.name || '';
-    room.last_at = Number(message.at) || (Date.now() / 1000);
-    if(cid !== opened && !message.self && !room.muted) room.unread = (Number(room.unread) || 0) + 1;
+    if(room){
+      room.last_text = message.text || '';
+      room.last_from = message.name || '';
+      room.last_at = Number(message.at) || (Date.now() / 1000);
+      if(cid !== opened && !message.self && !room.muted) room.unread = (Number(room.unread) || 0) + 1;
+    }else if(cid !== opened){
+      // 房间列表过期（刚加入/别处加入）：先同步，别把消息悄悄丢掉
+      htLoad().catch(() => {});
+      return;
+    }
     if(cid === opened){
       const key = chatKey(message);
       const list = (state.chat && state.chat.messages) || [];
@@ -4676,7 +4692,7 @@ loadIdentity().then(identity=>{
       if(key !== last) state.chat.messages = list.concat([message]).slice(-200);
       appendChat(message);
     }
-    renderList();
+    if(room) renderList();
   }
 
   async function sendChat(text){
@@ -4958,6 +4974,10 @@ loadIdentity().then(identity=>{
     closeSocket();
     const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/htroom');
     socket.binaryType = 'arraybuffer';
+    socket.onopen = () => {
+      // 重连（切后台、换网、代理抖动）后补拉一次：断线期间的消息不会自己回来
+      htLoad().catch(() => {});
+    };
     socket.onmessage = event => {
       let data = {};
       try{ data = JSON.parse(event.data); }catch(error){ return; }
