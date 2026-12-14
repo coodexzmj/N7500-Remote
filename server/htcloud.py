@@ -135,6 +135,9 @@ def nbss_from_packet(packet):
 
 TEXT_MESSAGE = 1
 GROUP_TARGET = 2
+USER_TARGET = 1
+TEXT_MESSAGE = 1
+AFSK_MESSAGE = 3
 
 
 def message_text(message):
@@ -146,6 +149,55 @@ def message_text(message):
         return raw.decode('utf-8')
     except UnicodeDecodeError:
         return ''
+
+
+def _trim_utf8(value, limit=254):
+    data = str(value or '').encode('utf-8')
+    if len(data) <= limit:
+        return data
+    cut = data[:limit]
+    while cut:
+        try:
+            cut.decode('utf-8')
+            return cut
+        except UnicodeDecodeError:
+            cut = cut[:-1]
+    return b''
+
+
+def encode_bss(callsign, text):
+    """官方客户端的聊天包（Type=AFSK）：[0x01] 后跟 TL 字段，0x20=呼号 0x24=正文。"""
+    packet = bytearray([0x01])
+    for field_type, value in ((0x20, callsign), (0x24, text)):
+        encoded = _trim_utf8(value)
+        if not encoded:
+            continue
+        packet.append(len(encoded) + 1)
+        packet.append(field_type)
+        packet.extend(encoded)
+    return bytes(packet)
+
+
+def decode_bss(raw):
+    """解析官方聊天包，返回 {'callsign': ..., 'text': ...}。"""
+    raw = bytes(raw or b'')
+    if len(raw) < 2 or (raw[0] & 1) == 0:
+        return {}
+    fields = {}
+    index = 1
+    while index < len(raw):
+        length = raw[index]
+        if length == 0x85:
+            if index + 3 > len(raw):
+                break
+            index += 3
+            continue
+        if length < 1 or index + length + 1 > len(raw):
+            break
+        fields[raw[index + 1]] = raw[index + 2:index + length + 1]
+        index += length + 1
+    return {'callsign': fields.get(0x20, b'').decode('utf-8', 'replace').strip(),
+            'text': fields.get(0x24, b'').decode('utf-8', 'replace').strip()}
 
 
 def uid_from_jwt(token):
@@ -212,6 +264,8 @@ class HtAccount:
         self.room = None
         self.chat = None
         self._profiles = {}
+        self._recent_text = {}
+        self.channel_names = {}
 
     # ---- 控制面 ---------------------------------------------------------
     def _unary(self, path, request, response_name, timeout=60):
@@ -263,13 +317,37 @@ class HtAccount:
             result = self._unary('/benshikj.IHT/GetChannels',
                                  classes('GetChannelsRequest')(queryText=query, offset=0, limit=50),
                                  'GetChannelsResult')
-            return [{'id': int(c.id), 'name': c.name, 'mine': False,
+            rows = [{'id': int(c.id), 'name': c.name, 'mine': False,
                      'passcode': bool(c.hasPasscode), 'users': int(c.userCount)} for c in result.channels]
-        result = self._unary('/benshikj.IHT/GetUserChannels',
-                             classes('GetUserChannelsRequest')(offset=0, limit=100),
-                             'GetUserChannelsResult')
-        return [{'id': int(c.channelId), 'name': c.name, 'mine': True,
-                 'passcode': False, 'users': 0} for c in result.channels]
+        else:
+            result = self._unary('/benshikj.IHT/GetUserChannels',
+                                 classes('GetUserChannelsRequest')(offset=0, limit=100),
+                                 'GetUserChannelsResult')
+            rows = [{'id': int(c.channelId), 'name': c.name, 'mine': True,
+                     'passcode': False, 'users': 0} for c in result.channels]
+        for row in rows:
+            if row['name']:
+                self.channel_names[row['id']] = row['name']
+        return rows
+
+    def channel_name(self, channel_id):
+        """房间名：优先用列表结果缓存，其次问 GetChannel（自己的房间才有记录）。"""
+        channel_id = int(channel_id)
+        name = self.channel_names.get(channel_id, '')
+        if name:
+            return name
+        classes = _classes()
+        try:
+            result = self._unary('/benshikj.IHT/GetChannel',
+                                 classes('GetChannelRequest')(channelID=channel_id),
+                                 'GetChannelResult', timeout=15)
+            if result.HasField('channel') and result.channel.name:
+                self.channel_names[channel_id] = str(result.channel.name)
+                return self.channel_names[channel_id]
+        except Exception as exc:
+            LOG.debug('HT 房间名称读取失败 %s: %s', channel_id, exc)
+        return ''
+
 
     async def channels(self, query=None):
         return await asyncio.to_thread(self._channels_sync, query)
@@ -306,15 +384,26 @@ class HtAccount:
         if chat is not None:
             chat.stop()
 
+    def consume_echo(self, text):
+        """服务器把消息回灌给自己的流时用它去重（20 秒内）。"""
+        stamp = self._recent_text.pop(text, 0)
+        return bool(stamp) and time.time() - stamp < 20
+
     def send_chat(self, text, channel_id):
+        """按官方客户端的格式发送：Type=AFSK + BSS（0x20 呼号 / 0x24 正文）。"""
         classes = _classes()
+        text = str(text or '').strip()
+        if not text:
+            raise HtCloudError('文字不能为空')
+        callsign = (self.display_name or self.username or 'HT').strip()
+        payload = encode_bss(callsign, text)
         self._unary('/benshikj.IM/SendMessage',
                     classes('SendMessageRequest')(
                         targetType=GROUP_TARGET,
                         target=int(channel_id),
-                        data=classes('Message')(type=TEXT_MESSAGE,
-                                                raw=str(text).encode('utf-8'))),
+                        data=classes('Message')(type=AFSK_MESSAGE, raw=payload)),
                     'SendMessageResult', timeout=25)
+        self._recent_text[text] = time.time()
 
 
 class HtChat:
@@ -375,15 +464,32 @@ class HtChat:
                     if self._stop:
                         break
                     target = int(result.target)
-                    if self.channel_id and int(result.targetType) == GROUP_TARGET and target != self.channel_id:
+                    target_type = int(result.targetType)
+                    if self.channel_id:
+                        if target_type == GROUP_TARGET and target != self.channel_id:
+                            continue
+                        if target_type == USER_TARGET:
+                            continue
+                    kind = int(result.data.type)
+                    callsign = ''
+                    if kind == AFSK_MESSAGE:
+                        parsed = decode_bss(result.data.raw)
+                        text = parsed.get('text', '')
+                        callsign = parsed.get('callsign', '')
+                    elif kind == TEXT_MESSAGE:
+                        text = message_text(result.data)
+                    else:
                         continue
-                    text = message_text(result.data)
                     if not text:
                         continue
                     uid = int(result.source)
-                    row = {'uid': uid, 'name': self._name_of(uid), 'text': text,
+                    is_self = uid == int(self.account.uid)
+                    if is_self and self.account.consume_echo(text):
+                        continue
+                    row = {'uid': uid, 'name': callsign or self._name_of(uid), 'text': text,
                            'target': target, 'at': time.time(),
-                           'self': uid == int(self.account.uid)}
+                           'self': is_self}
+                    LOG.info('HT 文本 %s(%s) -> 房间 %s：%s', row['name'], uid, target, text[:80])
                     if self.on_message is not None:
                         with contextlib.suppress(Exception):
                             self.on_message(row)
@@ -403,7 +509,7 @@ class HtRoom:
                  on_audio=None, on_level=None):
         self.account = account
         self.channel_id = int(channel_id)
-        self.channel_name = channel_name or str(channel_id)
+        self.channel_name = (channel_name or '').strip()
         self.passcode = int(passcode or 0)
         self.on_audio = on_audio
         self.on_level = on_level
@@ -444,6 +550,8 @@ class HtRoom:
         except Exception as exc:
             detail = getattr(exc, 'details', lambda: str(exc))()
             raise HtCloudError('进入房间失败：%s' % detail)
+        if not self.channel_name or self.channel_name.isdigit():
+            self.channel_name = self.account.channel_name(self.channel_id) or '' 
         self.parm = self.account._unary(
             '/benshikj.IHT/GetChannelConnectionParm',
             classes('GetChannelConnectionParmRequest')(channelID=self.channel_id),

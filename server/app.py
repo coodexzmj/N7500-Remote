@@ -26,7 +26,7 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.4.7-n1'
+SERVER_VERSION = '0.4.8-n1'
 
 
 
@@ -1438,7 +1438,11 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             account.room = None
             with contextlib.suppress(Exception):
                 await old.close()
-        name = str(data.get('channel_name') or '').strip() or str(channel_id)
+        name = str(data.get('channel_name') or '').strip()
+        if not name:
+            remembered = ht_remember()
+            if int(remembered.get('channel_id') or 0) == channel_id:
+                name = str(remembered.get('channel_name') or '')
         room = htcloud.HtRoom(account, channel_id, name, passcode, on_audio=ht_room_audio,
                               on_level=lambda event: ht_room_event(account, event))
         try:
@@ -1451,7 +1455,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             LOG.warning('加入 HT 房间失败：%s', exc)
             raise web.HTTPBadGateway(text='加入房间失败：%s' % exc)
         account.room = room
-        room.channel_name = joined.get('name') or name
+        room.channel_name = joined.get('name') or name or ''
         account.chat_log = []
         ht_chat_start(account, channel_id)
         ht_remember_save({'channel_id': channel_id, 'channel_name': room.channel_name})

@@ -966,9 +966,12 @@ html,body{overflow-y:auto;overflow-x:hidden}
 .wx-sub-sep{color:var(--tertiary);opacity:.7}
 .wx-chev{font-size:13px;line-height:1;color:var(--tertiary);transition:transform .16s}
 .wx-sub[aria-expanded="true"] .wx-chev{transform:rotate(90deg)}
-.wx-link{flex:0 0 auto;padding:4px 9px;border-radius:99px;background:var(--surface-2);color:var(--tertiary);font-size:10.5px;font-weight:700;letter-spacing:.01em}
-.wx-link.live{background:var(--green-bg);color:var(--green)}
-.wx-status{margin:0;padding:6px 16px;border-bottom:1px solid var(--separator);background:var(--wx-head-bg);color:var(--tertiary);font-size:11px;font-weight:600}
+.wx-exit{flex:0 0 auto;min-height:32px;padding:0 12px;border-radius:99px;background:var(--red-bg);color:var(--red);font-size:12px;font-weight:650}
+.wx-exit:active{opacity:.7}
+.wx-chatstate{margin-left:8px;font-size:10.5px;font-weight:700;color:var(--tertiary)}
+.wx-chatstate.live{color:var(--green)}
+.wx-chatstate.bad{color:var(--red)}
+.wx-status{display:flex;align-items:center;margin:0;padding:6px 16px;border-bottom:1px solid var(--separator);background:var(--wx-head-bg);color:var(--tertiary);font-size:11px;font-weight:600}
 .wx-members{flex:0 0 auto;max-height:min(38%,220px);overflow:auto;padding:14px 12px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:14px 6px;border-bottom:1px solid var(--separator);background:var(--wx-head-bg);overscroll-behavior:contain}
 .wx-members[hidden]{display:none}
 .wx-member{display:grid;justify-items:center;gap:5px;min-width:0;color:var(--secondary);font-size:11px;line-height:1.2;text-align:center}
@@ -1425,9 +1428,9 @@ html,body{overflow-y:auto;overflow-x:hidden}
           <span id="htRoomRole">成员</span><span class="wx-sub-sep">·</span><span id="htMemberCount">0 人在线</span><span class="wx-chev" aria-hidden="true">›</span>
         </button>
       </div>
-      <span class="wx-link" id="htChatState" hidden>连接中</span>
+      <button class="wx-exit" type="button" id="htExitBtn">退出</button>
     </header>
-    <p class="wx-status" id="htRoomStatus">已进入房间</p>
+    <p class="wx-status"><span id="htRoomStatus">已进入房间</span><span class="wx-chatstate" id="htChatState" hidden>文本连接中</span></p>
     <p class="wx-speaking" id="htRoomSpeaking" role="status" hidden></p>
     <div class="wx-members" id="htRoomMembers" hidden></div>
     <div class="wx-log" id="htChatLog" role="log" aria-live="polite" aria-label="房间消息"></div>
@@ -4389,9 +4392,7 @@ loadIdentity().then(identity=>{
     }
     const sig = chatSig(chat);
     if(sig === chatSigValue){
-      link.hidden = false;
-      link.textContent = chat.error ? '文本异常' : (chat.ready ? '已连接' : '连接中');
-      link.classList.toggle('live', !!(chat.ready && !chat.error));
+      paintChatState(chat);
       return;
     }
     chatSigValue = sig;
@@ -4407,10 +4408,18 @@ loadIdentity().then(identity=>{
       empty.textContent = '还没有消息\n和房间里的火腿打个招呼吧';
       log.append(empty);
     }
-    link.hidden = false;
-    link.textContent = chat.error ? '文本异常' : (chat.ready ? '已连接' : '连接中');
-    link.classList.toggle('live', !!(chat.ready && !chat.error));
+    paintChatState(chat);
     log.scrollTop = log.scrollHeight;
+  }
+
+  function paintChatState(chat){
+    const link = $id('htChatState');
+    if(!link) return;
+    const ready = !!(chat && chat.ready && !chat.error);
+    link.hidden = false;
+    link.textContent = chat && chat.error ? '文本异常' : (ready ? '文本已连接' : '文本连接中');
+    link.classList.toggle('live', ready);
+    link.classList.toggle('bad', !!(chat && chat.error));
   }
 
   async function sendChat(text){
@@ -4460,11 +4469,11 @@ loadIdentity().then(identity=>{
     $id('htRoomCard').hidden = !room.joined;
 
     if(room.joined){
-      $id('htRoomName').textContent = room.name || ('房间 ' + room.id);
+      $id('htRoomName').textContent = room.name || '房间';
       $id('htRoomRole').textContent = room.owner ? '台长' : '成员';
       const total = (room.members || []).length;
       $id('htMemberCount').textContent = (total >= 40 ? '40+' : total) + ' 人在线';
-      $id('htRoomStatus').textContent = '房间 ID ' + room.id + (room.bit_rates ? ' · 语音 ' + Math.round(room.bit_rates / 1000) + ' kbps' : '');
+      $id('htRoomStatus').textContent = room.bit_rates ? '语音 ' + Math.round(room.bit_rates / 1000) + ' kbps' : '已进入房间';
       const members = room.members || [];
       const box = $id('htRoomMembers');
       box.hidden = !membersOpen;
@@ -4582,6 +4591,7 @@ loadIdentity().then(identity=>{
       chatLastUid = 0;
       chatSigValue = '';
       $id('htChatState').hidden = true;
+      $id('htChatState').classList.remove('live', 'bad');
       if(typeof message === 'function') message('已退出 HT 房间');
     }catch(error){ fail(error.message); }
     finally{ busy = false; }
@@ -4669,6 +4679,7 @@ loadIdentity().then(identity=>{
   $id('htRoomQuery').onkeydown = event => { if(event.key === 'Enter'){ event.preventDefault(); loadChannels($id('htRoomQuery').value.trim()); } };
   $id('htJoinBtn').onclick = () => joinRoom(0, '');
   $id('htLeaveBtn').onclick = leave;
+  $id('htExitBtn').onclick = leave;
   $id('htMembersToggle').onclick = () => {
     membersOpen = !membersOpen;
     if(membersOpen) refreshMembers();
