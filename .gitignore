@@ -35,3 +35,7 @@ android/local.properties
 *.bak
 .DS_Store
 Thumbs.db
+
+# 本地临时脚本（.codex_* 是调试残留）
+.codex_*
+codex-*.log

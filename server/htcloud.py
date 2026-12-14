@@ -170,7 +170,8 @@ class _Downmix:
         if self.resampler is None:
             self.resampler = av.AudioResampler(format='s16', layout='mono', rate=self.rate, frame_size=1024)
         out = bytearray()
-        for chunk in self.resampler.resample(_frame(pcm16, source_rate)):
+        # 注意：pcm16 这里是 ndarray，_frame 需要 bytes（len() 语义不同）
+        for chunk in self.resampler.resample(_frame(pcm16.tobytes(), source_rate)):
             out.extend(bytes(chunk.planes[0])[:chunk.samples * 2])
         return bytes(out)
 
