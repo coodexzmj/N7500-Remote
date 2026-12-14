@@ -5,6 +5,28 @@
 
 本文件刻意区分“自动回归通过”“现场人工确认”和“尚未闭环”的验证范围。
 
+## 0.4.4-n1 录音改存 Opus（2026-12-14）
+
+```text
+PASS: Python 107/107（新增 test_opus_recording_exports_wav_and_transcribes +
+      test_recorder_stores_opus_and_exports_wav；多例按 .ogg + recording_duration 改写）
+PASS: 真实录音实测（N1 线上 3 段 RX，BR4AA）：
+      99% 能量 < 2.5 kHz，99.9% < 3.5 kHz，>4 kHz 仅 0.02%
+      WAV 32k PCM 62.5 kB/s → Ogg/Opus 16k 24 kbps 3.2 kB/s（887 KB → 46 KB，1/19）
+PASS: 设备侧能力探测（N1 chroot 内 PyAV 16.1.0）：libopus + ogg muxer 可用，
+      2 秒 PCM 编码 0.18 s（约一个核的 9%）
+PASS: 长时频谱对比：16k/24 kbps 与源 PCM 的 200 Hz–3.5 kHz 长时谱平均差 0.2 dB
+PASS: 部署到 N1（0.4.4-n1，2026-12-14 14:14，GATEWAY=True/True）后实测：
+      旧 83 段 .wav 与新 .ogg 混存共 100 条；新录音 17 段，中位 3.17 kB/s
+      （15.4 s / 50 KB），与设计一致
+      播放：GET /recordings/x.ogg → Content-Type audio/ogg，返回 OggS 原始字节（不转码）
+      导出：GET /recordings/x.ogg?format=wav → RIFF，32 kHz/16 bit/单声道 349518 B
+      （同一段 5.46 s 存储仅 17133 B，导出放大 20 倍属预期）
+      摩尔斯：对 .ogg 调 /morse 返回 "DE BR4AA"（走临时转码路径，正确）
+      语音识别：对注入的真实语音 .ogg 返回完整中文转写，临时 WAV 用后即删
+未闭环：主观听感 ABX 未做（用长时频谱与分段指标替代）。
+```
+
 ## 0.4.3-n1 用户名密码登录与按账号权限（本地）
 
 ```text

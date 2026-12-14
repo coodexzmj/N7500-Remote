@@ -4167,7 +4167,7 @@ function createRecordingMessage(meta){
   transcribe.onclick=event=>{event.stopPropagation();transcribeRecording(meta,row);};
   morse.type='button';morse.className='voice-morse';morse.textContent='摩尔斯解码';morse.setAttribute('role','menuitem');
   morse.onclick=event=>{event.stopPropagation();decodeRecordingMorse(meta,row);};
-  download.className='voice-download';download.href=recordingUrl(meta.name);download.download=meta.name;download.textContent='下载 WAV';download.setAttribute('role','menuitem');
+  download.className='voice-download';download.href=recordingUrl(meta.name)+'?format=wav';download.download=meta.name.replace(/\.(ogg|wav)$/i,'.wav');download.textContent='下载 WAV';download.setAttribute('role','menuitem');
   download.setAttribute('aria-label','下载'+recordingTime(meta.timestamp)+'的WAV录音');
   menu.append(transcribe,morse,download);more.onclick=event=>{event.stopPropagation();toggleRecordingMenu(row,more);};
   actions.append(more,menu);footer.append(detail,actions);bubble.append(head,player,footer);row.append(avatar,bubble);

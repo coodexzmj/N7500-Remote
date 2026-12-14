@@ -12,7 +12,7 @@ import wave
 from aiohttp import ClientSession, CookieJar, WSMsgType
 from aiohttp.test_utils import TestServer
 from app import create_app, Radio, SERVER_VERSION
-from audio import SbcEncoder, SbcDecoder, Recorder, RATE
+from audio import SbcEncoder, SbcDecoder, Recorder, RATE, export_wav, recording_duration
 from transcribe import Transcriber
 import morse
 from streaming import AudioSubscriber,VoiceEncoder
@@ -269,15 +269,24 @@ class CodecTests(unittest.TestCase):
             self.assertIsNone(transcriber._read_cache(path))
             self.assertFalse(cache.exists())
 
-    def test_wav_header_and_retention(self):
+    def test_recorder_stores_opus_and_exports_wav(self):
         with tempfile.TemporaryDirectory() as tmp:
-            recorder=Recorder(tmp,quota_bytes=16000)
-            recorder.write('rx',bytes(RATE*2)); recorder.close()
-            old=recorder.files()[0]['name']
-            with wave.open(str(Path(tmp)/old)) as wav:
-                self.assertEqual((wav.getnchannels(),wav.getsampwidth(),wav.getframerate(),wav.getnframes()),(1,2,RATE,RATE))
-            recorder.write('tx',bytes(RATE*2));recorder.close()
-            self.assertFalse((Path(tmp)/old).exists())
+            recorder=Recorder(tmp,quota_bytes=10**9)
+            pcm=bytes(RATE*2*2)
+            recorder.write('rx',pcm); recorder.close()
+            item=recorder.files()[0]
+            self.assertTrue(item['name'].endswith('.ogg'),'recordings are stored as Ogg/Opus')
+            path=Path(tmp)/item['name']
+            self.assertAlmostEqual(item['duration_seconds'],2.0,delta=.06)
+            self.assertLess(path.stat().st_size,len(pcm)//8,'Opus must be far smaller than the PCM it stores')
+            exported=export_wav(path,Path(tmp)/'exports')
+            try:
+                with wave.open(str(exported),'rb') as wav:
+                    self.assertEqual((wav.getnchannels(),wav.getsampwidth(),wav.getframerate()),(1,2,RATE))
+                    self.assertAlmostEqual(wav.getnframes()/RATE,2.0,delta=.06)
+            finally:
+                exported.unlink(missing_ok=True)
+            self.assertAlmostEqual(recording_duration(path),2.0,delta=.06)
 
     def test_recorder_keeps_only_the_newest_recordings(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -307,11 +316,11 @@ class CodecTests(unittest.TestCase):
     def test_recorder_list_is_cached_and_invalidated_on_close(self):
         with tempfile.TemporaryDirectory() as tmp:
             recorder=Recorder(tmp)
-            recorder.write('rx',bytes(RATE*2));recorder.close()
+            recorder.write('rx',bytes(RATE*4));recorder.close()
             first=recorder.files()
             self.assertEqual(len(first),1)
             self.assertIs(first,recorder.files(),'the list must be served from cache within a second')
-            recorder.write('rx',bytes(RATE*2));recorder.close()
+            recorder.write('rx',bytes(RATE*4));recorder.close()
             second=recorder.files()
             self.assertEqual(len(second),2,'closing a recording must invalidate the cached list')
             self.assertIsNot(first,second)
@@ -319,8 +328,8 @@ class CodecTests(unittest.TestCase):
     def test_recorder_source_metadata_and_source_split(self):
         with tempfile.TemporaryDirectory() as tmp:
             recorder=Recorder(tmp)
-            recorder.write('rx',bytes(RATE*2),dict(side='A',channel_id=2,channel_name='中继A'))
-            recorder.write('rx',bytes(RATE*2),dict(side='B',channel_id=3,channel_name='中继B'))
+            recorder.write('rx',bytes(RATE*4),dict(side='A',channel_id=2,channel_name='中继A'))
+            recorder.write('rx',bytes(RATE*4),dict(side='B',channel_id=3,channel_name='中继B'))
             recorder.close()
             files=recorder.files()
             self.assertEqual([file['source'] for file in sorted(files,key=lambda file:file['source']['side'])],[
@@ -328,7 +337,7 @@ class CodecTests(unittest.TestCase):
                 dict(side='B',channel_id=3,channel_name='中继B')])
             for file in files:
                 metadata=Path(tmp)/file['name']
-                self.assertTrue(metadata.with_suffix('.wav.json').is_file())
+                self.assertTrue(Path(str(metadata)+'.json').is_file())
 
 
 class TokenValidationTests(unittest.TestCase):
@@ -908,7 +917,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(files[0]['source'],dict(side='A',channel_id=0,channel_name='RELAY'))
         r=await self.client.get(self.server.make_url('/recordings/'+files[0]['name']))
         self.assertEqual(r.status,200)
-        self.assertEqual((await r.read())[:4],b'RIFF')
+        self.assertEqual((await r.read())[:4],b'OggS')
         await audio.close()
         await ws.close()
 
@@ -980,10 +989,39 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertGreater(slow.dropped,0)
             radio.recorder.close()
             file=radio.recorder.files()[0]['name']
-            with wave.open(str(Path(self.tmp.name)/'recordings'/file)) as wav:self.assertEqual(wav.getnframes(),81*640)
+            self.assertAlmostEqual(recording_duration(Path(self.tmp.name)/'recordings'/file),
+                                   81*640/RATE,delta=.1)
         finally:
             radio.listeners.difference_update((slow,fast));await slow.close();await fast.close()
 
+
+    async def test_opus_recording_exports_wav_and_transcribes(self):
+        await self.login()
+        radio=self.app['radio']
+        radio.record('rx',bytes(RATE*4))
+        radio.recorder.close()
+        item=radio.recorder.files()[0]
+        self.assertTrue(item['name'].endswith('.ogg'),'recordings are stored as Opus')
+        response=await self.client.get(self.server.make_url('/recordings/'+item['name']))
+        self.assertEqual(response.status,200)
+        self.assertEqual((await response.read())[:4],b'OggS','playback must stream the stored Opus')
+        response=await self.client.get(self.server.make_url('/recordings/'+item['name']+'?format=wav'))
+        self.assertEqual(response.status,200)
+        self.assertEqual((await response.read())[:4],b'RIFF','the export endpoint must hand out WAV')
+        seen=[]
+        class FakeTranscriber:
+            async def transcribe(self,path):
+                seen.append((Path(path),Path(path).is_file()))
+                return '测试语音'
+        radio.transcriber=FakeTranscriber()
+        response=await self.client.post(
+            self.server.make_url('/recordings/'+item['name']+'/transcribe'),headers=self.headers,json={})
+        self.assertEqual(response.status,200)
+        self.assertEqual((await response.json())['text'],'测试语音')
+        path,existed=seen[0]
+        self.assertEqual(path.suffix,'.wav','ASR must receive a WAV copy')
+        self.assertTrue(existed)
+        self.assertFalse(path.exists(),'the temporary WAV must be cleaned up')
 
     async def test_system_api_shows_server_gateway_radio_and_tailscale(self):
         self.assertEqual(

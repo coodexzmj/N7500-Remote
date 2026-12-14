@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web, WSMsgType
 from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, empty_channel, patch_channel_power, patch_channel_settings, patch_dual_watch, patch_selected_vfo, patch_channel_slot, patch_squelch_level, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, patch_watch_channel, UNSET, END, p
-from audio import SbcDecoder, SbcEncoder, Recorder, RATE, uplink_pcm
+from audio import SbcDecoder, SbcEncoder, Recorder, RATE, uplink_pcm, export_wav
 from transcribe import Transcriber
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
 from signal_monitor import SignalMonitor
@@ -25,7 +25,7 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.4.3-n1'
+SERVER_VERSION = '0.4.4-n1'
 
 
 
@@ -992,7 +992,7 @@ class Radio:
         if self.recording:
             try:
                 self.recorder.write(direction, pcm, self.recording_source(direction))
-            except OSError as exc:
+            except Exception as exc:  # encoding or disk failure must not kill RX
                 self.error = '录音写入失败：' + str(exc)
                 self.recording = False
                 self.recorder.close()
@@ -1713,42 +1713,62 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         items = await asyncio.to_thread(radio.recorder.files)
         return web.json_response(items, headers={'Cache-Control': 'no-store'})
 
-    async def morse_decode(request):
-        origin(request)
-        authenticated(request)
+    RECORDING_NAME = re.compile(r'\d{8}T\d{6}-(rx|tx)-[a-f0-9]{8}\.(?:wav|ogg)')
+
+    def stored_recording(request):
+        """Resolve a stored recording, accepting both Opus and legacy WAV."""
         name = request.match_info['name']
-        if not re.fullmatch(r'\d{8}T\d{6}-(rx|tx)-[a-f0-9]{8}\.wav', name):
+        if not RECORDING_NAME.fullmatch(name):
             raise web.HTTPNotFound()
         file = radio.recorder.directory / name
         if not file.is_file() or file in {v[2] for v in radio.recorder.active.values()}:
             raise web.HTTPNotFound()
+        return name, file
+
+    async def wav_copy(file):
+        """Temporary 32 kHz WAV for export, ASR and Morse (Opus is stored)."""
+        return await asyncio.to_thread(export_wav, file, radio.recorder.exports)
+
+    async def morse_decode(request):
+        origin(request)
+        authenticated(request)
+        name, file = stored_recording(request)
+        temp = await wav_copy(file)
         try:
-            text = await asyncio.to_thread(morse_for_recording, file)
+            text = await asyncio.to_thread(morse_for_recording, temp)
         except RuntimeError as exc:
             raise web.HTTPUnprocessableEntity(text=str(exc))
+        finally:
+            if temp != file:
+                temp.unlink(missing_ok=True)
         return web.json_response({'name': name, 'text': text}, headers={'Cache-Control': 'no-store'})
 
     async def download(request):
         authenticated(request)
-        name = request.match_info['name']
-        if not re.fullmatch(r'\d{8}T\d{6}-(rx|tx)-[a-f0-9]{8}\.wav', name):
-            raise web.HTTPNotFound()
-        file = radio.recorder.directory / name
-        if not file.is_file() or file in {v[2] for v in radio.recorder.active.values()}:
-            raise web.HTTPNotFound()
-        return web.FileResponse(file, headers={'Cache-Control': 'no-store', 'Content-Disposition': f'attachment; filename="{name}"'})
+        name, file = stored_recording(request)
+        if request.query.get('format') == 'wav' and file.suffix != '.wav':
+            # Playback streams the stored Opus; only an explicit export pays for WAV.
+            temp = await wav_copy(file)
+            wanted = file.stem + '.wav'
+            return web.FileResponse(temp, headers={
+                'Cache-Control': 'no-store',
+                'Content-Disposition': f'attachment; filename="{wanted}"',
+            })
+        headers = {'Cache-Control': 'no-store'}
+        if file.suffix == '.ogg':
+            # aiohttp guesses octet-stream for .ogg, which <audio> refuses to play.
+            headers['Content-Type'] = 'audio/ogg'
+        if request.query.get('format') == 'wav':
+            headers['Content-Disposition'] = f'attachment; filename="{name}"'
+        return web.FileResponse(file, headers=headers)
 
     async def transcribe(request):
         origin(request)
         authenticated(request)
-        name = request.match_info['name']
-        if not re.fullmatch(r'\d{8}T\d{6}-(rx|tx)-[a-f0-9]{8}\.wav', name):
-            raise web.HTTPNotFound()
-        file = radio.recorder.directory / name
-        if not file.is_file() or file in {v[2] for v in radio.recorder.active.values()}:
-            raise web.HTTPNotFound()
+        name, file = stored_recording(request)
+        temp = await wav_copy(file)
         try:
-            text = await radio.transcriber.transcribe(file)
+            text = await radio.transcriber.transcribe(temp)
         except RuntimeError as exc:
             raise web.HTTPServiceUnavailable(text=str(exc))
         except asyncio.TimeoutError:
@@ -1756,6 +1776,9 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         except Exception as exc:
             LOG.warning('Transcription failed for %s: %s', name, exc)
             raise web.HTTPBadGateway(text='语音识别失败，请稍后重试')
+        finally:
+            if temp != file:
+                temp.unlink(missing_ok=True)
         return web.json_response({'name': name, 'text': text}, headers={'Cache-Control': 'no-store'})
 
     async def index(request):
