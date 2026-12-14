@@ -545,5 +545,69 @@ class RoomTailTests(unittest.TestCase):
         self.assertEqual(sent, [], '没在发射就不要补尾音')
 
 
+class RoomVoiceBubbleTests(unittest.TestCase):
+    """房间语音没有消息帧：按静默切段，聚合成一条语音气泡才留得下来。"""
+
+    def make_room(self, uid=42):
+        import types
+        account = types.SimpleNamespace(uid=uid, display_name='BR4AA')
+        return htcloud.HtRoom(account, 100234, '演示房间')
+
+    def test_segment_becomes_voice_bubble(self):
+        room = self.make_room()
+        for _ in range(50):                      # 50 包 × 20 ms = 1 s
+            room._track_voice('BR4AA', 7, 120)
+        row = room._close_voice()
+        self.assertEqual(row['kind'], 'voice')
+        self.assertAlmostEqual(row['seconds'], 1.0, places=1)
+        self.assertEqual(row['name'], 'BR4AA')
+        self.assertEqual(row['channel_id'], 100234)
+        self.assertFalse(row['self'], '别人说话不该标成自己')
+
+    def test_short_noise_is_not_a_bubble(self):
+        room = self.make_room()
+        for _ in range(htcloud.VOICE_MIN_PACKETS - 1):
+            room._track_voice('BR4AA', 7, 120)
+        self.assertIsNone(room._close_voice(), '按键咔嗒声不该留成气泡')
+        self.assertEqual(room.voice_packets, 0)
+
+    def test_changing_speaker_closes_previous_segment(self):
+        room = self.make_room()
+        for _ in range(40):
+            room._track_voice('BR4AA', 7, 120)
+        room._track_voice('BG5XYZ', 9, 120)      # 换人：上一段当场结算
+        self.assertEqual(room.voice_sender, 'BG5XYZ')
+        self.assertEqual(room.voice_packets, 1)
+        self.assertEqual(room.voice_uid, 9)
+
+    def test_own_uplink_makes_self_bubble(self):
+        room = self.make_room(uid=42)
+        room.tx_voice_bytes = htcloud.UPLINK_BYTES_PER_SECOND * 2   # 按住 2 秒
+        row = room._flush_own_voice()
+        self.assertTrue(row['self'])
+        self.assertAlmostEqual(row['seconds'], 2.0, places=1)
+        self.assertEqual(room.tx_voice_bytes, 0, '结算后要清零，下一轮重新累计')
+
+    def test_too_short_uplink_is_ignored(self):
+        room = self.make_room()
+        room.tx_voice_bytes = htcloud.UPLINK_BYTES_PER_SECOND // 10   # 0.1 s
+        self.assertIsNone(room._flush_own_voice(), '轻碰一下麦克风不该生成气泡')
+
+    def test_echo_of_own_voice_is_not_duplicated(self):
+        room = self.make_room(uid=42)
+        room.tx_voice_bytes = htcloud.UPLINK_BYTES_PER_SECOND * 2
+        self.assertIsNotNone(room._flush_own_voice())
+        for _ in range(100):                     # 服务端把我们自己的音频回灌回来
+            room._track_voice('BR4AA', 42, 120)
+        self.assertIsNone(room._close_voice(), '自己的上行不能变成第二条气泡')
+
+    def test_voice_preview_in_room_list(self):
+        room = self.make_room()
+        room.touch({'kind': 'voice', 'seconds': 2.5, 'name': 'BR4AA', 'at': 100})
+        self.assertEqual(room.last_text, '[语音] 2.5″')
+        room.touch({'text': '收到', 'name': 'BR4AA', 'at': 101})
+        self.assertEqual(room.last_text, '收到')
+
+
 if __name__ == '__main__':
     unittest.main()

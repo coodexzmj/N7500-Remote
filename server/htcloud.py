@@ -35,6 +35,12 @@ TX_STOP_AFTER = 0.45
 # 先送一小段从最后样本线性淡出的音频，再补几帧真静音，让对端解码器平滑收敛到静音。
 TAIL_FADE_SAMPLES = 960          # 48 kHz 下 20 ms
 TAIL_SILENCE_FRAMES = 3          # 再补 60 ms 静音
+# 房间语音没有「消息」概念，只有连续 RTP。这里按停顿切段，把一段聚合成一条语音气泡：
+# 静默超过 0.6 s 视为说完；太短（< 3 包 / 0.06 s）的多半是按键咔嗒声，不生成气泡。
+VOICE_IDLE_SECONDS = 0.6
+VOICE_MIN_PACKETS = 3
+VOICE_PACKET_SECONDS = 0.02      # Opus 20 ms 一包
+UPLINK_BYTES_PER_SECOND = 32000 * 2   # 上行 PCM 32 kHz s16
 PROTO_DIR = Path(__file__).with_name('proto')
 
 # 这些房间（频道）是官方协议里的概念；本模块不缓存账号与口令。
@@ -583,6 +589,13 @@ class HtRoom:
         self.rx_sender = ''
         self.rx_active = False
         self.rx_last_at = 0.0
+        # ---- 语音段落（聚合成聊天气泡）----
+        self.voice_sender = ''       # 本段说话人呼号
+        self.voice_uid = 0
+        self.voice_packets = 0       # 本段收到的 RTP 包数（×20 ms = 时长）
+        self.voice_bytes = 0
+        self.tx_voice_bytes = 0      # 本轮上行累计的 PCM 字节（松开时结算成气泡）
+        self._own_voice_at = 0.0     # 刚生成过自己的上行气泡，用于吞掉服务端回灌的副本
         self.last_heartbeat = 0.0
         self.bit_rates = 32000
         self.is_owner = False
@@ -608,13 +621,19 @@ class HtRoom:
             return
         self.active = value
         if not value:
+            if self.rx_active:
+                # 切走时这一段已经说完了：照样结算，别丢了一条语音
+                self._close_voice()
             self.rx_active = False
             self.rx_sender = ''
 
     def touch(self, row):
-        """记录最后一条文本，供房间列表显示预览。"""
+        """记录最后一条消息，供房间列表显示预览。"""
         self.last_at = float(row.get('at') or time.time())
-        self.last_text = str(row.get('text') or '')
+        if row.get('kind') == 'voice':
+            self.last_text = '[语音] %s″' % row.get('seconds', '')
+        else:
+            self.last_text = str(row.get('text') or '')
         self.last_from = str(row.get('name') or '')
         self.messages.append(row)
         del self.messages[:-120]
@@ -723,10 +742,13 @@ class HtRoom:
             now = time.monotonic()
             if now - self.last_heartbeat >= HEARTBEAT_SECONDS:
                 self._send_heartbeat()
-            if self.rx_active and now - self.rx_last_at > 0.6:
+            if self.rx_active and now - self.rx_last_at > VOICE_IDLE_SECONDS:
+                # 一段说完：先结算成语音气泡，再通知前端收起「正在讲话」
                 self.rx_active = False
                 self.rx_sender = ''
-                self._notify({'type': 'room_voice', 'event': 'end'})
+                self._close_voice()
+                self._notify({'type': 'room_voice', 'event': 'end',
+                              'channel_id': self.channel_id})
             try:
                 data, _ = self.sock.recvfrom(65535)
             except socket.timeout:
@@ -745,16 +767,13 @@ class HtRoom:
                 LOG.info('HT 房间音频：%s（%s）已收 %s 包 / %s KB%s',
                          self.channel_name or '房间', self.channel_id, self.rx_packets,
                          self.rx_bytes // 1024, '' if self.active else '（非当前房间，未播放）')
+            nbss = nbss_from_packet(data)
+            sender = str(nbss.get('From') or '').strip()
+            # 分段只看包头，不解码：后台房间也要有完整的语音气泡记录
+            self._track_voice(sender, int(nbss.get('Uid') or 0), len(payload))
             if not self.active:
                 # 不在当前房间：保持在线（心跳）但不解码，避免多房间同时解码烧 CPU
                 continue
-            nbss = nbss_from_packet(data)
-            sender = str(nbss.get('From') or '').strip()
-            if not self.rx_active or (sender and sender != self.rx_sender):
-                self.rx_active = True
-                self.rx_sender = sender or 'HT'
-                self._notify({'type': 'room_voice', 'event': 'start', 'from': self.rx_sender})
-            self.rx_last_at = time.monotonic()
             try:
                 for frame in decoder.decode(av.Packet(payload)):
                     self.decoded_frames += 1
@@ -768,6 +787,65 @@ class HtRoom:
         if self.on_level is not None and self._loop is not None:
             asyncio.run_coroutine_threadsafe(self.on_level(event), self._loop)
 
+    # ---- 语音段落 -> 聊天气泡 -------------------------------------------
+    def _track_voice(self, sender, uid, size):
+        """按包累计一段语音；静默超时或换人后由 _close_voice 结算成一条气泡。"""
+        sender = sender or ''
+        if self.rx_active and ((sender and sender != self.rx_sender)
+                               or (uid and self.voice_uid and uid != self.voice_uid)):
+            # 换人：上一段立刻结算，别把两个人并成一条
+            self._close_voice()
+            self.rx_active = False
+        if not self.rx_active:
+            self.rx_active = True
+            self.rx_sender = sender or 'HT'
+            self.voice_sender = self.rx_sender
+            self.voice_uid = uid
+            self.voice_packets = 0
+            self.voice_bytes = 0
+            self._notify({'type': 'room_voice', 'event': 'start',
+                          'from': self.rx_sender, 'channel_id': self.channel_id})
+        self.rx_last_at = time.monotonic()
+        self.voice_packets += 1
+        self.voice_bytes += size
+
+    def _close_voice(self):
+        """把刚说完的一段聚合成语音气泡：时长按收到的包数算（一包 20 ms）。"""
+        packets = self.voice_packets
+        sender, uid = self.voice_sender, self.voice_uid
+        self.voice_packets = 0
+        self.voice_bytes = 0
+        self.voice_sender = ''
+        self.voice_uid = 0
+        if packets < VOICE_MIN_PACKETS:
+            return None
+        row = {'kind': 'voice', 'text': '',
+               'seconds': round(packets * VOICE_PACKET_SECONDS, 1),
+               'uid': uid, 'name': sender or '房间成员',
+               'self': bool(uid) and uid == int(getattr(self.account, 'uid', 0) or 0),
+               'at': time.time(), 'target': self.channel_id, 'channel_id': self.channel_id}
+        if row['self'] and time.time() - self._own_voice_at < 8:
+            # 服务端把自己上行回灌了：气泡已由 _flush_own_voice 生成，别出现两条
+            self._own_voice_at = 0.0
+            return None
+        self._notify({'type': 'room_chat', 'message': row, 'channel_id': self.channel_id})
+        return row
+
+    def _flush_own_voice(self):
+        """上行结束：把这一轮说话的时长结算成自己的语音气泡。"""
+        seconds = self.tx_voice_bytes / float(UPLINK_BYTES_PER_SECOND)
+        self.tx_voice_bytes = 0
+        if self._shutdown or seconds < 0.3:
+            return None
+        row = {'kind': 'voice', 'text': '', 'seconds': round(seconds, 1),
+               'uid': int(getattr(self.account, 'uid', 0) or 0),
+               'name': str(getattr(self.account, 'display_name', '') or '我'),
+               'self': True, 'at': time.time(),
+               'target': self.channel_id, 'channel_id': self.channel_id}
+        self._own_voice_at = time.time()
+        self._notify({'type': 'room_chat', 'message': row, 'channel_id': self.channel_id})
+        return row
+
     # ---- 发 --------------------------------------------------------------
     def push_uplink(self, pcm32):
         """浏览器上行 32 kHz s16 单声道 PCM。"""
@@ -778,6 +856,7 @@ class HtRoom:
         with self._cond:
             self.last_audio_at = time.perf_counter()
             self.tx_buffer.extend(pcm32)
+            self.tx_voice_bytes += len(pcm32)   # 松开时换算成这条语音气泡的时长
             if len(pcm32) >= 2:
                 self._last_sample = int.from_bytes(pcm32[-2:], 'little', signed=True)
             self._cond.notify_all()
@@ -845,6 +924,7 @@ class HtRoom:
             LOG.debug('HT 房间上行收尾失败：%s', exc)
         self.tx_active = False
         self._send_packet(b'', control_extension(1))
+        self._flush_own_voice()
 
     def _tx_worker(self):
         """每 20 ms 发一包，先把 32 kHz 缓冲升到 48 kHz。"""
@@ -909,6 +989,7 @@ class HtRoom:
             self._cond.notify_all()
 
     async def close(self):
+        self.tx_voice_bytes = 0     # 退出房间不为最后半句话补气泡
         self._stop_transmission()
         # 给发送线程 200 ms 把收尾帧发完，再停线程
         for _ in range(10):

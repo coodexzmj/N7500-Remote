@@ -993,6 +993,10 @@ html,body{overflow-y:auto;overflow-x:hidden}
 .wx-bubble::after{content:"";position:absolute;top:12px;left:-4px;width:9px;height:9px;border-radius:2px;background-color:inherit;transform:rotate(45deg)}
 .wx-row.self .wx-bubble{background:var(--wx-bubble-self);color:var(--wx-self-text)}
 .wx-row.self .wx-bubble::after{left:auto;right:-4px}
+.wx-bubble.wx-voice{display:flex;align-items:center;justify-content:space-between;gap:9px;min-height:20px;padding:9px 12px;white-space:normal}
+.wx-voice-wave{display:inline-flex;align-items:center;gap:3px;flex:0 0 auto}
+.wx-voice-wave i{display:block;width:2.5px;border-radius:2px;background:currentColor;opacity:.62}
+.wx-voice-sec{flex:0 0 auto;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;opacity:.82}
 .wx-empty{margin:auto;padding:0 26px;text-align:center;color:var(--tertiary);font-size:12px;line-height:1.85;white-space:pre-line}
 .wx-speaking{margin:0;padding:5px 16px;border-bottom:1px solid var(--separator);background:var(--green-bg);color:var(--green);font-size:11.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wx-speaking[hidden]{display:none}
@@ -4551,7 +4555,8 @@ loadIdentity().then(identity=>{
 
   // ---- 消息 -----------------------------------------------------------
   function chatKey(message){
-    return [message.uid, message.at, message.text].join('|');
+    const body = message.kind === 'voice' ? message.seconds : (message.text || '');
+    return [message.kind || 'text', message.uid, message.at, body].join('|');
   }
 
   function chatTimeLabel(at){
@@ -4586,7 +4591,27 @@ loadIdentity().then(identity=>{
     }
     const bubble = document.createElement('div');
     bubble.className = 'wx-bubble';
-    bubble.textContent = message.text || '';
+    if(message.kind === 'voice'){
+      // 语音在收到时已经实时播放过了，气泡是记录（谁、说了多久），不做重播
+      const seconds = Math.max(0.2, Number(message.seconds) || 0);
+      bubble.classList.add('wx-voice');
+      bubble.style.width = Math.round(Math.min(190, 72 + seconds * 15)) + 'px';
+      bubble.title = '房间语音已实时播放（' + seconds.toFixed(1) + ' 秒）';
+      const wave = document.createElement('span');
+      wave.className = 'wx-voice-wave';
+      const bars = Math.max(3, Math.min(10, Math.round(seconds * 1.4)));
+      for(let i = 0; i < bars; i += 1){
+        const bar = document.createElement('i');
+        bar.style.height = (5 + ((i * 5) % 9)) + 'px';
+        wave.append(bar);
+      }
+      const label = document.createElement('span');
+      label.className = 'wx-voice-sec';
+      label.textContent = seconds.toFixed(seconds < 10 ? 1 : 0) + '″';
+      bubble.append(...(message.self ? [label, wave] : [wave, label]));
+    }else{
+      bubble.textContent = message.text || '';
+    }
     body.append(bubble);
     row.append(body);
     return row;
@@ -4676,7 +4701,8 @@ loadIdentity().then(identity=>{
     const cid = Number(message.channel_id || message.target || 0);
     const room = rooms().find(row => row.id === cid);
     if(room){
-      room.last_text = message.text || '';
+      room.last_text = message.kind === 'voice'
+        ? ('[语音] ' + (message.seconds || 0) + '″') : (message.text || '');
       room.last_from = message.name || '';
       room.last_at = Number(message.at) || (Date.now() / 1000);
       if(cid !== opened && !message.self && !room.muted) room.unread = (Number(room.unread) || 0) + 1;

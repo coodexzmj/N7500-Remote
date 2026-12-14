@@ -26,7 +26,7 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.3-n1'
+SERVER_VERSION = '0.5.4-n1'
 
 
 
@@ -1302,10 +1302,17 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             with contextlib.suppress(ConnectionError, RuntimeError):
                 await ws.send_json(payload)
 
-    async def ht_room_event(account, room, event):
+    async def ht_room_event(account, event):
+        """房间事件：语音段起止直接转发，语音段结算出来的气泡复用文本入库逻辑。"""
         payload = dict(event, type=event.get('type', 'room_voice'))
+        # 按事件自带的房间号取房间：多房间时不能再用「最后加入的房间」
+        channel_id = int(payload.get('channel_id') or 0)
+        room = account.rooms.get(channel_id) if channel_id else None
         if room is not None:
             payload['channel_id'] = room.channel_id
+        if payload.get('type') == 'room_chat' and payload.get('message'):
+            await ht_chat_incoming(account, payload['message'])
+            return
         await ht_broadcast(account, payload)
 
     def ht_room_summary(room, account):
@@ -1535,7 +1542,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             name = str(getattr(account, 'channel_names', {}).get(channel_id) or '')
         holder = {}
         room = htcloud.HtRoom(account, channel_id, name, passcode, on_audio=ht_room_audio,
-                              on_level=lambda event: ht_room_event(account, holder.get('room'), event))
+                              on_level=lambda event: ht_room_event(account, event))
         holder['room'] = room
         try:
             joined = await asyncio.wait_for(room.join(), timeout=45)
