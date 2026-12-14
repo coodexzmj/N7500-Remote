@@ -261,7 +261,8 @@ class HtAccount:
         self.uid = 0
         self.display_name = username
         self.channel = None
-        self.room = None
+        self.rooms = {}          # channel_id -> HtRoom（可以同时进多个房间）
+        self.active = 0          # 当前正在看的房间；0 = 停在房间列表
         self.chat = None
         self._profiles = {}
         self._recent_text = {}
@@ -352,17 +353,26 @@ class HtAccount:
     async def channels(self, query=None):
         return await asyncio.to_thread(self._channels_sync, query)
 
+    @property
+    def room(self):
+        """兼容旧代码：当前激活的房间（停在列表时为 None）。"""
+        return self.rooms.get(int(self.active or 0))
+
+    def room_of(self, channel_id):
+        return self.rooms.get(int(channel_id or 0))
+
     def close(self):
-        if self.room is not None:
-            self.room._shutdown = True
-            with self.room._cond:
-                self.room._cond.notify_all()
-            if self.room.sock is not None:
+        for room in list(self.rooms.values()):
+            room._shutdown = True
+            with room._cond:
+                room._cond.notify_all()
+            if room.sock is not None:
                 try:
-                    self.room.sock.close()
+                    room.sock.close()
                 except OSError:
                     pass
-            self.room = None
+        self.rooms.clear()
+        self.active = 0
         if self.channel is not None:
             try:
                 self.channel.close()
@@ -478,11 +488,11 @@ class HtChat:
                         break
                     target = int(result.target)
                     target_type = int(result.targetType)
-                    if self.channel_id:
-                        if target_type == GROUP_TARGET and target != self.channel_id:
-                            continue
-                        if target_type == USER_TARGET:
-                            continue
+                    # 私聊不显示；channel_id 为 0 时代表“多房间模式”，由调用方按房间分发
+                    if target_type == USER_TARGET:
+                        continue
+                    if self.channel_id and target != self.channel_id:
+                        continue
                     kind = int(result.data.type)
                     callsign = ''
                     if kind == AFSK_MESSAGE:
@@ -551,6 +561,32 @@ class HtRoom:
         self.last_heartbeat = 0.0
         self.bit_rates = 32000
         self.is_owner = False
+        # ---- 多房间会话状态（列表页用）----
+        self.active = False      # 只有当前房间解码/播放语音，其余房间只保持在线
+        self.muted = False
+        self.unread = 0
+        self.messages = []       # 本房间最近 120 条文本
+        self.last_at = 0.0
+        self.last_text = ''
+        self.last_from = ''
+
+    def set_active(self, value):
+        """切换是否在“当前房间”：不在的房间不解码语音（省 CPU，也不混音）。"""
+        value = bool(value)
+        if value == self.active:
+            return
+        self.active = value
+        if not value:
+            self.rx_active = False
+            self.rx_sender = ''
+
+    def touch(self, row):
+        """记录最后一条文本，供房间列表显示预览。"""
+        self.last_at = float(row.get('at') or time.time())
+        self.last_text = str(row.get('text') or '')
+        self.last_from = str(row.get('name') or '')
+        self.messages.append(row)
+        del self.messages[:-120]
 
     # ---- 加入 / 退出 ----------------------------------------------------
     def _join_sync(self):
@@ -666,6 +702,9 @@ class HtRoom:
                 continue
             except OSError:
                 break
+            if not self.active:
+                # 不在当前房间：保持在线（心跳）但不解码，避免多房间同时解码烧 CPU
+                continue
             payload = rtp_payload(data)
             if not payload:
                 continue

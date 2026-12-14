@@ -103,8 +103,10 @@
     if (path.startsWith('/api/users')) return Promise.resolve(jsonOut({ users: DEMO_USERS, me: DEMO_IDENTITY }));
     if (path.startsWith('/api/password')) return Promise.resolve(jsonOut({ ok: true, message: '演示页不会真的改密码' }));
     if (path.startsWith('/api/htroom/state')) return Promise.resolve(jsonOut({
-      available: false, login: { logged_in: false, username: '', name: '', uid: 0 },
-      room: { joined: false, id: 0, name: '', owner: false, members: [], bit_rates: 0 },
+      available: false, demo: true, login: { logged_in: false, username: '', name: '', uid: 0 },
+      rooms: [], active: 0,
+      room: { joined: false, id: 0, name: '', owner: false, members: [], bit_rates: 0,
+              muted: false, unread: 0, active: false, last_text: '', last_from: '', last_at: 0 },
       chat: { ready: false, error: '', messages: [] }, remember: {}
     }));
     if (path.startsWith('/api/htroom/')) return Promise.resolve(new Response(

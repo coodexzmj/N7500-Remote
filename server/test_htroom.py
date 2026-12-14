@@ -50,12 +50,13 @@ class FakeAccount:
         self.username = username
         self.uid = 0
         self.display_name = username
-        self.room = None
+        self.rooms = {}
+        self.active = 0
         self.channel = None
         self.chat = None
-        self.chat_log = []
         self.sent_chat = []
         self.logged_in = False
+        self.channel_names = {100234: '演示房间', 200345: '第二个房间'}
         FakeAccount.instances.append(self)
 
     async def login(self, password):
@@ -84,6 +85,7 @@ class FakeAccount:
 
     def close(self):
         self.close_chat()
+        self.rooms.clear()
         self.logged_in = False
 
 
@@ -97,6 +99,24 @@ class FakeRoom:
         self.bit_rates = 32000
         self.members = [{'uid': 12345, 'name': '测试台', 'owner': True, 'admin': False, 'self': True}]
         self.uplink = []
+        self.muted = False
+        self.unread = 0
+        self.messages = []
+        self.last_at = 0.0
+        self.last_text = ''
+        self.last_from = ''
+        self.active = False
+        self.closed = False
+
+    def set_active(self, value):
+        self.active = bool(value)
+
+    def touch(self, row):
+        self.last_at = float(row.get('at') or 0)
+        self.last_text = str(row.get('text') or '')
+        self.last_from = str(row.get('name') or '')
+        self.messages.append(row)
+        del self.messages[:-120]
 
     async def join(self):
         return {'id': self.channel_id, 'name': self.channel_name, 'members': self.members,
@@ -170,23 +190,49 @@ class RoomApiTests(unittest.IsolatedAsyncioTestCase):
                                           json={'token': 'c' * 32})
         self.assertEqual(response.status, 200)
 
+    async def ht_login(self):
+        await self.login()
+        response = await self.client.post(self.server.make_url('/api/htroom/login'),
+                                          headers=self.headers,
+                                          json={'username': 'BI4BYF', 'password': 'secret',
+                                                'remember': True})
+        self.assertEqual(response.status, 200)
+        return await response.json()
+
+    async def join(self, channel_id, name=''):
+        return await self.client.post(self.server.make_url('/api/htroom/join'), headers=self.headers,
+                                      json={'channel_id': channel_id, 'passcode': 0,
+                                            'channel_name': name})
+
+    async def state(self):
+        return await (await self.client.get(self.server.make_url('/api/htroom/state'))).json()
+
+    @property
+    def account(self):
+        return FakeAccount.instances[-1]
+
+    async def incoming(self, target, text, uid=777, name='BG1ABC', at=None):
+        """模拟服务器推来一条房间文本。"""
+        self.account.chat.on_message({'uid': uid, 'name': name, 'text': text, 'target': target,
+                                      'at': at or 1700000000.0, 'self': False})
+        await asyncio.sleep(0.05)
+
+    # ---- 基础 -----------------------------------------------------------
     async def test_state_requires_login(self):
         response = await self.client.get(self.server.make_url('/api/htroom/state'))
         self.assertEqual(response.status, 401)
 
     async def test_state_before_ht_login(self):
         await self.login()
-        response = await self.client.get(self.server.make_url('/api/htroom/state'))
-        self.assertEqual(response.status, 200)
-        data = await response.json()
+        data = await self.state()
         self.assertTrue(data['available'])
         self.assertFalse(data['login']['logged_in'])
         self.assertFalse(data['room']['joined'])
+        self.assertEqual(data['rooms'], [])
 
     async def test_join_without_ht_login_is_rejected(self):
         await self.login()
-        response = await self.client.post(self.server.make_url('/api/htroom/join'),
-                                          headers=self.headers, json={'channel_id': 100234})
+        response = await self.join(100234)
         self.assertEqual(response.status, 401)
 
     async def test_bad_password_is_reported(self):
@@ -198,59 +244,171 @@ class RoomApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('密码', await response.text())
 
     async def test_login_lists_rooms_and_remembers_username(self):
-        await self.login()
-        response = await self.client.post(self.server.make_url('/api/htroom/login'),
-                                          headers=self.headers,
-                                          json={'username': 'BI4BYF', 'password': 'secret', 'remember': True})
-        self.assertEqual(response.status, 200)
-        data = await response.json()
+        data = await self.ht_login()
         self.assertTrue(data['login']['logged_in'])
         self.assertEqual(data['login']['uid'], 12345)
         self.assertEqual(data['channels'][0]['id'], 100234)
         remembered = json.loads((Path(self.tmp.name) / 'htroom.json').read_text(encoding='utf-8'))
         self.assertEqual(remembered['username'], 'BI4BYF')
         self.assertNotIn('secret', json.dumps(remembered))
+        self.assertIsNotNone(self.account.chat, '登录后应立刻订阅文本流（多房间共用）')
 
-    async def test_join_and_leave_room(self):
-        await self.login()
-        await self.client.post(self.server.make_url('/api/htroom/login'), headers=self.headers,
-                               json={'username': 'BI4BYF', 'password': 'secret'})
-        response = await self.client.post(self.server.make_url('/api/htroom/join'), headers=self.headers,
-                                          json={'channel_id': 100234, 'passcode': 0, 'channel_name': '演示房间'})
-        self.assertEqual(response.status, 200)
-        data = await response.json()
-        self.assertTrue(data['room']['joined'])
-        self.assertEqual(data['room']['members'][0]['name'], '测试台')
+    # ---- 多房间 ---------------------------------------------------------
+    async def test_join_two_rooms_keeps_both(self):
+        await self.ht_login()
+        first = await (await self.join(100234, '演示房间')).json()
+        self.assertEqual([r['id'] for r in first['rooms']], [100234])
+        self.assertEqual(first['active'], 100234)
+        self.assertTrue(first['room']['joined'])
+
+        second = await (await self.join(200345, '第二个房间')).json()
+        self.assertEqual(sorted(r['id'] for r in second['rooms']), [100234, 200345])
+        self.assertEqual(second['active'], 200345)
+        self.assertTrue(next(r for r in second['rooms'] if r['id'] == 200345)['active'])
+        self.assertIn(100234, self.account.rooms, '进新房间不应退出旧房间')
+        self.assertEqual(len(self.account.rooms), 2)
+
+        # 再次 join 已加入的房间 = 切过去，不重复建连
+        again = await (await self.join(100234)).json()
+        self.assertEqual(again['active'], 100234)
+        self.assertEqual(len(self.account.rooms), 2)
+        self.assertEqual(len(FakeAccount.instances), 1)
+
+    async def test_unread_counts_only_for_background_rooms(self):
+        await self.ht_login()
+        await self.join(100234)
+        await self.join(200345)
+        await self.incoming(200345, '当前房间的消息')
+        rows = {r['id']: r for r in (await self.state())['rooms']}
+        self.assertEqual(rows[200345]['unread'], 0, '正在看的房间不计未读')
+
+        await self.incoming(100234, '后台房间的消息')
+        await self.incoming(100234, '后台第二条')
+        rows = {r['id']: r for r in (await self.state())['rooms']}
+        self.assertEqual(rows[100234]['unread'], 2)
+        self.assertEqual(rows[100234]['last_text'], '后台第二条')
+        self.assertEqual(rows[100234]['last_from'], 'BG1ABC')
+
+        # 切过去：未读清零、消息带回来
+        data = await (await self.client.post(self.server.make_url('/api/htroom/active'),
+                                             headers=self.headers,
+                                             json={'channel_id': 100234})).json()
+        self.assertEqual(data['active'], 100234)
+        self.assertEqual([m['text'] for m in data['chat']['messages']],
+                         ['后台房间的消息', '后台第二条'])
+        self.assertEqual(next(r for r in data['rooms'] if r['id'] == 100234)['unread'], 0)
+
+        # 回到列表（active=0）：之后消息重新计未读
+        data = await (await self.client.post(self.server.make_url('/api/htroom/active'),
+                                             headers=self.headers, json={'channel_id': 0})).json()
+        self.assertEqual(data['active'], 0)
+        await self.incoming(100234, '回到列表后')
+        rows = {r['id']: r for r in (await self.state())['rooms']}
+        self.assertEqual(rows[100234]['unread'], 1)
+
+    async def test_muted_room_does_not_accumulate_unread(self):
+        await self.ht_login()
+        await self.join(100234)
+        await self.join(200345)
+        data = await (await self.client.post(self.server.make_url('/api/htroom/mute'),
+                                             headers=self.headers,
+                                             json={'channel_id': 100234, 'muted': True})).json()
+        self.assertTrue(next(r for r in data['rooms'] if r['id'] == 100234)['muted'])
+        await self.incoming(100234, '静音房间里的消息')
+        rows = {r['id']: r for r in (await self.state())['rooms']}
+        self.assertEqual(rows[100234]['unread'], 0)
+        self.assertEqual(rows[100234]['last_text'], '静音房间里的消息', '静音也要更新预览')
+
         remembered = json.loads((Path(self.tmp.name) / 'htroom.json').read_text(encoding='utf-8'))
-        self.assertEqual(remembered['channel_id'], 100234)
-        self.assertEqual(remembered['channel_name'], '演示房间')
+        self.assertEqual(remembered['muted'], [100234])
 
-        response = await self.client.post(self.server.make_url('/api/htroom/leave'), headers=self.headers, json={})
+        # 重新进同一个房间时静音状态保持
+        await self.client.post(self.server.make_url('/api/htroom/leave'), headers=self.headers,
+                               json={'channel_id': 100234})
+        again = await (await self.join(100234)).json()
+        self.assertTrue(next(r for r in again['rooms'] if r['id'] == 100234)['muted'])
+
+        data = await (await self.client.post(self.server.make_url('/api/htroom/mute'),
+                                             headers=self.headers,
+                                             json={'channel_id': 100234})).json()
+        self.assertFalse(next(r for r in data['rooms'] if r['id'] == 100234)['muted'])
+
+    async def test_leave_one_room_keeps_others(self):
+        await self.ht_login()
+        await self.join(100234)
+        await self.join(200345)
+        response = await self.client.post(self.server.make_url('/api/htroom/leave'),
+                                          headers=self.headers, json={'channel_id': 200345})
+        data = await response.json()
+        self.assertEqual([r['id'] for r in data['rooms']], [100234])
+        self.assertEqual(data['active'], 0, '退出当前房间后回到列表')
+        self.assertEqual(list(self.account.rooms), [100234])
+
+        data = await (await self.client.post(self.server.make_url('/api/htroom/leave'),
+                                             headers=self.headers,
+                                             json={'channel_id': 100234})).json()
+        self.assertEqual(data['rooms'], [])
+        self.assertIsNotNone(self.account.chat, '全部退房后文本流仍保留，便于再进房')
+
+    async def test_members_and_chat_target_background_room(self):
+        await self.ht_login()
+        await self.join(100234)
+        await self.join(200345)
+        response = await self.client.get(self.server.make_url('/api/htroom/members?channel_id=100234'))
         self.assertEqual(response.status, 200)
-        self.assertFalse((await response.json())['room']['joined'])
+        self.assertEqual((await response.json())['channel_id'], 100234)
+
+        response = await self.client.post(self.server.make_url('/api/htroom/chat'), headers=self.headers,
+                                          json={'channel_id': 100234, 'text': '发到一号房间'})
+        self.assertEqual(response.status, 200)
+        self.assertEqual(self.account.sent_chat[-1], ('发到一号房间', 100234))
+        room = self.account.rooms[100234]
+        self.assertEqual(room.messages[-1]['text'], '发到一号房间')
+        self.assertEqual(room.unread, 0, '自己发的不计未读')
+
+        # 默认发到当前房间
+        await self.client.post(self.server.make_url('/api/htroom/chat'), headers=self.headers,
+                               json={'text': '默认房间'})
+        self.assertEqual(self.account.sent_chat[-1], ('默认房间', 200345))
+
+    async def test_chat_history_is_per_room(self):
+        await self.ht_login()
+        await self.join(100234)
+        await self.incoming(100234, '一号消息')
+        await self.join(200345)
+        data = await (await self.client.post(self.server.make_url('/api/htroom/active'),
+                                             headers=self.headers,
+                                             json={'channel_id': 100234})).json()
+        self.assertEqual([m['text'] for m in data['chat']['messages']], ['一号消息'])
+        data = await (await self.client.post(self.server.make_url('/api/htroom/active'),
+                                             headers=self.headers,
+                                             json={'channel_id': 200345})).json()
+        self.assertEqual(data['chat']['messages'], [])
+
+        # 未加入的房间不能发，也不能激活
+        response = await self.client.post(self.server.make_url('/api/htroom/chat'), headers=self.headers,
+                                          json={'channel_id': 999, 'text': 'x'})
+        self.assertEqual(response.status, 400)
+        response = await self.client.post(self.server.make_url('/api/htroom/active'), headers=self.headers,
+                                          json={'channel_id': 999})
+        self.assertEqual(response.status, 400)
 
     async def test_chat_posts_message_and_keeps_history(self):
-        await self.login()
-        await self.client.post(self.server.make_url('/api/htroom/login'), headers=self.headers,
-                               json={'username': 'BI4BYF', 'password': 'secret'})
+        await self.ht_login()
         response = await self.client.post(self.server.make_url('/api/htroom/chat'), headers=self.headers,
                                           json={'text': '还没进房间'})
         self.assertEqual(response.status, 400)
 
-        await self.client.post(self.server.make_url('/api/htroom/join'), headers=self.headers,
-                               json={'channel_id': 100234, 'passcode': 0, 'channel_name': '演示房间'})
-        account = htcloud.HtAccount.instances[-1]
-        self.assertIsNotNone(account.chat, '进房后应订阅房间文本')
-
+        await self.join(100234)
         response = await self.client.post(self.server.make_url('/api/htroom/chat'), headers=self.headers,
                                           json={'text': '  你好，房间  '})
         self.assertEqual(response.status, 200)
         data = await response.json()
         self.assertEqual(data['message']['text'], '你好，房间')
         self.assertTrue(data['message']['self'])
-        self.assertEqual(account.sent_chat, [('你好，房间', 100234)])
+        self.assertEqual(self.account.sent_chat, [('你好，房间', 100234)])
 
-        state = await (await self.client.get(self.server.make_url('/api/htroom/state'))).json()
+        state = await self.state()
         self.assertEqual([m['text'] for m in state['chat']['messages']], ['你好，房间'])
         self.assertTrue(state['chat']['ready'])
 
@@ -258,15 +416,10 @@ class RoomApiTests(unittest.IsolatedAsyncioTestCase):
                                           json={'text': '   '})
         self.assertEqual(response.status, 400)
 
-        await self.client.post(self.server.make_url('/api/htroom/leave'), headers=self.headers, json={})
-        self.assertIsNone(account.chat, '退出房间应停止文本订阅')
-
-    async def test_room_socket_reports_ready(self):
-        await self.login()
-        await self.client.post(self.server.make_url('/api/htroom/login'), headers=self.headers,
-                               json={'username': 'BI4BYF', 'password': 'secret'})
-        await self.client.post(self.server.make_url('/api/htroom/join'), headers=self.headers,
-                               json={'channel_id': 100234, 'passcode': 0, 'channel_name': '演示房间'})
+    async def test_room_socket_pushes_to_active_room(self):
+        await self.ht_login()
+        await self.join(100234)
+        await self.join(200345)
         ws = await self.client.ws_connect(self.server.make_url('/htroom'), headers=self.headers)
         try:
             message = await asyncio.wait_for(ws.receive(), 5)
@@ -277,8 +430,12 @@ class RoomApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(data['ptt'])
             await ws.send_bytes(bytes(320))
             await asyncio.sleep(0.05)
-            room = htcloud.HtAccount.instances[-1].room
-            self.assertTrue(room.uplink, '上行 μ-law 帧应转成 32 kHz PCM 交给房间')
+            self.assertTrue(self.account.rooms[200345].uplink, '上行帧应交给当前房间')
+            self.assertFalse(self.account.rooms[100234].uplink, '后台房间不应收到上行')
+
+            await ws.send_str(json.dumps({'type': 'chat', 'channel_id': 100234, 'text': 'WS 发到后台房'}))
+            await asyncio.sleep(0.1)
+            self.assertEqual(self.account.sent_chat[-1], ('WS 发到后台房', 100234))
         finally:
             await ws.close()
 
