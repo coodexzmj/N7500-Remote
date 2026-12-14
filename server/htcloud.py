@@ -595,6 +595,7 @@ class HtRoom:
         self.voice_packets = 0       # 本段收到的 RTP 包数（×20 ms = 时长）
         self.voice_bytes = 0
         self.tx_voice_bytes = 0      # 本轮上行累计的 PCM 字节（松开时结算成气泡）
+        self.tx_voice_started_at = 0.0  # 本轮第一帧上行的时刻（排障：回采检测）
         self._own_voice_at = 0.0     # 刚生成过自己的上行气泡，用于吞掉服务端回灌的副本
         self.last_heartbeat = 0.0
         self.bit_rates = 32000
@@ -855,6 +856,8 @@ class HtRoom:
             pcm32 = pcm32[:-1]
         with self._cond:
             self.last_audio_at = time.perf_counter()
+            if not self.tx_voice_started_at:
+                self.tx_voice_started_at = self.last_audio_at
             self.tx_buffer.extend(pcm32)
             self.tx_voice_bytes += len(pcm32)   # 松开时换算成这条语音气泡的时长
             if len(pcm32) >= 2:
@@ -979,6 +982,15 @@ class HtRoom:
 
     def _stop_transmission(self):
         """松开 PTT：交给发送线程补淡出+静音再收尾（直接断流会被对端 PLC 拖出尾音）。"""
+        # 诊断：按住的时长 vs 真正上行进去的音频时长。音频明显更长 = 扬声器
+        # 放出来的房间声音被同一个麦克风回采了（半双工没生效）。
+        hold = time.perf_counter() - (self.tx_voice_started_at or time.perf_counter())
+        seconds = self.tx_voice_bytes / float(UPLINK_BYTES_PER_SECOND)
+        if seconds >= 0.2:
+            LOG.info('HT 上行收尾：%s（id=%s）按住 %.1f s / 上行音频 %.1f s %s',
+                     self.channel_name or '房间', self.channel_id, hold, seconds,
+                     '· 上行比按住长，疑似扬声器回采' if seconds > hold + 0.6 else '· 长度正常')
+        self.tx_voice_started_at = 0.0
         if not self.tx_active and not self._stop_flush:
             with self._cond:
                 self.tx_buffer.clear()

@@ -2322,7 +2322,7 @@ $('themeSwitch').onchange=event=>{
   applyTheme(next);
   try{localStorage.setItem(THEME_STORAGE_KEY,next);}catch(error){}
 };
-let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,rxMuted=false,starting=false,awaitingCapture=false,retry,pttPrepared=false,preparingPTT=false,pttPrepareError='',pttPreparePromise=null,pttAutoTried=false,audioSetupPromise=null;
+let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,rxMuted=false,txDuck=false,starting=false,awaitingCapture=false,retry,pttPrepared=false,preparingPTT=false,pttPrepareError='',pttPreparePromise=null,pttAutoTried=false,audioSetupPromise=null;
 let voiceNodes=[];
 let pttModeState='voice',squelchLocalAt=-9999,aprsMapInstance=null,aprsMapMarkers=[];
 let directGain=null;
@@ -2345,7 +2345,9 @@ function applyRxVolume(){
   // per-packet direct chain, so one shared gain node per path avoids echo.
   // Above 100% the gain really does exceed unity; the limiter in the audio
   // graph keeps that from turning into hard clipping.
-  const value=rxMuted?0:rxVolume/100;
+  // txDuck: 房间 PTT 按住期间把下行彻底静音（半双工）。否则扬声器放出来的
+  // 房间声音会被同一个麦克风再采一遍发回去，对端听到的就是拖尾/回声。
+  const value=(rxMuted||txDuck)?0:rxVolume/100;
   if(playbackGain)playbackGain.gain.value=isAppleMobile()?0:value;
   if(directGain)directGain.gain.value=value;
   const label=$('rxVolumeValue');
@@ -5523,6 +5525,7 @@ loadIdentity().then(identity=>{
 
   // ---- PTT ------------------------------------------------------------
   window.htRoomRelease = function(){
+    if(txDuck){ txDuck=false; try{ applyRxVolume(); }catch(error){} }
     if(!window.htRoomHeld) return;
     window.htRoomHeld = false;
     try{ node?.port.postMessage({type:'tx', active:false}); }catch(error){}
@@ -5539,6 +5542,8 @@ loadIdentity().then(identity=>{
     if(typeof canPtt === 'function' && !canPtt()){ fail('当前账号没有发射权限，只能收听'); return; }
     if(typeof held !== 'undefined' && held){ fail('电台正在发射，先松开主 PTT 再进房间讲话'); return; }
     window.htRoomHeld = true;
+    txDuck = true;
+    try{ applyRxVolume(); }catch(error){}
     const button = $id('htRoomPtt');
     button.classList.add('on');
     button.textContent = '正在连接麦克风…';
