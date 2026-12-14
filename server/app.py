@@ -26,7 +26,7 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.0-n1'
+SERVER_VERSION = '0.5.1-n1'
 
 
 
@@ -1319,6 +1319,10 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             'owner': bool(room.is_owner),
             'members': room.members,
             'bit_rates': room.bit_rates,
+            # 语音流量计数：现场判断「没人讲话」还是「链路没通」
+            'rx_packets': int(getattr(room, 'rx_packets', 0) or 0),
+            'tx_packets': int(getattr(room, 'tx_packets', 0) or 0),
+            'decoded_frames': int(getattr(room, 'decoded_frames', 0) or 0),
             'last_text': room.last_text,
             'last_from': room.last_from,
             'last_at': room.last_at,
@@ -1385,6 +1389,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             'room': ht_room_summary(active, account) if active is not None else {
                 'joined': False, 'id': 0, 'name': '', 'owner': False, 'members': [],
                 'bit_rates': 0, 'muted': False, 'unread': 0, 'active': False,
+                'rx_packets': 0, 'tx_packets': 0, 'decoded_frames': 0,
                 'last_text': '', 'last_from': '', 'last_at': 0,
             },
             'chat': {

@@ -972,6 +972,8 @@ html,body{overflow-y:auto;overflow-x:hidden}
 .wx-chatstate.live{color:var(--green)}
 .wx-chatstate.bad{color:var(--red)}
 .wx-status{display:flex;align-items:center;margin:0;padding:6px 16px;border-bottom:1px solid var(--separator);background:var(--wx-head-bg);color:var(--tertiary);font-size:11px;font-weight:600}
+#htRoomStatus{cursor:pointer;user-select:none}
+#htRoomStatus.sound-off{color:#e6a23c}
 .wx-members{flex:0 0 auto;max-height:min(38%,220px);overflow:auto;padding:14px 12px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:14px 6px;border-bottom:1px solid var(--separator);background:var(--wx-head-bg);overscroll-behavior:contain}
 .wx-members[hidden]{display:none}
 .wx-member{display:grid;justify-items:center;gap:5px;min-width:0;color:var(--secondary);font-size:11px;line-height:1.2;text-align:center}
@@ -2780,7 +2782,12 @@ async function setupAudio({capture=false}={}){
   await ensureAudioRunning(capture);
 }
 async function startListening(){
-  if(audioStarting||listening)return;
+  if(audioStarting)return;
+  // 关键：只有在「播放链路真正健全」时才跳过。刷新页面或后台切回后
+  // listening 可能已经是 true，但工作单元 / 下行 WS 还没建好，此时必须重修，
+  // 否则房间语音永远没有声音且没有任何提示。
+  const healthy=listening&&node&&audioWS&&audioWS.readyState<=1;
+  if(healthy)return;
   audioStarting=true;drawAudioInfo();
   try{
     if(!(preparingPTT||pttPrepared)){setAudioSessionType('playback');primeAudioContext();}
@@ -4346,6 +4353,52 @@ loadIdentity().then(identity=>{
   const rooms = () => (state && state.rooms) || [];
   const current = () => rooms().find(room => room.id === opened) || null;
 
+  // 房间语音复用主接收链路（/audio 下行 + 播放工作单元）。这里判断的是
+  // 「真的连着」而不是 listening 标志：刷新后恢复房间时标志可能为 true，
+  // 但工作单元和下行 WS 还没建好，结果房间没声音也没提示。
+  function soundReady(){
+    try{
+      return !!(typeof listening !== 'undefined' && listening && typeof node !== 'undefined' && node
+        && typeof audioWS !== 'undefined' && audioWS && audioWS.readyState === 1);
+    }catch(error){ return false; }
+  }
+  async function ensureRoomAudio(){
+    if(typeof startListening !== 'function') return false;
+    if(soundReady()) return true;
+    try{ await startListening(); }catch(error){}
+    if(soundReady()) return true;
+    try{
+      if(typeof connectAudio === 'function' && typeof listening !== 'undefined' && listening) connectAudio(false);
+    }catch(error){}
+    return soundReady();
+  }
+  window.htEnsureAudio = () => ensureRoomAudio();
+
+  // 状态行后缀显示「声音已开 / 点此开声音」，掉线时自动重连
+  function updateSoundChip(){
+    const chip = $id('htRoomStatus');
+    if(!chip) return;
+    const on = soundReady();
+    const base = chip.dataset.base || (chip.textContent || '').replace(/ · .*$/, '');
+    chip.dataset.base = base;
+    chip.textContent = base + (on ? ' · 声音已开' : ' · 点此开声音');
+    const rx = Number((state && state.room && state.room.rx_packets) || 0);
+    if(on) chip.textContent += rx > 0 ? ' · 已收 ' + rx + ' 包' : ' · 等待声音';
+    chip.classList.toggle('sound-off', !on);
+    chip.title = on ? '房间语音已连接（点一下可重新连接）' : '点击开启房间声音';
+  }
+  // 刷新恢复、切后台回来、网络抖动后都会丢下行；这里兜住，并顺带刷新收包计数
+  clearInterval(window.htSoundTimer);
+  window.htSoundTimer = setInterval(async () => {
+    if(document.hidden || !opened || !state || !state.room || !state.room.joined) return;
+    if(!soundReady()) ensureRoomAudio();
+    try{
+      const fresh = await api('/api/htroom/state');
+      if(fresh && fresh.rooms){ state = Object.assign({}, state, { rooms: fresh.rooms, room: fresh.room, active: fresh.active }); }
+    }catch(error){}
+    updateSoundChip();
+  }, 4000);
+
   function fail(text){
     $id('htError').textContent = text || '';
     if(text && state && state.login && state.login.logged_in) toast(text);
@@ -4668,9 +4721,12 @@ loadIdentity().then(identity=>{
     $id('htRoomRole').textContent = room.owner ? '台长' : '成员';
     const total = (room.members || []).length;
     $id('htMemberCount').textContent = (total >= 40 ? '40+' : total) + ' 人在线';
-    $id('htRoomStatus').textContent = (room.bit_rates
+    const baseStatus = (room.bit_rates
       ? '语音 ' + Math.round(room.bit_rates / 1000) + ' kbps' : '已进入房间')
       + (room.muted ? ' · 已静音' : '');
+    $id('htRoomStatus').dataset.base = baseStatus;
+    $id('htRoomStatus').textContent = baseStatus;
+    updateSoundChip();
     const members = room.members || [];
     const box = $id('htRoomMembers');
     box.hidden = !membersOpen;
@@ -4701,6 +4757,7 @@ loadIdentity().then(identity=>{
         closeSocket();
       }
       render();
+      if(opened) ensureRoomAudio().catch(() => {});   // 刷新后恢复房间也要把声音接上
       if(state.login && state.login.logged_in && !channels.length) loadChannels('');
     }catch(error){
       fail(error.message);
@@ -4769,7 +4826,7 @@ loadIdentity().then(identity=>{
       resetChatView();
       render();
       ensureSocket();
-      if(typeof startListening === 'function' && !listening){ try{ await startListening(); }catch(error){} }
+      await ensureRoomAudio();
       renderChat();
       $id('htChatText').value = '';
     }catch(error){
@@ -4815,7 +4872,7 @@ loadIdentity().then(identity=>{
       resetChatView();
       render();
       ensureSocket();
-      if(typeof startListening === 'function' && !listening){ try{ await startListening(); }catch(error){} }
+      await ensureRoomAudio();
       toast('已加入房间：' + ((state.room || {}).name || id));
       return id;
     }catch(error){
@@ -4992,6 +5049,12 @@ loadIdentity().then(identity=>{
   };
   $id('htJoinBtn').onclick = () => joinRoom(0, '');
   $id('htRoomBack').onclick = closeRoomView;
+  $id('htRoomStatus').onclick = async () => {
+    if(!opened) return;
+    const ok = await ensureRoomAudio();
+    updateSoundChip();
+    toast(ok ? '房间声音已开启' : '音频还没启动，轻触页面任意处后重试');
+  };
   $id('htRoomMenu').onclick = openRoomSheet;
   $id('htSheetCancel').onclick = closeRoomSheet;
   $id('htRoomSheet').addEventListener('click', event => {

@@ -561,6 +561,12 @@ class HtRoom:
         self.last_heartbeat = 0.0
         self.bit_rates = 32000
         self.is_owner = False
+        # ---- 语音流量计数（现场排障用：收/发过多少个 RTP 包）----
+        self.rx_packets = 0
+        self.rx_bytes = 0
+        self.tx_packets = 0
+        self.rx_last_packet_at = 0.0
+        self.decoded_frames = 0
         # ---- 多房间会话状态（列表页用）----
         self.active = False      # 只有当前房间解码/播放语音，其余房间只保持在线
         self.muted = False
@@ -702,11 +708,20 @@ class HtRoom:
                 continue
             except OSError:
                 break
-            if not self.active:
-                # 不在当前房间：保持在线（心跳）但不解码，避免多房间同时解码烧 CPU
-                continue
             payload = rtp_payload(data)
             if not payload:
+                continue
+            # 计数放在 active 判断之前：能区分「房间里没人讲话」和
+            # 「包到了但当前房间不播放」，现场只看这一行日志即可
+            self.rx_packets += 1
+            self.rx_bytes += len(payload)
+            self.rx_last_packet_at = time.monotonic()
+            if self.rx_packets == 1 or self.rx_packets % 500 == 0:
+                LOG.info('HT 房间音频：%s（%s）已收 %s 包 / %s KB%s',
+                         self.channel_name or '房间', self.channel_id, self.rx_packets,
+                         self.rx_bytes // 1024, '' if self.active else '（非当前房间，未播放）')
+            if not self.active:
+                # 不在当前房间：保持在线（心跳）但不解码，避免多房间同时解码烧 CPU
                 continue
             nbss = nbss_from_packet(data)
             sender = str(nbss.get('From') or '').strip()
@@ -717,6 +732,7 @@ class HtRoom:
             self.rx_last_at = time.monotonic()
             try:
                 for frame in decoder.decode(av.Packet(payload)):
+                    self.decoded_frames += 1
                     pcm = self.downmix.convert(frame)
                     if pcm and self.on_audio is not None and self._loop is not None:
                         asyncio.run_coroutine_threadsafe(self.on_audio(pcm), self._loop)
@@ -801,6 +817,10 @@ class HtRoom:
                 extension = nbss_extension(nbss)
                 for packet in packets:
                     self._send_packet(packet, extension)
+                    self.tx_packets += 1
+                if self.tx_packets == 1 or self.tx_packets % 500 == 0:
+                    LOG.info('HT 房间上行：%s（%s）已发 %s 包',
+                             self.channel_name or '房间', self.channel_id, self.tx_packets)
                 now = time.perf_counter()
                 next_tick += 0.020
                 delay = next_tick - now

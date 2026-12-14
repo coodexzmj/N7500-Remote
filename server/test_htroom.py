@@ -440,5 +440,19 @@ class RoomApiTests(unittest.IsolatedAsyncioTestCase):
             await ws.close()
 
 
+    async def test_summary_exposes_voice_packet_counters(self):
+        """现场排障：房间摘要要带收/发/解码计数，才能区分「没人讲话」和「链路没通」。"""
+        await self.ht_login()
+        await self.join(100234)
+        for name in ('rx_packets', 'rx_bytes', 'tx_packets', 'decoded_frames'):
+            self.assertIn('self.' + name, Path(htcloud.__file__).read_text(encoding='utf-8'), name)
+        rows = {r['id']: r for r in (await self.state())['rooms']}
+        self.assertEqual(rows[100234]['rx_packets'], 0)
+        self.assertEqual(rows[100234]['tx_packets'], 0)
+        data = await (await self.client.get(self.server.make_url('/api/htroom/state'),
+                                           headers=self.headers)).json()
+        self.assertEqual(data['room']['decoded_frames'], 0)
+
+
 if __name__ == '__main__':
     unittest.main()
