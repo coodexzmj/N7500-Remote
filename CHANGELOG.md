@@ -2,6 +2,18 @@
 
 本项目从 `0.2.0-n1` 基线继续迭代。每个阶段使用独立小版本，便于本地回退和后续统一上传。
 
+## 0.5.5-n1 补丁 · 修复空信道无法输入信道名称（2026-12-15，仅前端静态）
+
+- **现象**：选择空信道（未写频率）后新建信道，输入信道名称（或频率）约 1 秒就被清空，像是根本打不进去。
+- **根因**：`channelFormDirty` 只有复位没有置位。状态快照每秒刷新时
+  `applyRadioState()` 的条件里带 `(!$('rx').value&&!$('tx').value)`：空信道 rx/tx 本来就为空，
+  于是每轮都重跑 `fillChannel()` 用设备上的旧值（空）覆盖表单，把刚输入的信道名冲掉。
+- **修复**：给 `channelname / channelregion / rx / tx / rxsubaudio / txsubaudio / powerlevel`
+  统一挂 `input / change` 监听置 `channelFormDirty=true`；刷新条件改为
+  `!channelFormDirty && (formKey 变化 || rx/tx 为空)`，用户编辑期间不再重填；写入成功或切换信道时按原逻辑复位重载。
+- **附带**：`demo-mock.js` 写入时同步 `channel.empty = !name`（演示页写完后信道列表立即显示新名字）；
+  缓存版本号 → `20261215-demo4`。
+
 ## 0.5.5-n1 · 语音气泡可点击回放 + 每条消息显示收到时刻（2026-12-15）
 
 - **语音回放**：`HtRoom` 在实时播放的同时把每一段 PCM 攒起来（下行解码后的 32 kHz

@@ -300,7 +300,7 @@
         if (!channel) return reply('error', '演示模式：没有这个信道');
         if (Number.isFinite(Number(data.rx))) channel.rx = Number(data.rx);
         if (Number.isFinite(Number(data.tx))) channel.tx = Number(data.tx);
-        if (data.name !== undefined) channel.name = data.name;
+        if (data.name !== undefined) { channel.name = data.name; channel.empty = !data.name; }
         if (data.region !== undefined && typeof data.region === 'string') {
           if (data.region) state.regions[String(channel.id)] = data.region;
           else delete state.regions[String(channel.id)];
@@ -2932,6 +2932,13 @@ function clampChannelName(){
 }
 $('channelname').addEventListener('input',event=>{if(!event.isComposing)clampChannelName();});
 $('channelname').addEventListener('compositionend',clampChannelName);
+// 任一字段被编辑后都标记脏：否则每秒状态刷新会按「rx/tx 为空」或信道变化重跑
+// fillChannel()，把用户刚输入的信道名称/频率冲掉（空信道上尤其表现为输入即清空）。
+for(const id of ['channelname','channelregion','rx','tx','rxsubaudio','txsubaudio','powerlevel']){
+  const el=$(id);
+  el.addEventListener('input',()=>{channelFormDirty=true;});
+  el.addEventListener('change',()=>{channelFormDirty=true;});
+}
 function fillChannel(){
   const c=visibleChannels().find(c=>c.id===Number($('channel').value));
   if(!c){
@@ -3806,7 +3813,7 @@ function render(s){
   }
   const selectedChannel=channels.find(c=>c.id===Number($('channel').value));
   const selectedFormKey=channelFormKeyFor(selectedChannel);
-  if(selectionChanged||(!channelFormDirty&&selectedFormKey!==channelFormKey)||(!$('rx').value&&!$('tx').value))fillChannel();
+  if(selectionChanged||(!channelFormDirty&&(selectedFormKey!==channelFormKey||(!$('rx').value&&!$('tx').value))))fillChannel();
   if(s.operation?.id){
     const key=s.operation.id+':'+s.operation.state;
     if(key!==lastOperation){

@@ -296,7 +296,7 @@
         if (!channel) return reply('error', '演示模式：没有这个信道');
         if (Number.isFinite(Number(data.rx))) channel.rx = Number(data.rx);
         if (Number.isFinite(Number(data.tx))) channel.tx = Number(data.tx);
-        if (data.name !== undefined) channel.name = data.name;
+        if (data.name !== undefined) { channel.name = data.name; channel.empty = !data.name; }
         if (data.region !== undefined && typeof data.region === 'string') {
           if (data.region) state.regions[String(channel.id)] = data.region;
           else delete state.regions[String(channel.id)];
