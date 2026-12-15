@@ -3,8 +3,10 @@ import asyncio
 import contextlib
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from aiohttp import ClientSession, CookieJar, WSMsgType
 from aiohttp.test_utils import TestServer
@@ -47,6 +49,8 @@ class FakeAccount:
     instances = []
     # 类体在导入时求值，此时 htcloud.HtAccount 还是真类；测试里它会被替换成 FakeAccount
     _real_remember_text = staticmethod(htcloud.HtAccount.remember_text)
+    _real_store_voice_clip = staticmethod(htcloud.HtAccount.store_voice_clip)
+    _real_voice_clip = staticmethod(htcloud.HtAccount.voice_clip)
 
     def __init__(self, username):
         self.username = username
@@ -60,10 +64,19 @@ class FakeAccount:
         self.logged_in = False
         self.channel_names = {100234: '演示房间', 200345: '第二个房间'}
         self.text_history = {}
+        self.voice_clips = {}
+        self.voice_clip_bytes = 0
+        self._clip_lock = threading.Lock()
         FakeAccount.instances.append(self)
 
     def remember_text(self, channel_id, row):
         return self._real_remember_text(self, channel_id, row)
+
+    def store_voice_clip(self, channel_id, wav):
+        return self._real_store_voice_clip(self, channel_id, wav)
+
+    def voice_clip(self, vid):
+        return self._real_voice_clip(self, vid)
 
     async def login(self, password):
         if password != 'secret':
@@ -490,6 +503,27 @@ class RoomApiTests(unittest.IsolatedAsyncioTestCase):
         second = await (await self.join(100234)).json()   # 已在房间里：只切换
         self.assertEqual([m['text'] for m in second['chat']['messages']], ['A', 'B'])
 
+    # ---- 语音气泡回放 ---------------------------------------------------
+    async def test_voice_clip_endpoint_serves_wav(self):
+        await self.ht_login()
+        await self.join(100234)
+        wav = htcloud.wav_bytes(b'\x01\x00' * 1600)
+        vid = self.account.store_voice_clip(100234, wav)
+        self.assertTrue(vid)
+        response = await self.client.get(self.server.make_url('/api/htroom/voice/' + vid))
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.headers['Content-Type'], 'audio/wav')
+        self.assertEqual(await response.read(), wav)
+        missing = await self.client.get(self.server.make_url('/api/htroom/voice/nope'))
+        self.assertEqual(missing.status, 404)
+
+    async def test_voice_clip_requires_login(self):
+        await self.ht_login()
+        vid = self.account.store_voice_clip(100234, htcloud.wav_bytes(b'\x00\x00' * 3200))
+        self.client.cookie_jar.clear()
+        response = await self.client.get(self.server.make_url('/api/htroom/voice/' + vid))
+        self.assertEqual(response.status, 401)
+
 
 
 class RoomTailTests(unittest.TestCase):
@@ -552,6 +586,67 @@ class RoomVoiceBubbleTests(unittest.TestCase):
         import types
         account = types.SimpleNamespace(uid=uid, display_name='BR4AA')
         return htcloud.HtRoom(account, 100234, '演示房间')
+
+    def make_replay_room(self, uid=42):
+        account = htcloud.HtAccount('BR4AA')
+        account.uid = uid
+        account.display_name = 'BR4AA'
+        return htcloud.HtRoom(account, 100234, '演示房间'), account
+
+    def test_wav_header_matches_pcm(self):
+        pcm = b'\x01\x00' * 640                  # 20 ms @ 32 kHz
+        wav = htcloud.wav_bytes(pcm)
+        self.assertEqual(len(wav), 44 + len(pcm))
+        self.assertEqual(wav[:4], b'RIFF')
+        self.assertEqual(wav[8:12], b'WAVE')
+        import struct
+        channels, rate, byte_rate, align, bits = struct.unpack('<HIIHH', wav[22:36])
+        self.assertEqual((channels, rate, byte_rate, align, bits), (1, 32000, 64000, 2, 16))
+        self.assertEqual(struct.unpack('<I', wav[40:44])[0], len(pcm))
+        self.assertEqual(wav[44:], pcm)
+
+    def test_voice_bubble_carries_replayable_wav(self):
+        room, account = self.make_replay_room()
+        pcm = b'\x10\x00' * 640                  # 20 ms @ 32 kHz
+        for _ in range(5):
+            room._track_voice('BG5XYZ', 9, 120)
+            room._append_voice_pcm(pcm)
+        row = room._close_voice()
+        self.assertIn('voice_id', row)
+        clip = account.voice_clip(row['voice_id'])
+        self.assertIsNotNone(clip)
+        self.assertEqual(clip['channel_id'], 100234)
+        self.assertEqual(clip['wav'][:4], b'RIFF')
+        self.assertEqual(len(clip['wav']), 44 + len(pcm) * 5)
+
+    def test_voice_bubble_without_audio_has_no_voice_id(self):
+        room, account = self.make_replay_room()
+        for _ in range(5):
+            room._track_voice('BG5XYZ', 9, 120)   # 后台房间不解码，没有 PCM
+        row = room._close_voice()
+        self.assertNotIn('voice_id', row, '没录到音频的气泡不该伪装成可回放')
+        self.assertEqual(account.voice_clips, {})
+
+    def test_own_uplink_bubble_is_replayable(self):
+        room, account = self.make_replay_room()
+        room.push_uplink(b'\x01\x00' * 16000)     # 0.5 s @ 32 kHz
+        row = room._flush_own_voice()
+        self.assertTrue(row['self'])
+        self.assertIn('voice_id', row)
+        clip = account.voice_clip(row['voice_id'])
+        self.assertIsNotNone(clip)
+        self.assertEqual(len(clip['wav']) - 44, 32000)
+
+    def test_trimming_clips_removes_stale_bubble_links(self):
+        account = htcloud.HtAccount('BR4AA')
+        account.uid = 42
+        old = account.store_voice_clip(100234, htcloud.wav_bytes(b'\x00\x00' * 100))
+        account.remember_text(100234, {'kind': 'voice', 'voice_id': old, 'seconds': 1.0, 'at': 1})
+        with mock.patch.object(htcloud, 'VOICE_CLIP_MAX_COUNT', 1):
+            new = account.store_voice_clip(100234, htcloud.wav_bytes(b'\x00\x00' * 100))
+        self.assertIsNone(account.voice_clip(old))
+        self.assertIsNotNone(account.voice_clip(new))
+        self.assertNotIn('voice_id', account.text_history[100234][0])
 
     def test_segment_becomes_voice_bubble(self):
         room = self.make_room()

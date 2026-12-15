@@ -26,7 +26,7 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.4-n1'
+SERVER_VERSION = '0.5.5-n1'
 
 
 
@@ -1484,6 +1484,18 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         state['channels'] = channels
         return web.json_response(state, headers={'Cache-Control': 'no-store'})
 
+    async def ht_voice_clip(request):
+        """聊天气泡点击回放：返回这一段语音的 WAV（只在账号内存里，登出即失效）。"""
+        authenticated(request)
+        account = ht_accounts.get(ht_sid(request))
+        reader = getattr(account, 'voice_clip', None)
+        clip = reader(request.match_info.get('vid', '')) if reader is not None else None
+        if clip is None:
+            raise web.HTTPNotFound(text='这段语音已过期或不存在')
+        return web.Response(body=clip.get('wav') or b'', content_type='audio/wav',
+                            headers={'Cache-Control': 'private, max-age=600',
+                                     'Accept-Ranges': 'none'})
+
     async def ht_logout(request):
         origin(request)
         authenticated(request)
@@ -2368,6 +2380,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app.router.add_post('/api/htroom/mute', ht_mute)
     app.router.add_get('/api/htroom/members', ht_members)
     app.router.add_post('/api/htroom/chat', ht_chat_send)
+    app.router.add_get('/api/htroom/voice/{vid}', ht_voice_clip)
     app.router.add_get('/htroom', ht_room_ws)
     app.router.add_get('/api/system', system_status)
     app.router.add_post('/api/settings/tx', update_tx)

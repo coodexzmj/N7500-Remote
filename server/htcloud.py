@@ -20,6 +20,7 @@ import socket
 import struct
 import threading
 import time
+import uuid
 from pathlib import Path
 
 LOG = logging.getLogger('n7500')
@@ -41,7 +42,23 @@ VOICE_IDLE_SECONDS = 0.6
 VOICE_MIN_PACKETS = 3
 VOICE_PACKET_SECONDS = 0.02      # Opus 20 ms 一包
 UPLINK_BYTES_PER_SECOND = 32000 * 2   # 上行 PCM 32 kHz s16
+# 聊天气泡回放：把每一段房间语音（下行解码 PCM / 上行 PCM）另存一份 WAV。
+# 音频只留在账号内存里，超出条数或总字节就淘汰最旧的，避免长期跑把内存吃满。
+VOICE_PCM_RATE = 32000
+VOICE_PCM_MAX_SECONDS = 60           # 单段最多留 60 秒
+VOICE_CLIP_MAX_COUNT = 60
+VOICE_CLIP_MAX_BYTES = 16 * 1024 * 1024
 PROTO_DIR = Path(__file__).with_name('proto')
+
+
+def wav_bytes(pcm, rate=VOICE_PCM_RATE):
+    """32 kHz 单声道 s16 PCM → 带 RIFF 头的 WAV，浏览器 <audio> 可直接播。"""
+    pcm = bytes(pcm or b'')
+    header = struct.pack('<4sI4s4sIHHIIHH4sI',
+                         b'RIFF', 36 + len(pcm), b'WAVE', b'fmt ', 16, 1, 1,
+                         int(rate), int(rate) * 2, 2, 16, b'data', len(pcm))
+    return header + pcm
+
 
 # 这些房间（频道）是官方协议里的概念；本模块不缓存账号与口令。
 try:  # grpc 在设备上可能尚未安装，缺依赖时只让房间功能不可用
@@ -279,6 +296,10 @@ class HtAccount:
         self.channel_names = {}
         # 房间文本缓存：未加入/已退出的房间也会收流，先把正文留着，进房后再补上历史
         self.text_history = {}   # channel_id -> [row, ...]（每个房间最多 60 条）
+        # 语音回放缓存：voice_id -> {wav, channel_id, at}，只留在内存里
+        self.voice_clips = {}
+        self.voice_clip_bytes = 0
+        self._clip_lock = threading.Lock()
 
     # ---- 控制面 ---------------------------------------------------------
     def _unary(self, path, request, response_name, timeout=60):
@@ -390,6 +411,32 @@ class HtAccount:
         del rows[:-60]
         return rows
 
+    def store_voice_clip(self, channel_id, wav):
+        """保存一段语音的 WAV，返回 voice_id；只在内存里，超上限淘汰最旧的。"""
+        wav = bytes(wav or b'')
+        if not wav:
+            return ''
+        channel_id = int(channel_id or 0)
+        vid = uuid.uuid4().hex[:12]
+        with self._clip_lock:
+            self.voice_clips[vid] = {'wav': wav, 'channel_id': channel_id,
+                                     'at': time.time()}
+            self.voice_clip_bytes += len(wav)
+            while self.voice_clips and (len(self.voice_clips) > VOICE_CLIP_MAX_COUNT
+                                        or self.voice_clip_bytes > VOICE_CLIP_MAX_BYTES):
+                old_id = next(iter(self.voice_clips))
+                old = self.voice_clips.pop(old_id)
+                self.voice_clip_bytes -= len(old.get('wav') or b'')
+                # 历史里的对应气泡不再显示成可回放（接口也会 404）
+                for row in self.text_history.get(int(old.get('channel_id') or 0), []):
+                    if row.get('voice_id') == old_id:
+                        row.pop('voice_id', None)
+        return vid
+
+    def voice_clip(self, vid):
+        with self._clip_lock:
+            return self.voice_clips.get(str(vid or ''))
+
     def close(self):
         for room in list(self.rooms.values()):
             room._shutdown = True
@@ -402,6 +449,9 @@ class HtAccount:
                     pass
         self.rooms.clear()
         self.active = 0
+        with self._clip_lock:
+            self.voice_clips.clear()
+            self.voice_clip_bytes = 0
         if self.channel is not None:
             try:
                 self.channel.close()
@@ -597,6 +647,9 @@ class HtRoom:
         self.tx_voice_bytes = 0      # 本轮上行累计的 PCM 字节（松开时结算成气泡）
         self.tx_voice_started_at = 0.0  # 本轮第一帧上行的时刻（排障：回采检测）
         self._own_voice_at = 0.0     # 刚生成过自己的上行气泡，用于吞掉服务端回灌的副本
+        # 气泡回放的 PCM：下行一段、上行一轮各留一份，结算时打包成 WAV
+        self._voice_pcm = bytearray()
+        self._own_pcm = bytearray()
         self.last_heartbeat = 0.0
         self.bit_rates = 32000
         self.is_owner = False
@@ -779,10 +832,37 @@ class HtRoom:
                 for frame in decoder.decode(av.Packet(payload)):
                     self.decoded_frames += 1
                     pcm = self.downmix.convert(frame)
+                    if pcm:
+                        # 一边实时送给浏览器播放，一边按段攒起来，松开/静默后做成可回放的气泡
+                        self._append_voice_pcm(pcm)
                     if pcm and self.on_audio is not None and self._loop is not None:
                         asyncio.run_coroutine_threadsafe(self.on_audio(pcm), self._loop)
             except Exception as exc:
                 LOG.debug('HT 房间音频解码失败：%s', exc)
+
+    def _append_voice_pcm(self, pcm):
+        if not pcm:
+            return
+        cap = VOICE_PCM_RATE * 2 * VOICE_PCM_MAX_SECONDS
+        with self._lock:
+            if len(self._voice_pcm) < cap:
+                self._voice_pcm.extend(pcm[:cap - len(self._voice_pcm)])
+
+    def _store_clip(self, row, pcm):
+        """把一段 PCM 存成可回放的语音片段，成功就把 voice_id 写进气泡行。"""
+        if len(pcm) < VOICE_PCM_RATE * 2 * 0.1:      # 不足 0.1 秒不存
+            return row
+        store = getattr(self.account, 'store_voice_clip', None)
+        if store is None:
+            return row
+        try:
+            vid = store(self.channel_id, wav_bytes(pcm))
+        except Exception as exc:
+            LOG.warning('HT 语音片段保存失败：%s', exc)
+            return row
+        if vid:
+            row['voice_id'] = vid
+        return row
 
     def _notify(self, event):
         if self.on_level is not None and self._loop is not None:
@@ -804,6 +884,8 @@ class HtRoom:
             self.voice_uid = uid
             self.voice_packets = 0
             self.voice_bytes = 0
+            with self._lock:
+                self._voice_pcm = bytearray()
             self._notify({'type': 'room_voice', 'event': 'start',
                           'from': self.rx_sender, 'channel_id': self.channel_id})
         self.rx_last_at = time.monotonic()
@@ -818,6 +900,9 @@ class HtRoom:
         self.voice_bytes = 0
         self.voice_sender = ''
         self.voice_uid = 0
+        with self._lock:
+            pcm = bytes(self._voice_pcm)
+            self._voice_pcm = bytearray()
         if packets < VOICE_MIN_PACKETS:
             return None
         row = {'kind': 'voice', 'text': '',
@@ -829,13 +914,17 @@ class HtRoom:
             # 服务端把自己上行回灌了：气泡已由 _flush_own_voice 生成，别出现两条
             self._own_voice_at = 0.0
             return None
+        self._store_clip(row, pcm)
         self._notify({'type': 'room_chat', 'message': row, 'channel_id': self.channel_id})
         return row
 
     def _flush_own_voice(self):
         """上行结束：把这一轮说话的时长结算成自己的语音气泡。"""
-        seconds = self.tx_voice_bytes / float(UPLINK_BYTES_PER_SECOND)
-        self.tx_voice_bytes = 0
+        with self._lock:
+            seconds = self.tx_voice_bytes / float(UPLINK_BYTES_PER_SECOND)
+            self.tx_voice_bytes = 0
+            pcm = bytes(self._own_pcm)
+            self._own_pcm = bytearray()
         if self._shutdown or seconds < 0.3:
             return None
         row = {'kind': 'voice', 'text': '', 'seconds': round(seconds, 1),
@@ -844,6 +933,7 @@ class HtRoom:
                'self': True, 'at': time.time(),
                'target': self.channel_id, 'channel_id': self.channel_id}
         self._own_voice_at = time.time()
+        self._store_clip(row, pcm)
         self._notify({'type': 'room_chat', 'message': row, 'channel_id': self.channel_id})
         return row
 
@@ -858,6 +948,12 @@ class HtRoom:
             self.last_audio_at = time.perf_counter()
             if not self.tx_voice_started_at:
                 self.tx_voice_started_at = self.last_audio_at
+            if not self.tx_voice_bytes:
+                # 新一轮 PTT：上行 PCM 从零攒，松开后做成自己的气泡回放
+                self._own_pcm = bytearray()
+            cap = VOICE_PCM_RATE * 2 * VOICE_PCM_MAX_SECONDS
+            if len(self._own_pcm) < cap:
+                self._own_pcm.extend(pcm32[:cap - len(self._own_pcm)])
             self.tx_buffer.extend(pcm32)
             self.tx_voice_bytes += len(pcm32)   # 松开时换算成这条语音气泡的时长
             if len(pcm32) >= 2:

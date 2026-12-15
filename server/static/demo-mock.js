@@ -109,12 +109,32 @@
         uid: 118211, name: 'BH1ABC', self: false, at: demoNow() - 150 },
       { kind: 'text', text: '收到，信号 59，网页这边语音很清楚。',
         uid: 118212, name: 'BD4XYZ', self: false, at: demoNow() - 120 },
-      { kind: 'voice', text: '', seconds: 2.4, uid: 118211, name: 'BH1ABC', self: false, at: demoNow() - 90 },
+      { kind: 'voice', text: '', seconds: 2.4, uid: 118211, name: 'BH1ABC', self: false, at: demoNow() - 90,
+        voice_id: 'demo-voice-1' },
       { kind: 'text', text: '手机 HT App 和网页可以互通，房间链路没问题。',
         uid: 118213, name: 'BG5QWE', self: false, at: demoNow() - 45 },
-      { kind: 'voice', text: '', seconds: 1.8, uid: DEMO_HT.uid, name: DEMO_HT.name, self: true, at: demoNow() - 12 }
+      { kind: 'voice', text: '', seconds: 1.8, uid: DEMO_HT.uid, name: DEMO_HT.name, self: true, at: demoNow() - 12,
+        voice_id: 'demo-voice-2' }
     ]
   };
+  // 演示页的语音气泡也能点着听：合成一段 520 Hz 的短音 WAV（32 kHz 单声道 s16）
+  function demoVoiceWav(seconds) {
+    const rate = 32000;
+    const total = Math.floor(rate * Math.max(0.4, Math.min(6, Number(seconds) || 1)));
+    const bytes = new Uint8Array(44 + total * 2);
+    const view = new DataView(bytes.buffer);
+    const text = (offset, value) => { for (let i = 0; i < value.length; i += 1) bytes[offset + i] = value.charCodeAt(i); };
+    text(0, 'RIFF'); view.setUint32(4, 36 + total * 2, true); text(8, 'WAVE'); text(12, 'fmt ');
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true); text(36, 'data'); view.setUint32(40, total * 2, true);
+    for (let i = 0; i < total; i += 1) {
+      const t = i / rate;
+      const fade = Math.min(1, i / 500) * Math.min(1, (total - i) / 1200);
+      view.setInt16(44 + i * 2, Math.round(Math.sin(2 * Math.PI * 520 * t) * 9000 * fade), true);
+    }
+    return bytes;
+  }
   const demoPreview = row => row.kind === 'voice'
     ? '[语音] ' + row.seconds + '″'
     : String(row.text || '');
@@ -176,6 +196,14 @@
     if (path.startsWith('/api/users')) return Promise.resolve(jsonOut({ users: DEMO_USERS, me: DEMO_IDENTITY }));
     if (path.startsWith('/api/password')) return Promise.resolve(jsonOut({ ok: true, message: '演示页不会真的改密码' }));
     if (path.startsWith('/api/htroom/state')) return Promise.resolve(jsonOut(demoRoomState()));
+    if (path.startsWith('/api/htroom/voice/')) {
+      const vid = decodeURIComponent(path.slice('/api/htroom/voice/'.length).split('?')[0] || '');
+      const row = demoRoom.messages.find(item => item.kind === 'voice' && item.voice_id === vid);
+      if (!row) return Promise.resolve(new Response('这段语音已过期或不存在',
+        { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+      return Promise.resolve(new Response(demoVoiceWav(row.seconds),
+        { status: 200, headers: { 'Content-Type': 'audio/wav' } }));
+    }
     if (path.startsWith('/api/htroom/chat')) {
       const row = demoRoomSay(demoBody(options).text);
       return Promise.resolve(jsonOut({ ok: !!row, demo: true, message: row }));

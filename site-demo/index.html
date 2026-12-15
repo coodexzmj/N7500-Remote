@@ -114,12 +114,32 @@
         uid: 118211, name: 'BH1ABC', self: false, at: demoNow() - 150 },
       { kind: 'text', text: '收到，信号 59，网页这边语音很清楚。',
         uid: 118212, name: 'BD4XYZ', self: false, at: demoNow() - 120 },
-      { kind: 'voice', text: '', seconds: 2.4, uid: 118211, name: 'BH1ABC', self: false, at: demoNow() - 90 },
+      { kind: 'voice', text: '', seconds: 2.4, uid: 118211, name: 'BH1ABC', self: false, at: demoNow() - 90,
+        voice_id: 'demo-voice-1' },
       { kind: 'text', text: '手机 HT App 和网页可以互通，房间链路没问题。',
         uid: 118213, name: 'BG5QWE', self: false, at: demoNow() - 45 },
-      { kind: 'voice', text: '', seconds: 1.8, uid: DEMO_HT.uid, name: DEMO_HT.name, self: true, at: demoNow() - 12 }
+      { kind: 'voice', text: '', seconds: 1.8, uid: DEMO_HT.uid, name: DEMO_HT.name, self: true, at: demoNow() - 12,
+        voice_id: 'demo-voice-2' }
     ]
   };
+  // 演示页的语音气泡也能点着听：合成一段 520 Hz 的短音 WAV（32 kHz 单声道 s16）
+  function demoVoiceWav(seconds) {
+    const rate = 32000;
+    const total = Math.floor(rate * Math.max(0.4, Math.min(6, Number(seconds) || 1)));
+    const bytes = new Uint8Array(44 + total * 2);
+    const view = new DataView(bytes.buffer);
+    const text = (offset, value) => { for (let i = 0; i < value.length; i += 1) bytes[offset + i] = value.charCodeAt(i); };
+    text(0, 'RIFF'); view.setUint32(4, 36 + total * 2, true); text(8, 'WAVE'); text(12, 'fmt ');
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true); text(36, 'data'); view.setUint32(40, total * 2, true);
+    for (let i = 0; i < total; i += 1) {
+      const t = i / rate;
+      const fade = Math.min(1, i / 500) * Math.min(1, (total - i) / 1200);
+      view.setInt16(44 + i * 2, Math.round(Math.sin(2 * Math.PI * 520 * t) * 9000 * fade), true);
+    }
+    return bytes;
+  }
   const demoPreview = row => row.kind === 'voice'
     ? '[语音] ' + row.seconds + '″'
     : String(row.text || '');
@@ -181,6 +201,14 @@
     if (path.startsWith('/api/users')) return Promise.resolve(jsonOut({ users: DEMO_USERS, me: DEMO_IDENTITY }));
     if (path.startsWith('/api/password')) return Promise.resolve(jsonOut({ ok: true, message: '演示页不会真的改密码' }));
     if (path.startsWith('/api/htroom/state')) return Promise.resolve(jsonOut(demoRoomState()));
+    if (path.startsWith('/api/htroom/voice/')) {
+      const vid = decodeURIComponent(path.slice('/api/htroom/voice/'.length).split('?')[0] || '');
+      const row = demoRoom.messages.find(item => item.kind === 'voice' && item.voice_id === vid);
+      if (!row) return Promise.resolve(new Response('这段语音已过期或不存在',
+        { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+      return Promise.resolve(new Response(demoVoiceWav(row.seconds),
+        { status: 200, headers: { 'Content-Type': 'audio/wav' } }));
+    }
     if (path.startsWith('/api/htroom/chat')) {
       const row = demoRoomSay(demoBody(options).text);
       return Promise.resolve(jsonOut({ ok: !!row, demo: true, message: row }));
@@ -1341,10 +1369,22 @@ html,body{overflow-y:auto;overflow-x:hidden}
 .wx-bubble::after{content:"";position:absolute;top:12px;left:-4px;width:9px;height:9px;border-radius:2px;background-color:inherit;transform:rotate(45deg)}
 .wx-row.self .wx-bubble{background:var(--wx-bubble-self);color:var(--wx-self-text)}
 .wx-row.self .wx-bubble::after{left:auto;right:-4px}
-.wx-bubble.wx-voice{display:flex;align-items:center;justify-content:space-between;gap:9px;min-height:20px;padding:9px 12px;white-space:normal}
-.wx-voice-wave{display:inline-flex;align-items:center;gap:3px;flex:0 0 auto}
-.wx-voice-wave i{display:block;width:2.5px;border-radius:2px;background:currentColor;opacity:.62}
+.wx-bubble.wx-voice{display:flex;align-items:center;justify-content:space-between;gap:9px;min-height:20px;padding:9px 12px;white-space:normal;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;transition:filter .15s ease,transform .08s ease}
+.wx-bubble.wx-voice:active{transform:scale(.985)}
+.wx-bubble.wx-voice:hover{filter:brightness(.96)}
+.wx-bubble.wx-voice.no-audio{cursor:default;opacity:.82}
+.wx-bubble.wx-voice.no-audio:hover{filter:none}
+.wx-bubble.wx-voice.playing{box-shadow:0 0 0 2px rgba(0,122,255,.35)}
+.wx-voice-wave{display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;height:14px}
+.wx-voice-wave i{display:block;width:2.5px;border-radius:2px;background:currentColor;opacity:.62;transform-origin:center}
+.wx-bubble.wx-voice.playing .wx-voice-wave i{animation:wx-voice-bar .8s ease-in-out infinite}
+.wx-bubble.wx-voice.playing .wx-voice-wave i:nth-child(2n){animation-delay:.14s}
+.wx-bubble.wx-voice.playing .wx-voice-wave i:nth-child(3n){animation-delay:.28s}
+@keyframes wx-voice-bar{0%,100%{transform:scaleY(.5);opacity:.5}50%{transform:scaleY(1.25);opacity:1}}
 .wx-voice-sec{flex:0 0 auto;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;opacity:.82}
+.wx-voice-play{flex:0 0 auto;font-size:9px;line-height:1;opacity:.7;font-weight:700}
+.wx-msg-meta{margin-top:3px;color:var(--tertiary);font-size:10px;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wx-row.self .wx-msg-meta{text-align:right}
 .wx-empty{margin:auto;padding:0 26px;text-align:center;color:var(--tertiary);font-size:12px;line-height:1.85;white-space:pre-line}
 .wx-speaking{margin:0;padding:5px 16px;border-bottom:1px solid var(--separator);background:var(--green-bg);color:var(--green);font-size:11.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wx-speaking[hidden]{display:none}
@@ -4895,6 +4935,53 @@ loadIdentity().then(identity=>{
   function sheetFail(text){ const el = $id('htSheetError'); if(el) el.textContent = text || ''; }
   function toast(text){ if(typeof window.message === 'function') window.message(text); }
 
+  // 语音气泡回放：同一时间只播一段，再点一次停止；换房间/退出时也要停
+  let voiceAudio = null;
+  let voicePlayingKey = '';
+  let voiceSeq = 0;
+  let voiceBlobUrl = '';
+  function stopVoicePlayback(){
+    voiceSeq += 1;                 // 让还在路上的回放请求作废
+    if(voiceAudio){
+      try{ voiceAudio.onended = null; voiceAudio.onerror = null; voiceAudio.pause(); }catch(error){}
+      voiceAudio = null;
+    }
+    if(voiceBlobUrl){ try{ URL.revokeObjectURL(voiceBlobUrl); }catch(error){} voiceBlobUrl = ''; }
+    voicePlayingKey = '';
+    document.querySelectorAll('.wx-bubble.wx-voice.playing').forEach(el => el.classList.remove('playing'));
+  }
+  async function toggleVoice(message, bubble){
+    const key = chatKey(message);
+    if(voicePlayingKey === key){ stopVoicePlayback(); return; }
+    stopVoicePlayback();
+    if(!message.voice_id){
+      toast('这条语音没有录音，无法回放');
+      return;
+    }
+    voicePlayingKey = key;
+    const token = voiceSeq;
+    if(bubble) bubble.classList.add('playing');
+    try{
+      const response = await fetch('/api/htroom/voice/' + encodeURIComponent(message.voice_id),
+        {credentials:'same-origin', cache:'no-store'});
+      if(!response.ok) throw Error(response.status === 404 ? '这段语音已过期' : '回放请求失败');
+      const blob = await response.blob();
+      if(token !== voiceSeq) return;
+      voiceBlobUrl = URL.createObjectURL(blob);
+      const audio = new Audio(voiceBlobUrl);
+      voiceAudio = audio;
+      audio.onended = () => { if(voiceAudio === audio) stopVoicePlayback(); };
+      audio.onerror = () => { if(voiceAudio === audio){ stopVoicePlayback(); toast('这段语音回放失败'); } };
+      await audio.play();
+      if(token !== voiceSeq) return;
+      if(bubble) bubble.title = '正在播放，再点一次停止';
+    }catch(error){
+      if(token !== voiceSeq) return;
+      stopVoicePlayback();
+      toast((error && error.message) || '这段语音回放失败，可能已过期');
+    }
+  }
+
   async function api(path, options){
     const response = await fetch(path, Object.assign({credentials:'same-origin', headers:{'Content-Type':'application/json'}}, options||{}));
     const text = await response.text();
@@ -5046,6 +5133,19 @@ loadIdentity().then(identity=>{
     return (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + hm;
   }
 
+  // 每条消息气泡下方显示具体收到时刻（精确到秒）；跨天补日期
+  function chatClock(at){
+    if(!at) return '';
+    const date = new Date(at * 1000);
+    if(Number.isNaN(date.getTime())) return '';
+    const now = new Date();
+    const hms = date.toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false});
+    if(date.toDateString() === now.toDateString()) return hms;
+    const yesterday = new Date(now.getTime() - 86400000);
+    if(date.toDateString() === yesterday.toDateString()) return '昨天 ' + hms;
+    return (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + hms;
+  }
+
   function chatSig(chat){
     const list = (chat && chat.messages) || [];
     return list.length + '|' + (list.length ? chatKey(list[list.length - 1]) : '')
@@ -5068,11 +5168,30 @@ loadIdentity().then(identity=>{
     const bubble = document.createElement('div');
     bubble.className = 'wx-bubble';
     if(message.kind === 'voice'){
-      // 语音在收到时已经实时播放过了，气泡是记录（谁、说了多久），不做重播
+      // 实时播过的那段语音服务端另存了一份 WAV，点气泡可以重播（内存里，过期/登出后会失效）
       const seconds = Math.max(0.2, Number(message.seconds) || 0);
+      const key = chatKey(message);
+      const playable = !!message.voice_id;
       bubble.classList.add('wx-voice');
+      if(!playable) bubble.classList.add('no-audio');
       bubble.style.width = Math.round(Math.min(190, 72 + seconds * 15)) + 'px';
-      bubble.title = '房间语音已实时播放（' + seconds.toFixed(1) + ' 秒）';
+      bubble.title = playable ? '点击播放（' + seconds.toFixed(1) + ' 秒）'
+        : '这条语音没有录音（不在当前房间时收到的语音无法回放）';
+      bubble.setAttribute('role', playable ? 'button' : 'note');
+      if(playable){
+        bubble.tabIndex = 0;
+        bubble.setAttribute('aria-label', '播放语音 ' + seconds.toFixed(1) + ' 秒');
+        if(voicePlayingKey === key) bubble.classList.add('playing');
+        bubble.addEventListener('click', () => toggleVoice(message, bubble));
+        bubble.addEventListener('keydown', event => {
+          if(event.key === 'Enter' || event.key === ' '){
+            event.preventDefault();
+            toggleVoice(message, bubble);
+          }
+        });
+      }else{
+        bubble.addEventListener('click', () => toast('这条语音没有录音，无法回放'));
+      }
       const wave = document.createElement('span');
       wave.className = 'wx-voice-wave';
       const bars = Math.max(3, Math.min(10, Math.round(seconds * 1.4)));
@@ -5089,6 +5208,13 @@ loadIdentity().then(identity=>{
       bubble.textContent = message.text || '';
     }
     body.append(bubble);
+    const clock = chatClock(message.at);
+    if(clock){
+      const meta = document.createElement('div');
+      meta.className = 'wx-msg-meta';
+      meta.textContent = clock;
+      body.append(meta);
+    }
     row.append(body);
     return row;
   }
@@ -5159,6 +5285,7 @@ loadIdentity().then(identity=>{
   }
 
   function resetChatView(){
+    stopVoicePlayback();
     const log = $id('htChatLog');
     if(log) log.innerHTML = '';
     seen = new Set();
