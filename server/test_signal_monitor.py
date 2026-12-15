@@ -6,8 +6,8 @@ import unittest
 import numpy as np
 
 from signal_monitor import (
-    RATE, SignalMonitor, _crc_x25, _valid_ax25, analyze_pcm,
-    decode_aprs_audio, detect_ctcss, detect_dtmf, parse_aprs_packet,
+    RATE, SignalMonitor, _crc_x25, _valid_ax25, analyze_pcm, analyze_tail_pcm,
+    decode_aprs_audio, decode_bss_audio, detect_ctcss, detect_dtmf, parse_aprs_packet,
 )
 
 
@@ -133,6 +133,38 @@ class SignalMonitorTests(unittest.TestCase):
         self.assertEqual(frames[0]['source'], 'N1ABC-9')
         self.assertEqual(frames[0]['kind'], 'APRS')
         self.assertAlmostEqual(frames[0]['position']['latitude'], 31.2056667, places=6)
+
+    def test_synthetic_1200_baud_afsk_decodes_bss(self):
+        payload = bytes.fromhex('010520414637370121052441463737')
+        frames = decode_bss_audio(afsk_samples(payload))
+        self.assertEqual(len(frames), 1)
+        self.assertEqual(frames[0]['kind'], 'BSS')
+        self.assertEqual(frames[0]['from_'], 'AF77')
+        self.assertEqual(frames[0]['message'], 'AF77')
+        self.assertIn('AF77', frames[0]['summary'])
+        self.assertEqual(decode_aprs_audio(afsk_samples(payload)), [])
+
+    def test_tail_analysis_only_reports_signaling_at_the_tail(self):
+        payload = bytes.fromhex('010520414637370121052441463737')
+        burst = afsk_samples(payload)
+        silence = np.zeros(int(RATE * 3.2))
+        at_tail = pcm_bytes(np.concatenate((silence, burst, np.zeros(int(RATE * .2)))))
+        report = analyze_tail_pcm(at_tail)
+        self.assertTrue(report['detected'])
+        self.assertGreaterEqual(len(report['events']), 1)
+        self.assertEqual(report['events'][0]['kind'], 'bss')
+        self.assertIn('AF77', report['summary'])
+        self.assertLessEqual(report['analyzed_seconds'], 3.01)
+        at_head = pcm_bytes(np.concatenate((burst, silence)))
+        self.assertFalse(analyze_tail_pcm(at_head)['detected'],
+                         'signaling early in the recording is not tail signaling')
+        single = pcm_bytes(np.concatenate((silence, dtmf_samples('1'), np.zeros(int(RATE * .5)))))
+        self.assertFalse(analyze_tail_pcm(single)['detected'],
+                         'a single DTMF digit is not reported as tail signaling')
+        sequence = pcm_bytes(np.concatenate((silence, dtmf_samples('123'), np.zeros(int(RATE * .5)))))
+        report = analyze_tail_pcm(sequence)
+        self.assertTrue(report['detected'])
+        self.assertIn('123', report['summary'])
 
     def test_synthetic_dtmf_sequence(self):
         events = detect_dtmf(dtmf_samples('123'))

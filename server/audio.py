@@ -27,6 +27,9 @@ OPUS_BITRATE = 24000
 RECORDING_SUFFIX = '.ogg'
 LEGACY_SUFFIX = '.wav'
 RECORDING_SUFFIXES = (RECORDING_SUFFIX, LEGACY_SUFFIX)
+# Recordings longer than this are kept forever: automatic pruning never
+# removes them, the operator deletes them by hand from the long-recordings tab.
+LONG_RECORDING_SECONDS = 30.0
 
 
 def _mulaw_table():
@@ -221,6 +224,32 @@ def export_opus(path, directory):
     return target
 
 
+def recording_tail_pcm(path, seconds=3.0):
+    """Return 32 kHz mono s16 PCM for the last N seconds of a recording."""
+    path = Path(path)
+    cap = max(1, int(RATE * float(seconds))) * 2
+    with av.open(str(path)) as source:
+        stream = source.streams.audio[0]
+        try:
+            duration = recording_duration(path)
+            if duration > seconds + 0.5:
+                source.seek(int(max(0.0, duration - seconds - 0.5) * 1_000_000), backward=True)
+        except Exception:
+            pass
+        resampler = av.AudioResampler(format='s16', layout='mono', rate=RATE)
+        tail = bytearray()
+        for frame in source.decode(stream):
+            for out in resampler.resample(frame):
+                tail.extend(bytes(out.planes[0])[:out.samples * 2])
+                if len(tail) > cap:
+                    del tail[:-cap]
+        for out in resampler.resample(None):
+            tail.extend(bytes(out.planes[0])[:out.samples * 2])
+        if len(tail) > cap:
+            del tail[:-cap]
+    return bytes(tail)
+
+
 class Recorder:
     """Separate RX/TX recordings; close every five minutes or at end of traffic."""
     def __init__(self, directory, quota_bytes=200 * 1024**2, max_files=2000):
@@ -231,6 +260,7 @@ class Recorder:
         self.max_files = max_files
         self.active = {}
         self._durations = {}
+        self._protected = {}
         self._list_cache = (0.0, None)
         self.prune()
 
@@ -287,24 +317,54 @@ class Recorder:
             except OSError:
                 continue
 
+    def _is_long_recording(self, path, stat):
+        cached = self._protected.get(path.name)
+        if cached and cached[0] == stat.st_mtime and cached[1] == stat.st_size:
+            return cached[2]
+        try:
+            duration = recording_duration(path)
+        except (wave.Error, OSError, EOFError, ValueError, av.error.FFmpegError):
+            duration = 0.0
+        protected = duration > LONG_RECORDING_SECONDS
+        self._protected[path.name] = (stat.st_mtime, stat.st_size, protected)
+        return protected
+
+    def delete(self, name):
+        """Delete one stored recording by name (manual operator action)."""
+        path = self.directory / name
+        path.unlink()
+        path.with_suffix(path.suffix + '.json').unlink(missing_ok=True)
+        self._durations.pop(name, None)
+        self._protected.pop(name, None)
+        self._list_cache = (0.0, None)
+
     def prune(self):
-        """Keep the newest recordings only: at most max_files and quota bytes."""
+        """Keep the newest recordings only: at most max_files and quota bytes.
+
+        Recordings longer than LONG_RECORDING_SECONDS are protected from
+        automatic deletion; the operator removes them manually.
+        """
         self._sweep_exports()
         live = {v[2] for v in self.active.values()}
         entries = []
         for file in self._stored():
             try:
-                entries.append((file, file.stat().st_size))
+                stat = file.stat()
+                entries.append((file, stat.st_size, stat))
             except OSError:
                 continue
-        total = sum(size for _, size in entries)
+        total = sum(size for _, size, _ in entries)
         remaining = len(entries)
         removed = 0
+        protected = 0
         index = 0
         while index < len(entries) and (remaining > self.max_files or total > self.quota):
-            file, size = entries[index]
+            file, size, stat = entries[index]
             index += 1
             if file in live:
+                continue
+            if self._is_long_recording(file, stat):
+                protected += 1
                 continue
             try:
                 file.unlink()
@@ -312,13 +372,14 @@ class Recorder:
                 continue
             file.with_suffix(file.suffix + '.json').unlink(missing_ok=True)
             self._durations.pop(file.name, None)
+            self._protected.pop(file.name, None)
             self._list_cache = (0.0, None)
             remaining -= 1
             total -= size
             removed += 1
-        if removed:
-            LOG.info('Recordings pruned: removed %d, kept %d files / %.1f MB',
-                     removed, remaining, total / 1024**2)
+        if removed or protected:
+            LOG.info('Recordings pruned: removed %d, protected %d long, kept %d files / %.1f MB',
+                     removed, protected, remaining, total / 1024**2)
         return removed
 
     def files(self):
@@ -354,7 +415,10 @@ class Recorder:
                 self._durations[p.name] = (stat.st_mtime, stat.st_size, duration, source)
             if duration < 1.0:
                 continue
+            protected = duration > LONG_RECORDING_SECONDS
+            self._protected[p.name] = (stat.st_mtime, stat.st_size, protected)
             result.append(dict(name=p.name, size=stat.st_size, source=source,
-                               duration_seconds=round(duration, 3)))
+                               duration_seconds=round(duration, 3),
+                               protected=protected))
         self._list_cache = (now, result)
         return result

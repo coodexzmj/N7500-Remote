@@ -14,10 +14,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web, WSMsgType
 from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, empty_channel, patch_channel_power, patch_channel_settings, patch_dual_watch, patch_selected_vfo, patch_channel_slot, patch_squelch_level, patch_tail_elim, bss_settings_dict, patch_bss_settings, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, patch_watch_channel, UNSET, END, p
-from audio import SbcDecoder, SbcEncoder, Recorder, RATE, uplink_pcm, export_wav, export_opus
+from audio import SbcDecoder, SbcEncoder, Recorder, RATE, uplink_pcm, export_wav, export_opus, recording_tail_pcm
 from transcribe import Transcriber
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
-from signal_monitor import SignalMonitor
+from signal_monitor import SignalMonitor, analyze_tail_pcm, TAIL_ANALYSIS_SECONDS
 from tailscale_manager import TailscaleManager
 from morse import morse_for_recording
 import htcloud
@@ -26,7 +26,7 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.9-n1'
+SERVER_VERSION = '0.5.10-n1'
 # 松开 PTT 后电台切回接收的瞬间，扬声器会出一段满幅静噪/切换爆音（实测约 0.11–0.14 s，
 # 被录成独立的 rx 短片）。丢弃这个窗口内的接收音频，监听与录音都不再出现「尾音」。
 RX_TAIL_GUARD = 0.35
@@ -2346,6 +2346,42 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                 temp.unlink(missing_ok=True)
         return web.json_response({'name': name, 'text': text}, headers={'Cache-Control': 'no-store'})
 
+    signal_cache = {}
+
+    def analyze_recording_signals(file):
+        pcm = recording_tail_pcm(file, TAIL_ANALYSIS_SECONDS)
+        return analyze_tail_pcm(pcm, TAIL_ANALYSIS_SECONDS)
+
+    async def recording_signal(request):
+        authenticated(request)
+        name, file = stored_recording(request)
+        try:
+            stat = file.stat()
+            key = (name, stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            raise web.HTTPNotFound()
+        report = signal_cache.get(key)
+        if report is None:
+            report = await asyncio.to_thread(analyze_recording_signals, file)
+            if len(signal_cache) > 256:
+                oldest = next(iter(signal_cache))
+                signal_cache.pop(oldest, None)
+            signal_cache[key] = report
+        return web.json_response(dict(report, name=name), headers={'Cache-Control': 'no-store'})
+
+    async def delete_recording(request):
+        origin(request)
+        record = require(request, 'settings')
+        name, file = stored_recording(request)
+        try:
+            await asyncio.to_thread(radio.recorder.delete, name)
+        except OSError:
+            raise web.HTTPNotFound(text='录音不存在或无法删除')
+        for key in [key for key in signal_cache if key[0] == name]:
+            signal_cache.pop(key, None)
+        LOG.info('删除录音：%s（%s）', name, record.get('user'))
+        return web.json_response({'ok': True, 'name': name}, headers={'Cache-Control': 'no-store'})
+
     async def download(request):
         authenticated(request)
         name, file = stored_recording(request)
@@ -2489,6 +2525,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app.router.add_get('/audio',audio_stream)
     app.router.add_get('/recordings', files)
     app.router.add_get('/recordings/{name}', download)
+    app.router.add_delete('/recordings/{name}', delete_recording)
+    app.router.add_get('/recordings/{name}/signal', recording_signal)
     app.router.add_post('/recordings/{name}/transcribe', transcribe)
     app.router.add_post('/recordings/{name}/morse', morse_decode)
     return app

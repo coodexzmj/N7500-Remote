@@ -364,6 +364,30 @@ class CodecTests(unittest.TestCase):
             self.assertEqual(len(second),2,'closing a recording must invalidate the cached list')
             self.assertIsNot(first,second)
 
+    def test_recorder_protects_long_recordings_and_deletes_manually(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def make(name, seconds):
+                path=Path(tmp)/name
+                with wave.open(str(path),'wb') as wav:
+                    wav.setnchannels(1);wav.setsampwidth(2);wav.setframerate(RATE);wav.writeframes(b'\0'*(RATE*2*seconds))
+                path.with_suffix(path.suffix+'.json').write_text(json.dumps({'side':'A','channel_id':0,'channel_name':'测试'}),encoding='utf-8')
+                return path
+            long_file=make('20260101T000001-rx-00000001.wav',31)
+            old_short=make('20260101T000002-rx-00000002.wav',1)
+            new_short=make('20260101T000003-rx-00000003.wav',1)
+            recorder=Recorder(tmp,max_files=2,quota_bytes=10**9)
+            self.assertTrue(long_file.exists(),'long recordings must survive automatic pruning')
+            self.assertFalse(old_short.exists(),'short recordings are still pruned when over the limit')
+            self.assertTrue(new_short.exists())
+            self.assertFalse(old_short.with_suffix(old_short.suffix+'.json').exists())
+            items={item['name']:item for item in recorder.files()}
+            self.assertTrue(items[long_file.name]['protected'])
+            self.assertFalse(items[new_short.name]['protected'])
+            recorder.delete(long_file.name)
+            self.assertFalse(long_file.exists())
+            self.assertFalse(long_file.with_suffix(long_file.suffix+'.json').exists())
+            self.assertNotIn(long_file.name,{item['name'] for item in Recorder(tmp,max_files=10,quota_bytes=10**9).files()})
+
     def test_recorder_source_metadata_and_source_split(self):
         with tempfile.TemporaryDirectory() as tmp:
             recorder=Recorder(tmp)
@@ -589,6 +613,33 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((data['name'],data['text']),('20260101T000000-rx-01234567.wav','测试语音'))
         self.assertEqual(radio.transcriber.calls,[recording])
         self.assertEqual((await self.client.post(endpoint,headers={'Origin':'https://example.invalid'},json={})).status,403)
+
+    async def test_recording_signal_and_delete_endpoints(self):
+        name='20260101T000000-rx-01234567.wav'
+        signal_url=self.server.make_url('/recordings/'+name+'/signal')
+        delete_url=self.server.make_url('/recordings/'+name)
+        self.assertEqual((await self.client.get(signal_url)).status,401)
+        await self.login()
+        self.assertEqual((await self.client.get(self.server.make_url('/recordings/not-a-recording.wav/signal'))).status,404)
+        recording=Path(self.tmp.name)/'recordings'/name
+        recording.parent.mkdir(parents=True,exist_ok=True)
+        with wave.open(str(recording),'wb') as wav:
+            wav.setnchannels(1);wav.setsampwidth(2);wav.setframerate(RATE);wav.writeframes(b'\0'*(RATE*2))
+        response=await self.client.get(signal_url)
+        self.assertEqual(response.status,200)
+        data=await response.json()
+        self.assertEqual(data['name'],name)
+        self.assertIn('detected',data)
+        self.assertIn('summary',data)
+        self.assertEqual(data['events'],[])
+        self.assertEqual((await self.client.delete(delete_url,headers={'Origin':'https://example.invalid'})).status,403)
+        self.assertEqual((await self.client.delete(self.server.make_url('/recordings/not-a-recording.wav'),headers=self.headers)).status,404)
+        response=await self.client.delete(delete_url,headers=self.headers)
+        self.assertEqual(response.status,200)
+        self.assertTrue((await response.json())['ok'])
+        self.assertFalse(recording.exists())
+        self.assertEqual((await self.client.get(signal_url)).status,404)
+
 
     async def test_morse_transmit_endpoint_is_removed(self):
         await self.login()

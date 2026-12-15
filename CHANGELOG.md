@@ -2,6 +2,25 @@
 
 本项目从 `0.2.0-n1` 基线继续迭代。每个阶段使用独立小版本，便于本地回退和后续统一上传。
 
+## 0.5.10-n1 · 录音保护与尾音信令自动解码（2026-12-15）
+
+- **超过 30 秒录音不自动清理**：`audio.py` 新增 `LONG_RECORDING_SECONDS = 30.0`，`Recorder.prune()`
+  优先删除旧短录音、跳过时长超过 30 秒的录音（返回 `protected` 标记）；`Recorder.files()` 返回
+  `protected` 字段；新增 `Recorder.delete(name)` 删除录音及 `.json` 边信息。
+- **录音页新增「超过30秒录音」页签**：录音卡片顶部增加「全部录音 / 超过30秒录音」页签，
+  长录音页签只显示超过 30 秒的录音，摘要提示「不会被自动清理 · 可手动删除」；录音气泡上提供
+  直接可见的「删除」按钮（菜单里也有「删除录音」），确认后调用 `DELETE /recordings/{name}`
+  并即时刷新列表；空状态文案区分。
+- **尾音信令自动解码**：`signal_monitor.py` 新增 BSS 信令解析 `parse_bss_payload()`（AFSK 1200 baud
+  HDLC 帧，首字节 `0x01` + TLV：来源/目标呼号、消息、位置、位置请求、呼叫请求），拆分
+  `decode_afsk_signals()` 同时识别 APRS 与 BSS；新增 `analyze_tail_pcm()` 只分析录音最后 3 秒，
+  汇总 BSS / APRS / DTMF 事件（单个 DTMF 数字视为尾音噪声不计入）；`audio.py` 新增 `recording_tail_pcm()` 取尾部 PCM。
+- **后端端点**：`GET /recordings/{name}/signal` 按需解码尾部信令并缓存（按 mtime/size 键）；
+  `DELETE /recordings/{name}` 需设置权限 + Origin 校验，删除成功后清理信令缓存。
+- **前端气泡**：每条录音气泡下方自动显示「尾音信令：…」，检测到信令时高亮显示摘要，
+  未检测到显示「未检测到」，失败显示解码失败；`demo-mock.js` 增加长录音示例、删除与
+  信令接口（缓存 `demo7`）。后端测试 162 项全过。
+
 ## 0.5.9-n1 · 信令设置：查看/修改 PTT 释放信令与 APRS 参数（2026-12-15）
 
 - **定位尾音信令**：真机回读电台 BSS/APRS 设置块，`ptt_release_send_id_info=True`、

@@ -77,8 +77,8 @@ def _crc_x25(data):
     return crc ^ 0xFFFF
 
 
-def _clean_hdlc_bits(bits):
-    if len(bits) < 17 * 8:
+def _clean_hdlc_bits(bits, min_bytes=17):
+    if len(bits) < min_bytes * 8:
         return None
     cleaned = []
     ones = 0
@@ -90,7 +90,7 @@ def _clean_hdlc_bits(bits):
             continue
         cleaned.append(int(bit))
         ones = ones + 1 if bit else 0
-    if len(cleaned) < 17 * 8 or len(cleaned) % 8:
+    if len(cleaned) < min_bytes * 8 or len(cleaned) % 8:
         return None
     data = bytearray()
     for start in range(0, len(cleaned), 8):
@@ -102,8 +102,8 @@ def _clean_hdlc_bits(bits):
     return bytes(data)
 
 
-def _valid_ax25(data):
-    if len(data) < 17:
+def _valid_hdlc(data, min_payload=4):
+    if len(data) < min_payload + 2:
         return False, None
     # Preferred check: the CRC residue is 0xF0B8 for X.25 FCS.
     residue = 0xFFFF
@@ -117,6 +117,12 @@ def _valid_ax25(data):
         calculated = _crc_x25(payload)
         good = calculated in (int.from_bytes(sent, 'little'), int.from_bytes(sent, 'big'))
     return good, payload if good else None
+
+
+def _valid_ax25(data):
+    if len(data) < 17:
+        return False, None
+    return _valid_hdlc(data, 15)
 
 
 def _decode_address(data, start):
@@ -209,7 +215,65 @@ def parse_aprs_packet(payload):
                 summary=' · '.join(summary_parts), raw=payload.hex())
 
 
-def _hdlc_frames_from_decisions(tone_bits):
+BSS_FIELD_TYPES = {
+    0x20: '来源呼号', 0x21: '目标呼号', 0x24: '消息', 0x25: '位置',
+    0x27: '位置请求', 0x28: '呼叫请求',
+}
+
+
+def parse_bss_payload(payload):
+    """Parse the proprietary BSS length/type/value packet carried by AFSK."""
+    if not payload or payload[0] != 0x01:
+        return None
+    fields = []
+    counter = None
+    index = 1
+    while index < len(payload):
+        length = payload[index]
+        if length == 0x85:
+            if index + 3 > len(payload):
+                return None
+            counter = int.from_bytes(payload[index + 1:index + 3], 'big')
+            index += 3
+            continue
+        if length < 1 or index + length + 1 > len(payload):
+            return None
+        field_type = payload[index + 1]
+        value = payload[index + 2:index + length + 1]
+        fields.append((field_type, value))
+        index += length + 1
+    if not fields or not any(field_type in BSS_FIELD_TYPES for field_type, _ in fields):
+        return None
+    parsed = dict(kind='BSS', title='BSS', from_='', to='', message='',
+                  location=None, fields=[], message_counter=counter,
+                  raw=payload.hex())
+    parts = []
+    for field_type, value in fields:
+        name = BSS_FIELD_TYPES.get(field_type, '0x%02X' % field_type)
+        if field_type in (0x20, 0x21, 0x24, 0x27, 0x28):
+            text = value.decode('utf-8', errors='replace').strip('\x00 ').strip()
+            if field_type == 0x20:
+                parsed['from_'] = text
+            elif field_type == 0x21:
+                parsed['to'] = text
+            elif field_type == 0x24:
+                parsed['message'] = text
+            parsed['fields'].append(dict(type=field_type, name=name, text=text))
+            if text:
+                parts.append('%s %s' % (name, text))
+        elif field_type == 0x25:
+            parsed['location'] = dict(raw=value.hex())
+            parsed['fields'].append(dict(type=field_type, name=name, text=value.hex()))
+            parts.append('位置 %d 字节' % len(value))
+        else:
+            hex_value = value.hex()
+            parsed['fields'].append(dict(type=field_type, name=name, text=hex_value))
+            parts.append('%s %s' % (name, hex_value))
+    parsed['summary'] = 'BSS ' + ' · '.join(parts) if parts else 'BSS 信令'
+    return parsed
+
+
+def _hdlc_frames_from_decisions(tone_bits, min_bytes=4):
     if np is None or len(tone_bits) < 2:
         return []
     # AX.25 NRZI: no transition means 1, a transition means 0.
@@ -225,17 +289,17 @@ def _hdlc_frames_from_decisions(tone_bits):
     for previous, current in zip(flags, flags[1:]):
         if current <= previous + 8:
             continue
-        candidate = _clean_hdlc_bits(bits[previous + 8:current])
+        candidate = _clean_hdlc_bits(bits[previous + 8:current], min_bytes)
         if not candidate:
             continue
-        good, payload = _valid_ax25(candidate)
+        good, payload = _valid_hdlc(candidate, min_bytes)
         if good and payload:
             frames.append(payload)
     return frames
 
 
-def decode_aprs_audio(samples, rate=RATE):
-    """Decode 1200-baud Bell-202 APRS/AX.25 packets from a PCM burst."""
+def _afsk_frames(samples, rate=RATE):
+    """Demodulate Bell-202 AFSK/HDLC frames (APRS or BSS payloads)."""
     if np is None or samples is None or len(samples) < int(rate * .15):
         return []
     x = np.asarray(samples, dtype=np.float64)
@@ -265,9 +329,6 @@ def decode_aprs_audio(samples, rate=RATE):
     if not len(mark):
         return []
     decisions = mark > space
-    # The matched filters are sampled over one bit. Try every clock phase; a
-    # successful AX.25 CRC is the final gate, so random speech cannot be shown
-    # as a packet.
     frames = []
     seen = set()
     first_center = min(win // 2, n - 1)
@@ -275,21 +336,48 @@ def decode_aprs_audio(samples, rate=RATE):
         phase = phase_index / 2.0
         idx = np.floor(np.arange(int((n - first_center) / spb) + 1) * spb + first_center + phase).astype(int)
         idx = idx[(idx >= 0) & (idx < n)]
-        if len(idx) < 64:
+        if len(idx) < 32:
             continue
         tone_bits = decisions[idx]
         for frame in _hdlc_frames_from_decisions(tone_bits):
-            key = frame[:80]
+            key = bytes(frame)
             if key in seen:
                 continue
-            # _hdlc_frames_from_decisions already removed and validated FCS.
-            parsed = parse_aprs_packet(frame)
-            if parsed:
-                parsed['raw'] = frame.hex()
-                parsed['kriss'] = False
-                frames.append(parsed)
-                seen.add(key)
+            # _hdlc_frames_from_decisions already validated the FCS.
+            frames.append(frame)
+            seen.add(key)
     return frames
+
+
+def decode_afsk_signals(samples, rate=RATE):
+    """Return (aprs_packets, bss_packets) decoded from one AFSK burst."""
+    aprs_frames = []
+    bss_frames = []
+    seen = set()
+    for frame in _afsk_frames(samples, rate):
+        if frame in seen:
+            continue
+        seen.add(frame)
+        if frame[:1] == b'\x01':
+            parsed = parse_bss_payload(frame)
+            if parsed:
+                bss_frames.append(parsed)
+                continue
+        parsed = parse_aprs_packet(frame)
+        if parsed:
+            parsed['kriss'] = False
+            aprs_frames.append(parsed)
+    return aprs_frames, bss_frames
+
+
+def decode_aprs_audio(samples, rate=RATE):
+    """Decode 1200-baud Bell-202 APRS/AX.25 packets from a PCM burst."""
+    return decode_afsk_signals(samples, rate)[0]
+
+
+def decode_bss_audio(samples, rate=RATE):
+    """Decode 1200-baud Bell-202 BSS signaling packets from a PCM burst."""
+    return decode_afsk_signals(samples, rate)[1]
 
 
 def detect_dtmf(samples, rate=RATE):
@@ -423,10 +511,18 @@ def analyze_pcm(pcm, source=None, rate=RATE):
         return []
     events = []
     source = _source_copy(source)
-    for packet in decode_aprs_audio(samples, rate):
+    aprs_packets, bss_packets = decode_afsk_signals(samples, rate)
+    for packet in aprs_packets:
         events.append(dict(kind='aprs', title=packet.get('kind') or 'APRS',
                            summary=packet.get('summary') or '收到 APRS 报文',
                            detail=packet.get('info') or '',
+                           raw=packet.get('raw') or '',
+                           source=source, confidence=1.0,
+                           data=packet))
+    for packet in bss_packets:
+        events.append(dict(kind='bss', title=packet.get('title') or 'BSS',
+                           summary=packet.get('summary') or '收到 BSS 信令',
+                           detail=packet.get('message') or '',
                            raw=packet.get('raw') or '',
                            source=source, confidence=1.0,
                            data=packet))
@@ -443,6 +539,46 @@ def analyze_pcm(pcm, source=None, rate=RATE):
                            source=source, confidence=item['confidence'],
                            data=item))
     return events
+
+
+TAIL_ANALYSIS_SECONDS = 3.0
+TAIL_SIGNAL_KINDS = ('bss', 'aprs', 'dtmf')
+
+
+def analyze_tail_pcm(pcm, seconds=TAIL_ANALYSIS_SECONDS, rate=RATE):
+    """Decode signaling found in the tail (last N seconds) of a recording."""
+    samples = _pcm_samples(pcm)
+    if samples is None:
+        return dict(detected=False, events=[], summary='没有可分析的音频',
+                    analyzed_seconds=0.0, tail_seconds=float(seconds))
+    cap = max(1, int(rate * seconds))
+    tail = samples[-cap:] if len(samples) > cap else samples
+    clipped = np.clip(tail, -1.0, 1.0)
+    tail_bytes = np.rint(clipped * 32767).astype('<i2').tobytes()
+    events = []
+    for event in analyze_pcm(tail_bytes, rate=rate):
+        kind = event.get('kind')
+        if kind not in TAIL_SIGNAL_KINDS:
+            continue
+        if kind == 'dtmf':
+            # A single stray key tone is common in noisy/garbled tails; only a
+            # real multi-digit sequence counts as deliberate tail signaling.
+            digits = (event.get('data') or {}).get('digits') or ''
+            if len(digits) < 3:
+                continue
+        events.append(dict(kind=event['kind'], title=event.get('title') or '',
+                           summary=event.get('summary') or '',
+                           detail=event.get('detail') or '',
+                           raw=event.get('raw') or ''))
+    parts = []
+    for event in events:
+        text = event.get('summary') or event.get('title') or ''
+        if text and text not in parts:
+            parts.append(text)
+    return dict(detected=bool(events), events=events,
+                summary='；'.join(parts) if parts else '未检测到尾音信令',
+                analyzed_seconds=round(len(tail) / float(rate), 2),
+                tail_seconds=float(seconds))
 
 
 class SignalMonitor:

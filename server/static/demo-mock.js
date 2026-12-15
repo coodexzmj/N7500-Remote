@@ -68,13 +68,29 @@
   }
 
   const FAKE_RECORDINGS = [
-    { name: '20261208T120000-rx-aaaaaaaa.wav', size: 64000, duration_seconds: 12.5,
+    { name: '20261208T120500-rx-dddddddd.wav', size: 372000, duration_seconds: 36.4, protected: true,
       source: { side: 'A', channel_id: 0, channel_name: '演示中继' } },
-    { name: '20261208T115500-rx-bbbbbbbb.wav', size: 96000, duration_seconds: 18.2,
+    { name: '20261208T120000-rx-aaaaaaaa.wav', size: 64000, duration_seconds: 12.5, protected: false,
+      source: { side: 'A', channel_id: 0, channel_name: '演示中继' } },
+    { name: '20261208T115500-rx-bbbbbbbb.wav', size: 96000, duration_seconds: 18.2, protected: false,
       source: { side: 'B', channel_id: 1, channel_name: '演示直频' } },
-    { name: '20261208T115000-tx-cccccccc.wav', size: 32000, duration_seconds: 6.4,
+    { name: '20261208T115000-tx-cccccccc.wav', size: 32000, duration_seconds: 6.4, protected: false,
       source: { side: 'TX', channel_id: 0, channel_name: '演示中继' } }
   ];
+
+  // 演示用的尾音信令分析结果：超过 30 秒的录音演示 BSS 解码结果，其余演示未检测到
+  function fakeSignal(item) {
+    if (!item) return { detected: false, summary: '未检测到尾音信令', events: [], analyzed_seconds: 3, tail_seconds: 3 };
+    if (item.protected) {
+      return {
+        detected: true, summary: 'BSS 来源呼号 AF77 · 消息 AF77',
+        events: [{ kind: 'bss', title: 'BSS', summary: 'BSS 来源呼号 AF77 · 消息 AF77',
+                   detail: 'AF77', raw: '010520414637370121052441463737' }],
+        analyzed_seconds: 3, tail_seconds: 3
+      };
+    }
+    return { detected: false, summary: '未检测到尾音信令', events: [], analyzed_seconds: 3, tail_seconds: 3 };
+  }
 
   function fakeWav(seconds) {
     const rate = 16000, frames = Math.floor(rate * Math.min(2, seconds)), data = new ArrayBuffer(44 + frames * 2);
@@ -231,8 +247,23 @@
       return Promise.resolve(jsonOut(demoRoomState()));
     }
     if (path.startsWith('/recordings/')) {
-      const name = decodeURIComponent(path.split('/recordings/')[1] || '');
-      const item = FAKE_RECORDINGS.find(file => file.name === name) || FAKE_RECORDINGS[0];
+      const rest = decodeURIComponent(path.slice('/recordings/'.length).split('?')[0] || '');
+      const segs = rest.split('/');
+      const name = segs[0], action = segs[1] || '';
+      const method = String((options && options.method) || 'GET').toUpperCase();
+      const index = FAKE_RECORDINGS.findIndex(file => file.name === name);
+      const jsonError = message => new Response(JSON.stringify({ error: message }),
+        { status: 404, headers: { 'Content-Type': 'application/json' } });
+      if (method === 'DELETE' && !action) {
+        if (index < 0) return Promise.resolve(jsonError('录音不存在'));
+        FAKE_RECORDINGS.splice(index, 1);
+        return Promise.resolve(jsonOut({ ok: true, name }));
+      }
+      if (action === 'signal') {
+        if (index < 0) return Promise.resolve(jsonError('录音不存在'));
+        return Promise.resolve(jsonOut(Object.assign({ name }, fakeSignal(FAKE_RECORDINGS[index]))));
+      }
+      const item = (index >= 0 ? FAKE_RECORDINGS[index] : FAKE_RECORDINGS[0]);
       return Promise.resolve(new Response(fakeWav(item.duration_seconds),
         { status: 200, headers: { 'Content-Type': 'audio/wav' } }));
     }
