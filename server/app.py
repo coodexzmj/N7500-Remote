@@ -26,7 +26,10 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.6-n1'
+SERVER_VERSION = '0.5.7-n1'
+# 松开 PTT 后电台切回接收的瞬间，扬声器会出一段满幅静噪/切换爆音（实测约 0.11–0.14 s，
+# 被录成独立的 rx 短片）。丢弃这个窗口内的接收音频，监听与录音都不再出现「尾音」。
+RX_TAIL_GUARD = 0.35
 
 
 
@@ -82,6 +85,7 @@ class Radio:
         self.owner = None
         self.started = self.last_pcm = self.last_lease = 0
         self.tx_samples = 0
+        self.tx_end_at = 0.0     # 最近一次松开 PTT 的时刻（monotonic），用于屏蔽接收爆音
         self.last_rx = 0
         self.armed = asyncio.Event()
         self.recording = True
@@ -973,6 +977,7 @@ class Radio:
             previous = self.owner
             self.owner = None
             self.encoder = None
+            self.tx_end_at = time.monotonic()
             if self.gateway:
                 with contextlib.suppress(Exception):
                     await asyncio.wait_for(self.gateway.send_json(dict(type='disarm')), .5)
@@ -1020,9 +1025,14 @@ class Radio:
     async def rx_audio(self, data):
         for msg in self.audio.feed(data):
             if msg[0] in (0, 3):
-                self.last_rx = time.monotonic()
+                now = time.monotonic()
+                guarding = bool(self.tx_end_at) and now - self.tx_end_at < RX_TAIL_GUARD
+                if not guarding:
+                    self.last_rx = now
                 try:
                     for pcm in self.decoder.decode(msg[1:]):
+                        if guarding:
+                            continue      # 松手后的静噪爆音：既不播放也不进录音
                         self.signal_monitor.feed(pcm, self.recording_source('rx'))
                         self.record('rx', pcm)
                         await self.queue_playback(pcm)
@@ -1054,8 +1064,11 @@ class Radio:
             subscriber.push(voice if subscriber.format=='voice' else pcm)
 
     async def finish_rx(self):
+        guarding = bool(self.tx_end_at) and time.monotonic() - self.tx_end_at < RX_TAIL_GUARD
         try:
             for pcm in self.decoder.finish():
+                if guarding:
+                    continue
                 self.signal_monitor.feed(pcm, self.recording_source('rx'))
                 self.record('rx', pcm)
                 await self.queue_playback(pcm)

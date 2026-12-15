@@ -11,7 +11,7 @@ import unittest
 import wave
 from aiohttp import ClientSession, CookieJar, WSMsgType
 from aiohttp.test_utils import TestServer
-from app import create_app, Radio, SERVER_VERSION
+from app import create_app, Radio, SERVER_VERSION, RX_TAIL_GUARD
 from audio import SbcEncoder, SbcDecoder, Recorder, RATE, export_wav, recording_duration
 from transcribe import Transcriber
 import morse
@@ -950,6 +950,41 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await self.receive(ws,'ptt'))['active'])
         self.app['radio'].last_pcm=time.monotonic()-2
         self.assertFalse((await self.receive(ws,'ptt'))['active'])
+        await audio.close()
+        await ws.close()
+
+    async def test_rx_squelch_burst_after_ptt_release_is_muted(self):
+        """松手后电台切回接收的满幅爆音不应进监听/录音，窗口过后接收恢复正常。"""
+        await self.login();await self.fake_gateway()
+        ws=await self.control()
+        audio=await self.audio_client()
+        await ws.send_json({'type':'ptt_start'})
+        self.assertTrue((await self.receive(ws,'ptt'))['active'])
+        await ws.send_json({'type':'ptt_stop'})
+        self.assertFalse((await self.receive(ws,'ptt'))['active'])
+        radio=self.app['radio']
+        # 屏蔽窗口内到的接收音频：浏览器收不到二进制音频，也不生成 rx 录音
+        await self.gateway.send_bytes(b'\x02'+audio_data(SbcEncoder().encode(bytes(12800)))+END)
+        got=0;deadline=time.monotonic()+0.3
+        while time.monotonic()<deadline:
+            try:
+                msg=await asyncio.wait_for(audio.receive(),max(.01,deadline-time.monotonic()))
+            except asyncio.TimeoutError:
+                break
+            if msg.type==WSMsgType.BINARY:got+=len(msg.data)
+        self.assertEqual(got,0)
+        rx_files=[p for p in (Path(self.tmp.name)/'recordings').iterdir()
+                  if '-rx-' in p.name and p.suffix in ('.ogg','.wav')]
+        self.assertEqual(rx_files,[])
+        # 窗口过后同一路径仍能正常播放（排除误伤正常接收）
+        radio.tx_end_at=time.monotonic()-RX_TAIL_GUARD-0.05
+        await self.gateway.send_bytes(b'\x02'+audio_data(SbcEncoder().encode(bytes(12800)))+END)
+        got=0
+        while True:
+            msg=await asyncio.wait_for(audio.receive(),3)
+            if msg.type==WSMsgType.BINARY:got+=len(msg.data)
+            elif msg.type==WSMsgType.TEXT and json.loads(msg.data).get('type')=='audio_end':break
+        self.assertGreater(got,0)
         await audio.close()
         await ws.close()
 
