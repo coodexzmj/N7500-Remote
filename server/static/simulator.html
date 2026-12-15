@@ -5007,9 +5007,9 @@ function createRecordingMessage(meta){
     actions.append(direct);
   }
   actions.append(more,menu);footer.append(detail,actions);bubble.append(head,player,footer);
-  const signal=document.createElement('div');signal.className='voice-signal';signal.textContent='尾音信令：等待解码…';bubble.append(signal);
+  const signal=document.createElement('div');signal.className='voice-signal';signal.textContent='尾音信令：待解码';bubble.append(signal);
   row.append(avatar,bubble);
-  loadRecordingSignal(meta,row);
+  watchRecordingSignal(meta,row);
   return row;
 }
 
@@ -5030,22 +5030,47 @@ function applyRecordingSignalResult(name,report,error){
     else renderRecordingSignal(box,report);
   }
 }
-async function loadRecordingSignal(meta,row){
-  const box=row?.querySelector('.voice-signal');
-  if(!box)return;
+const recordingSignalQueue=[];
+let recordingSignalActive=0,recordingSignalObserver=null;
+const RECORDING_SIGNAL_CONCURRENCY=2;
+function pumpRecordingSignalQueue(){
+  while(recordingSignalActive<RECORDING_SIGNAL_CONCURRENCY&&recordingSignalQueue.length){
+    const job=recordingSignalQueue.shift(),key=recordingSignalKey(job.meta);
+    if(!job.row.isConnected){recordingSignalPending.delete(key);continue;}
+    recordingSignalActive++;
+    apiJSON(recordingUrl(job.meta.name)+'/signal')
+      .then(report=>applyRecordingSignalResult(job.meta.name,report,null))
+      .catch(error=>applyRecordingSignalResult(job.meta.name,null,error))
+      .finally(()=>{recordingSignalPending.delete(key);recordingSignalActive--;pumpRecordingSignalQueue();});
+  }
+}
+function queueRecordingSignal(meta,row){
+  if(!row?.isConnected||!meta)return;
   const key=recordingSignalKey(meta);
+  if(recordingSignalCache.has(meta.name)||recordingSignalPending.has(key))return;
+  recordingSignalPending.add(key);
+  recordingSignalQueue.push({meta,row});
+  pumpRecordingSignalQueue();
+}
+function watchRecordingSignal(meta,row){
+  const box=row.querySelector('.voice-signal');if(!box||!meta)return;
   const cached=recordingSignalCache.get(meta.name);
   if(cached){renderRecordingSignal(box,cached);return;}
-  if(recordingSignalPending.has(key))return;
-  recordingSignalPending.add(key);
-  try{
-    const report=await apiJSON(recordingUrl(meta.name)+'/signal');
-    applyRecordingSignalResult(meta.name,report,null);
-  }catch(error){
-    applyRecordingSignalResult(meta.name,null,error);
-  }finally{
-    recordingSignalPending.delete(key);
+  if(typeof IntersectionObserver!=='function'){queueRecordingSignal(meta,row);return;}
+  if(!recordingSignalObserver){
+    // Only decode bubbles the operator actually scrolls into view: a phone
+    // holding 1000+ recordings would otherwise fire 1000 tail analyses at once.
+    recordingSignalObserver=new IntersectionObserver(entries=>{
+      for(const entry of entries){
+        if(!entry.isIntersecting)continue;
+        const target=entry.target,host=target.closest('.voice-message');
+        recordingSignalObserver.unobserve(target);
+        if(!host)continue;
+        queueRecordingSignal(recordingFilesByName.get(host.dataset.recordingName),host);
+      }
+    },{root:$('recordingChat'),rootMargin:'160px 0px'});
   }
+  recordingSignalObserver.observe(box);
 }
 async function deleteRecording(meta){
   if(!meta)return;

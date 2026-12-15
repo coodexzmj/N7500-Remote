@@ -26,7 +26,7 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.10-n1'
+SERVER_VERSION = '0.5.10-n2'
 # 松开 PTT 后电台切回接收的瞬间，扬声器会出一段满幅静噪/切换爆音（实测约 0.11–0.14 s，
 # 被录成独立的 rx 短片）。丢弃这个窗口内的接收音频，监听与录音都不再出现「尾音」。
 RX_TAIL_GUARD = 0.35
@@ -2347,6 +2347,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         return web.json_response({'name': name, 'text': text}, headers={'Cache-Control': 'no-store'})
 
     signal_cache = {}
+    signal_slots = asyncio.Semaphore(2)
 
     def analyze_recording_signals(file):
         pcm = recording_tail_pcm(file, TAIL_ANALYSIS_SECONDS)
@@ -2362,11 +2363,16 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             raise web.HTTPNotFound()
         report = signal_cache.get(key)
         if report is None:
-            report = await asyncio.to_thread(analyze_recording_signals, file)
-            if len(signal_cache) > 256:
-                oldest = next(iter(signal_cache))
-                signal_cache.pop(oldest, None)
-            signal_cache[key] = report
+            # Two concurrent decodes are plenty for scrolling; more would
+            # starve audio, gateway and the rest of the page on the N1.
+            async with signal_slots:
+                report = signal_cache.get(key)
+                if report is None:
+                    report = await asyncio.to_thread(analyze_recording_signals, file)
+                    if len(signal_cache) > 512:
+                        oldest = next(iter(signal_cache))
+                        signal_cache.pop(oldest, None)
+                    signal_cache[key] = report
         return web.json_response(dict(report, name=name), headers={'Cache-Control': 'no-store'})
 
     async def delete_recording(request):
