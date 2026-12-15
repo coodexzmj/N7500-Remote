@@ -308,7 +308,8 @@ def settings_dict(raw):
                 channel_b=(raw[0] & 15) | ((raw[9] & 15) << 4),
                 selected_vfo=double_channel, dual_watch=double_channel != 0,
                 squelch_level=raw[1] & 0x0f,
-                scan=bool(raw[1] & 0x80))
+                scan=bool(raw[1] & 0x80),
+                tail_elim=bool(raw[2] & 0x80))
 
 
 def patch_active_channel(original, channel_id):
@@ -319,6 +320,22 @@ def patch_active_channel(original, channel_id):
 def patch_watch_channel(original, channel_id):
     """Compatibility alias: change the B slot without selecting A."""
     return patch_channel_slot(original, 'B', channel_id)
+
+
+def patch_tail_elim(original, enabled):
+    """Turn the firmware tail-elimination bit (settings byte 2, bit 7) on or off.
+
+    Matches the HT app's 「尾音消除 / Tail elimination」 switch: when set, the
+    radio trims the FM squelch tail/roger chirp on release.
+    """
+    _validate_settings(original)
+    result = bytearray(original)
+    if enabled:
+        result[2] |= 0x80
+    else:
+        result[2] &= 0x7f
+    _stop_scan(result)
+    return bytes(result)
 
 
 def patch_squelch_level(original, level):

@@ -2,6 +2,19 @@
 
 本项目从 `0.2.0-n1` 基线继续迭代。每个阶段使用独立小版本，便于本地回退和后续统一上传。
 
+## 0.5.6-n1 · 网页新增「尾音消除」开关（2026-12-15）
+
+- **背景**：原版 HT App 设备设置里有「尾音消除 / Tail elimination」开关（`Settings.tail_elim`，
+  settings 块第 3 字节 bit7），网页此前只解析 settings[0..1]，该位一直保持电台原值。
+- **后端**：`protocol.py` 的 `settings_dict()['tail_elim']` 读 `raw[2] & 0x80`；新增
+  `patch_tail_elim()`（read-modify-write，只改该位，并与其他设置写一样清 scan 位）；
+  `app.py` 新增 `set_tail_elim()` + WS 动作 `tail_elim`（`{type:'tail_elim', enabled:bool}`，
+  写回后回读验证，备份目录生成 `*-settings-tail-elim.json`）。
+- **前端**：「控制」页工具条（双守候按钮旁）新增 `尾音消除：开/关` 按钮（`data-perm="settings"`），
+  状态来自快照 `settings.tail_elim`，发射中/未就绪时禁用；`demo-mock.js` 同步支持
+  `tail_elim`（缓存版本 `20261215-demo5`）。
+- 后端测试 154 → 156 项全过（`patch_tail_elim` 位操作单测 + WS 动作集成测试）。
+
 ## 0.5.5-n1 补丁 · 修复空信道无法输入信道名称（2026-12-15，仅前端静态）
 
 - **现象**：选择空信道（未写频率）后新建信道，输入信道名称（或频率）约 1 秒就被清空，像是根本打不进去。

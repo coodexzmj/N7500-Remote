@@ -16,13 +16,14 @@ from audio import SbcEncoder, SbcDecoder, Recorder, RATE, export_wav, recording_
 from transcribe import Transcriber
 import morse
 from streaming import AudioSubscriber,VoiceEncoder
-from protocol import gaia, GaiaParser, AudioParser, audio_data, status_dict, decode_channel, empty_channel, patch_channel_frequencies, channel_power, patch_channel_power, patch_channel_settings, patch_channel_sub_audios, patch_channel_name, patch_dual_watch, patch_selected_vfo, patch_channel_slot, patch_watch_channel, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, p, END
+from protocol import gaia, GaiaParser, AudioParser, audio_data, status_dict, decode_channel, empty_channel, patch_channel_frequencies, channel_power, patch_channel_power, patch_channel_settings, patch_channel_sub_audios, patch_channel_name, patch_dual_watch, patch_selected_vfo, patch_channel_slot, patch_watch_channel, patch_squelch_level, patch_tail_elim, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, p, END
 
 
 def settings_dict_without_squelch(raw):
-    """settings_dict now carries squelch_level; legacy fixtures do not model it."""
+    """settings_dict now carries squelch_level and tail_elim; legacy fixtures do not model them."""
     data = settings_dict(raw)
     data.pop('squelch_level', None)
+    data.pop('tail_elim', None)
     return data
 
 
@@ -101,6 +102,20 @@ class CodecTests(unittest.TestCase):
         turned_on=patch_dual_watch(bytes(off),True)
         self.assertEqual(settings_dict_without_squelch(turned_on),dict(channel_a=4,channel_b=43,selected_vfo=1,dual_watch=True,scan=False))
         with self.assertRaises(ValueError):patch_dual_watch(bytes(9),True)
+
+    def test_tail_elim_patch_flips_only_byte2_bit7(self):
+        original=bytearray(range(22));original[0]=0x4b;original[9]=0x02;original[1]=0xe5;original[2]=0x35;original=bytes(original)
+        enabled=patch_tail_elim(original,True)
+        disabled=patch_tail_elim(enabled,False)
+        self.assertTrue(settings_dict(enabled)['tail_elim'])
+        self.assertFalse(settings_dict(disabled)['tail_elim'])
+        self.assertEqual(enabled[2],0xb5)
+        self.assertEqual(disabled[2],0x35)
+        self.assertEqual(enabled[2],0x35|0x80)
+        for updated in (enabled,disabled):
+            self.assertEqual(updated[1],0x65,'scan bit must be cleared like other settings writes')
+            self.assertEqual(updated[:1]+updated[3:],original[:1]+original[3:])
+        with self.assertRaises(ValueError):patch_tail_elim(bytes(9),True)
 
     def test_channel_name_patch_writes_gb18030_and_rejects_overlong_names(self):
         original=p.RfCh.from_bytes(bytes(25))
@@ -1134,6 +1149,26 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(radio.channels[1]['name'],'RELAY')
         self.assertFalse(radio.channels[1]['empty'])
         self.assertEqual(settings_dict_without_squelch(bytes(self.settings))['channel_a'],1)
+        await ws.close()
+
+    async def test_tail_elim_ws_action_flips_firmware_bit(self):
+        await self.login();await self.fake_gateway()
+        radio=self.app['radio'];radio.info['channel_count']=2
+        ws=await self.control();await self.receive(ws,'status')
+        await ws.send_json({'type':'tail_elim','enabled':True})
+        ok=await self.receive(ws,'ok')
+        self.assertIn('尾音消除已开启',ok['message'])
+        self.assertTrue(settings_dict(bytes(self.settings))['tail_elim'])
+        self.assertTrue(radio.snapshot()['settings']['tail_elim'])
+        self.assertEqual(len(list(radio.backups.glob('*-settings-tail-elim.json'))),1)
+        await ws.send_json({'type':'tail_elim','enabled':False})
+        ok=await self.receive(ws,'ok')
+        self.assertIn('尾音消除已关闭',ok['message'])
+        self.assertFalse(settings_dict(bytes(self.settings))['tail_elim'])
+        self.assertFalse(radio.snapshot()['settings']['tail_elim'])
+        await ws.send_json({'type':'tail_elim','enabled':'yes'})
+        error=await self.receive(ws,'error')
+        self.assertIn('尾音消除',error['message'])
         await ws.close()
 
     async def test_single_watch_card_switch_preserves_both_lines(self):

@@ -16,7 +16,7 @@
       ch(2, '演示备频', 145.1, 145.1),
       ch(3, '', 0, 0)
     ],
-    settings: { channel_a: 0, channel_b: 1, selected_vfo: 1, dual_watch: true, scan: false },
+    settings: { channel_a: 0, channel_b: 1, selected_vfo: 1, dual_watch: true, tail_elim: true, scan: false },
     single_watch_side: 'A',
     regions: { '0': '演示' },
     recording: true, txEnabled: true, ptt: false, squelch: 3, battery: { voltage: 7.42, percent: 80 },
@@ -343,6 +343,10 @@
       case 'squelch':
         state.squelch = Math.max(0, Math.min(9, Number(data.level) || 0));
         reply('ok', '禁噪等级已设为 ' + state.squelch + '（演示模式）');
+        break;
+      case 'tail_elim':
+        state.settings.tail_elim = !!data.enabled;
+        reply('ok', (data.enabled ? '尾音消除已开启（演示模式）' : '尾音消除已关闭（演示模式）'));
         break;
       case 'monitor_set':
         state.monitor.enabled = !!data.enabled;

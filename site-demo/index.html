@@ -21,7 +21,7 @@
       ch(2, '演示备频', 145.1, 145.1),
       ch(3, '', 0, 0)
     ],
-    settings: { channel_a: 0, channel_b: 1, selected_vfo: 1, dual_watch: true, scan: false },
+    settings: { channel_a: 0, channel_b: 1, selected_vfo: 1, dual_watch: true, tail_elim: true, scan: false },
     single_watch_side: 'A',
     regions: { '0': '演示' },
     recording: true, txEnabled: true, ptt: false, squelch: 3, battery: { voltage: 7.42, percent: 80 },
@@ -348,6 +348,10 @@
       case 'squelch':
         state.squelch = Math.max(0, Math.min(9, Number(data.level) || 0));
         reply('ok', '禁噪等级已设为 ' + state.squelch + '（演示模式）');
+        break;
+      case 'tail_elim':
+        state.settings.tail_elim = !!data.enabled;
+        reply('ok', (data.enabled ? '尾音消除已开启（演示模式）' : '尾音消除已关闭（演示模式）'));
         break;
       case 'monitor_set':
         state.monitor.enabled = !!data.enabled;
@@ -1684,6 +1688,7 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
         </div>
         <div class="live-toolbar">
           <button class="secondary" id="dualWatch" type="button" data-perm="settings">开启双守候</button>
+          <button class="secondary" id="tailElim" type="button" data-perm="settings" aria-pressed="false" title="让电台在松开 PTT 后消除 FM 静噪尾音（蛙叫）">尾音消除：—</button>
           <button class="secondary" id="rxMute" type="button">静音接收</button>
         </div>
         <p class="channel-lock-note" id="dualWatchNote" role="status" hidden></p>
@@ -2437,6 +2442,7 @@ function commandBusy(value){
   const target=(s.channels||[]).find(c=>c.id===selected);
   const tuneButton=$('tune');if(tuneButton)tuneButton.disabled=disabled||!target||!!target.frequency_locked;
   const dualWatchButton=$('dualWatch');if(dualWatchButton)dualWatchButton.disabled=disabled;
+  const tailElimButton=$('tailElim');if(tailElimButton)tailElimButton.disabled=disabled;
   for(const id of ['liveTxChannelSelect','liveTxChannelApply']){
     const el=$(id);if(el)el.disabled=disabled||!((s.channels||[]).length);
   }
@@ -3676,6 +3682,13 @@ function render(s){
   radioState=s;
   const r=s.radio||{},info=s.info||{},settings=s.settings||{},channels=s.channels||[];
   updateSquelchControls(settings.squelch_level);
+  const tailElimButton=$('tailElim');
+  if(tailElimButton){
+    const on=settings.tail_elim===true,off=settings.tail_elim===false;
+    tailElimButton.textContent='尾音消除：'+(on?'开':off?'关':'—');
+    tailElimButton.classList.toggle('active',on);
+    tailElimButton.setAttribute('aria-pressed',on?'true':'false');
+  }
   renderOperatorMemory(s.operator,s.operator_summary);
   if($('aprsWatchSwitch'))$('aprsWatchSwitch').checked=!!s.aprs_watch;
   if(!$('panel-monitor')?.hidden)renderAprsMap();
@@ -4176,6 +4189,20 @@ $('dualWatch').onclick=()=>{
     commandBusy(true);
     commandMessage(enabled?'正在关闭双守候…':'正在开启双守候，A/B 槽位保持不变…');
     send({type:'dual_watch',enabled:!enabled});
+  }catch(error){
+    commandBusy(false);
+    commandMessage(error.message,true);
+  }
+};
+$('tailElim').onclick=()=>{
+  try{
+    if(commandPending)return;
+    if(!radioState?.ready)throw Error('请等待电台就绪后再切换尾音消除');
+    if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能切换尾音消除，请先结束发射');
+    const enabled=!(radioState.settings?.tail_elim===true);
+    commandBusy(true);
+    commandMessage(enabled?'正在开启尾音消除…':'正在关闭尾音消除…');
+    send({type:'tail_elim',enabled});
   }catch(error){
     commandBusy(false);
     commandMessage(error.message,true);

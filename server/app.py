@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web, WSMsgType
-from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, empty_channel, patch_channel_power, patch_channel_settings, patch_dual_watch, patch_selected_vfo, patch_channel_slot, patch_squelch_level, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, patch_watch_channel, UNSET, END, p
+from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, empty_channel, patch_channel_power, patch_channel_settings, patch_dual_watch, patch_selected_vfo, patch_channel_slot, patch_squelch_level, patch_tail_elim, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, patch_watch_channel, UNSET, END, p
 from audio import SbcDecoder, SbcEncoder, Recorder, RATE, uplink_pcm, export_wav, export_opus
 from transcribe import Transcriber
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
@@ -26,7 +26,7 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.5-n1'
+SERVER_VERSION = '0.5.6-n1'
 
 
 
@@ -845,6 +845,24 @@ class Radio:
                 payload, original, 'squelch',
                 lambda settings: (
                     settings.get('squelch_level') == level
+                    and settings.get('channel_a') == current['channel_a']
+                    and settings.get('channel_b') == current['channel_b']
+                    and settings.get('selected_vfo') == current['selected_vfo']
+                    and not settings.get('scan')))
+            await self.broadcast(self.snapshot())
+
+    async def set_tail_elim(self, enabled):
+        enabled = bool(enabled)
+        async with self.operation_lock:
+            if not self.ready or self.owner is not None or self.status.get('is_in_tx'):
+                raise RuntimeError('请等待电台就绪并结束发射')
+            original = await self.read_settings()
+            current = settings_dict(original)
+            payload = patch_tail_elim(original, enabled)
+            await self._write_settings(
+                payload, original, 'tail-elim',
+                lambda settings: (
+                    settings.get('tail_elim') == enabled
                     and settings.get('channel_a') == current['channel_a']
                     and settings.get('channel_b') == current['channel_b']
                     and settings.get('selected_vfo') == current['selected_vfo']
@@ -2020,10 +2038,10 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             await ws.send_json(dict(type='pong',sent=data.get('sent')))
                         elif action in ('tune','select','select_tx_channel','select_rx_channel','set_watch_channel',
                                         'power','clear_channel','dual_watch','select_tx_vfo','select_single_watch',
-                                        'region','squelch','aprs_watch'):
+                                        'region','squelch','tail_elim','aprs_watch'):
                             if not rights['settings']:
                                 raise ValueError('当前账号没有电台设置权限，不能修改信道、功率或守候方式')
-                            channel_id=(data['channel'] if action not in ('dual_watch','select_tx_vfo','select_single_watch','squelch','aprs_watch')
+                            channel_id=(data['channel'] if action not in ('dual_watch','select_tx_vfo','select_single_watch','squelch','tail_elim','aprs_watch')
                                         else radio.active_channel())
                             operation=dict(id=secrets.token_hex(8), action=action,
                                            channel=channel_id, state='running', message='正在等待电台确认…')
@@ -2090,6 +2108,12 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                     raise ValueError('禁噪等级必须是 0-15 的整数')
                                 await radio.set_squelch(level)
                                 result=f'禁噪等级已设为 {level}（回读验证通过）'
+                            elif action=='tail_elim':
+                                enabled=data.get('enabled')
+                                if not isinstance(enabled,bool):
+                                    raise ValueError('尾音消除开关参数无效')
+                                await radio.set_tail_elim(enabled)
+                                result='尾音消除已开启（松开 PTT 不再有静噪尾音）' if enabled else '尾音消除已关闭'
                             elif action=='region':
                                 region=data.get('region','')
                                 if not isinstance(region,str):
