@@ -1146,6 +1146,19 @@ dialog{border-radius:26px}
 .recording-panel{width:100%;margin:0 auto}
 .status-panel .device-grid,.status-panel .manage-grid{margin-bottom:0}
 .status-panel #n1Settings{margin-top:0}
+/* Settings: grouped sub-tabs, one category per panel */
+.sub-tabbar{display:flex;gap:5px;padding:4px;border:1px solid var(--separator);border-radius:16px;background:var(--surface);box-shadow:var(--shadow-soft);overflow-x:auto;scrollbar-width:none}
+.sub-tabbar::-webkit-scrollbar{display:none}
+.sub-tab{flex:1 0 auto;min-height:38px;padding:7px 14px;border:0;border-radius:12px;background:transparent;color:var(--secondary);font-family:inherit;font-size:12.5px;font-weight:650;white-space:nowrap;cursor:pointer;transition:background .18s,color .18s}
+.sub-tab:hover{color:var(--label)}
+.sub-tab[aria-selected="true"]{background:var(--tint);color:#fff;box-shadow:0 3px 10px -4px rgba(0,122,255,.5)}
+.sub-tab:focus-visible{outline:0;box-shadow:0 0 0 4px rgba(0,122,255,.18)}
+.sub-panel{display:grid;gap:18px;min-width:0}
+.sub-panel[hidden]{display:none}
+@media (max-width:680px){
+  .sub-panel{gap:14px}
+  .sub-tab{min-height:36px;padding:7px 11px;font-size:12px}
+}
 .device-card{padding:16px 17px;border-radius:22px}
 .device-card .card-title{font-size:15px}
 .device-card .card-kicker{margin-bottom:2px;font-size:9px}
@@ -2021,22 +2034,13 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
   </section>
 
   <section class="tab-panel status-panel" id="panel-status" role="tabpanel" aria-labelledby="tab-status" hidden>
-  <article class="card" id="appearanceCard">
-    <div class="card-head">
-      <div><div class="card-kicker">Appearance</div><h2 class="card-title">界面显示</h2></div>
-      <span class="tool-safety">保存在本机浏览器</span>
-    </div>
-    <div class="switch-row">
-      <div class="switch-copy">
-        <div class="switch-title">深色模式</div>
-        <p>打开为深色，关闭为浅色；首次打开会跟随系统</p>
-      </div>
-      <label class="switch" for="themeSwitch">
-        <input type="checkbox" id="themeSwitch">
-        <span class="switch-track"></span>
-      </label>
-    </div>
-  </article>
+  <div class="sub-tabbar" role="tablist" aria-label="设置分组">
+    <button class="sub-tab" id="subtab-account" type="button" role="tab" data-subtab="account" aria-selected="true" aria-controls="subpanel-account">账号与权限</button>
+    <button class="sub-tab" id="subtab-prefs" type="button" role="tab" data-subtab="prefs" aria-selected="false" aria-controls="subpanel-prefs" tabindex="-1">界面与收听</button>
+    <button class="sub-tab" id="subtab-device" type="button" role="tab" data-subtab="device" aria-selected="false" aria-controls="subpanel-device" tabindex="-1">设备状态</button>
+    <button class="sub-tab" id="subtab-network" type="button" role="tab" data-subtab="network" aria-selected="false" aria-controls="subpanel-network" tabindex="-1">网络与远程</button>
+  </div>
+  <div class="sub-panel" id="subpanel-account" role="tabpanel" aria-labelledby="subtab-account" data-subtab-panel="account">
   <article class="card" id="accountCard">
     <div class="card-head">
       <div><div class="card-kicker">Account</div><h2 class="card-title">当前账号</h2></div>
@@ -2089,18 +2093,25 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
     </form>
     <div class="settings-note">权限改动立刻生效：被停用或被改密的账号，已打开的页面会失去连接并回到登录页。密码在 N1 上以 PBKDF2 加盐保存，不可反查。</div>
   </article>
-
-  <div class="section-heading" id="n1Settings">
-    <div>
-      <div class="card-kicker">N1 Gateway System</div>
-      <h2>设备状态与安全管理</h2>
-      <p>设备状态在本页查看；控制台访问密钥、发射许可和 Tailscale 登录在安卓 APK 中管理。真实发射仍只由本网页用户手动按下 PTT 触发。</p>
-    </div>
-    <div class="section-actions">
-      <span class="status-pill good"><span class="dot"></span>N1 本机执行</span>
-      <button class="secondary" id="sysRefresh" type="button">刷新状态</button>
-    </div>
   </div>
+
+  <div class="sub-panel" id="subpanel-prefs" role="tabpanel" aria-labelledby="subtab-prefs" data-subtab-panel="prefs" hidden>
+  <article class="card" id="appearanceCard">
+    <div class="card-head">
+      <div><div class="card-kicker">Appearance</div><h2 class="card-title">界面显示</h2></div>
+      <span class="tool-safety">保存在本机浏览器</span>
+    </div>
+    <div class="switch-row">
+      <div class="switch-copy">
+        <div class="switch-title">深色模式</div>
+        <p>打开为深色，关闭为浅色；首次打开会跟随系统</p>
+      </div>
+      <label class="switch" for="themeSwitch">
+        <input type="checkbox" id="themeSwitch">
+        <span class="switch-track"></span>
+      </label>
+    </div>
+  </article>
 
     <article class="card">
       <div class="card-head">
@@ -2170,6 +2181,20 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
       </div>
       <div class="settings-note" id="operatorRestoreNote">上次保存：—</div>
     </article>
+  </div>
+
+  <div class="sub-panel" id="subpanel-device" role="tabpanel" aria-labelledby="subtab-device" data-subtab-panel="device" hidden>
+  <div class="section-heading" id="n1Settings">
+    <div>
+      <div class="card-kicker">N1 Gateway System</div>
+      <h2>设备状态与安全管理</h2>
+      <p>设备状态在本页查看；控制台访问密钥、发射许可和 Tailscale 登录在安卓 APK 中管理。真实发射仍只由本网页用户手动按下 PTT 触发。</p>
+    </div>
+    <div class="section-actions">
+      <span class="status-pill good"><span class="dot"></span>N1 本机执行</span>
+      <button class="secondary" id="sysRefresh" type="button">刷新状态</button>
+    </div>
+  </div>
 
   <div class="n1-local-note">
     <div class="n1-local-icon" aria-hidden="true">N1</div>
@@ -2255,7 +2280,9 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
     </article>
   </div>
   <div id="systemMessage" class="message" role="status" aria-live="polite"></div>
+  </div>
 
+  <div class="sub-panel" id="subpanel-network" role="tabpanel" aria-labelledby="subtab-network" data-subtab-panel="network" hidden>
   <div class="section-heading" id="tailscaleSection">
     <div>
       <div class="card-kicker">Private mesh</div>
@@ -2286,6 +2313,7 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
       </div>
     </div>
   </article>
+  </div>
 </section>
 </section>
 
@@ -5855,7 +5883,7 @@ loadIdentity().then(identity=>{
   // Horizontal touch swipe moves between adjacent tabs. Controls that own
   // their own gesture (sliders, PTT, map) and the iOS edge-back swipe are left alone.
   const swipeHost = document.getElementById('panel');
-  const swipeIgnore = 'input,textarea,select,button,a,canvas,[contenteditable],[role="slider"],.leaflet-container,.app-tabbar,[data-no-swipe]';
+  const swipeIgnore = 'input,textarea,select,button,a,canvas,[contenteditable],[role="slider"],.leaflet-container,.app-tabbar,.sub-tabbar,[data-no-swipe]';
   let swipe = null;
   swipeHost?.addEventListener('touchstart', event => {
     swipe = null;
@@ -5891,6 +5919,65 @@ loadIdentity().then(identity=>{
     const target = decodeURIComponent(location.hash.slice(1));
     const name = tabForHash();
     if (name) activate(name, { scrollTarget: target });
+  });
+})();
+</script>
+<script>
+(() => {
+  const host = document.getElementById('panel-status');
+  if (!host) return;
+  const tabs = [...host.querySelectorAll('.sub-tab')];
+  const panels = [...host.querySelectorAll('.sub-panel')];
+  const names = tabs.map(tab => tab.dataset.subtab);
+  const KEY = 'n7500.settingsSubTab';
+  if (!tabs.length || !panels.length) return;
+
+  function activate(name, { focus = false, persist = true } = {}) {
+    if (!names.includes(name)) return;
+    tabs.forEach(tab => {
+      const on = tab.dataset.subtab === name;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+      if (focus && on) tab.focus();
+    });
+    panels.forEach(panel => { panel.hidden = panel.dataset.subtabPanel !== name; });
+    if (persist) { try { localStorage.setItem(KEY, name); } catch (error) {} }
+  }
+
+  function fromHash() {
+    const target = decodeURIComponent(location.hash.slice(1));
+    if (!target) return '';
+    const panel = document.getElementById(target)?.closest?.('.sub-panel');
+    return panel ? panel.dataset.subtabPanel : '';
+  }
+
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => activate(tab.dataset.subtab));
+    tab.addEventListener('keydown', event => {
+      const current = names.indexOf(tab.dataset.subtab);
+      let next = -1;
+      if (event.key === 'ArrowRight') next = (current + 1) % names.length;
+      else if (event.key === 'ArrowLeft') next = (current - 1 + names.length) % names.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = names.length - 1;
+      if (next < 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      activate(names[next], { focus: true });
+    });
+  });
+
+  let initial = fromHash();
+  if (!initial) {
+    try {
+      const saved = localStorage.getItem(KEY);
+      if (names.includes(saved)) initial = saved;
+    } catch (error) {}
+  }
+  activate(initial || names[0], { persist: false });
+  window.addEventListener('hashchange', () => {
+    const target = fromHash();
+    if (target) activate(target, { persist: false });
   });
 })();
 </script>
