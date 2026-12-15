@@ -22,6 +22,13 @@
     recording: true, txEnabled: true, ptt: false, squelch: 3, battery: { voltage: 7.42, percent: 80 },
     monitor: { enabled: false, available: true, analyzing: false, error: '', event_count: 0,
                frequency: 144.64, latest: {}, events: [], history: [] },
+    bss: { length: 50, max_fwd_times: 0, time_to_live: 0, ptt_release_send_location: false,
+           ptt_release_send_id_info: true, ptt_release_send_bss_user_id: true,
+           should_share_location: false, send_pwr_voltage: false, packet_format: 0,
+           allow_position_check: false, smart_beacon_en: false, mic_e_en: false,
+           send_id_by_aprs: false, location_share_interval: 300, bss_user_id: 0,
+           ptt_release_id_info: 'AF77', beacon_message: '', aprs_symbol: '', aprs_callsign: '',
+           aprs_ssid: 0, smart_beacon_min_interval: 0, smart_beacon_max_interval: 0 },
     operation: null
   };
 
@@ -348,6 +355,20 @@
         state.settings.tail_elim = !!data.enabled;
         reply('ok', (data.enabled ? '尾音消除已开启（演示模式）' : '尾音消除已关闭（演示模式）'));
         break;
+      case 'bss_read':
+        socket._emit(JSON.stringify({ type: 'bss', bss: Object.assign({}, state.bss), bss_hex: '' }));
+        break;
+      case 'bss_set': {
+        const changes = data.changes || {};
+        Object.keys(changes).forEach(key => {
+          if (!(key in state.bss)) return;
+          const old = state.bss[key];
+          state.bss[key] = typeof old === 'boolean' ? !!changes[key] : changes[key];
+        });
+        socket._emit(JSON.stringify({ type: 'bss', bss: Object.assign({}, state.bss), bss_hex: '' }));
+        reply('ok', '信令设置已保存（回读验证通过，演示模式）');
+        break;
+      }
       case 'monitor_set':
         state.monitor.enabled = !!data.enabled;
         if (data.frequency) state.monitor.frequency = data.frequency;

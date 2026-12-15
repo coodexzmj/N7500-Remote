@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web, WSMsgType
-from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, empty_channel, patch_channel_power, patch_channel_settings, patch_dual_watch, patch_selected_vfo, patch_channel_slot, patch_squelch_level, patch_tail_elim, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, patch_watch_channel, UNSET, END, p
+from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, empty_channel, patch_channel_power, patch_channel_settings, patch_dual_watch, patch_selected_vfo, patch_channel_slot, patch_squelch_level, patch_tail_elim, bss_settings_dict, patch_bss_settings, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, patch_watch_channel, UNSET, END, p
 from audio import SbcDecoder, SbcEncoder, Recorder, RATE, uplink_pcm, export_wav, export_opus
 from transcribe import Transcriber
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
@@ -26,7 +26,7 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.7-n1'
+SERVER_VERSION = '0.5.9-n1'
 # 松开 PTT 后电台切回接收的瞬间，扬声器会出一段满幅静噪/切换爆音（实测约 0.11–0.14 s，
 # 被录成独立的 rx 短片）。丢弃这个窗口内的接收音频，监听与录音都不再出现「尾音」。
 RX_TAIL_GUARD = 0.35
@@ -76,6 +76,8 @@ class Radio:
         self.info = {}
         self.channels = {}
         self.settings = {}
+        self.bss = {}
+        self.bss_raw = b''
         self.single_watch_side = 'A'
         self.last_operation = {}
         self.pending = {}
@@ -576,6 +578,40 @@ class Radio:
         raw=await self.rpc(10)
         self.settings=settings_dict(raw)
         return raw
+
+    async def read_bss_settings(self):
+        raw=await self.rpc(33, b'\x02')
+        # N1 固件 33 号读回复的 50/52 字节块会少回首字节（首字节被 rpc 当回复状态剥掉），
+        # 真机实测 49 字节：前面补 0 还原成完整块，写回时仍按完整块长度发送。
+        if len(raw) in (49, 51):
+            raw=b'\x00'+raw
+        self.bss_raw=raw
+        if len(raw) not in (50, 52):
+            raise RuntimeError('未知的信令设置块长度：%s' % len(raw))
+        self.bss=bss_settings_dict(raw)
+        return raw
+
+    async def write_bss_settings(self, changes):
+        if not isinstance(changes, dict) or not changes:
+            raise ValueError('缺少信令设置改动')
+        async with self.operation_lock:
+            if not self.ready or self.owner is not None or self.status.get('is_in_tx'):
+                raise RuntimeError('请等待电台就绪并结束发射')
+            original=await self.read_bss_settings()
+            payload=patch_bss_settings(original, changes)
+            backup=dict(bss_hex=original.hex(), changes=changes, time=time.time())
+            (self.backups / f'{time.time_ns()}-bss-signaling.json').write_text(
+                json.dumps(backup, ensure_ascii=False), encoding='utf-8')
+            await self.rpc(34, payload)
+            deadline=time.monotonic() + 4
+            while True:
+                actual=await self.read_bss_settings()
+                if actual == payload:
+                    return
+                if time.monotonic() >= deadline:
+                    raise RuntimeError('电台未确认信令设置写入，请重试')
+                await asyncio.sleep(.15)
+
     async def initialize(self):
         self.error = ''
         try:
@@ -2195,14 +2231,38 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             await radio.broadcast(radio.snapshot())
                             with contextlib.suppress(ConnectionError):
                                 await ws.send_json(dict(type='ok', message='APRS / 信令识别历史已清空'))
+                        elif action == 'bss_read':
+                            if not rights['settings']:
+                                raise ValueError('当前账号没有电台设置权限，不能读取信令设置')
+                            raw_bss=await radio.read_bss_settings()
+                            with contextlib.suppress(ConnectionError):
+                                await ws.send_json(dict(type='bss', bss=radio.bss, bss_hex=raw_bss.hex()))
+                        elif action == 'bss_set':
+                            if not rights['settings']:
+                                raise ValueError('当前账号没有电台设置权限，不能修改信令设置')
+                            changes=data.get('changes')
+                            if not isinstance(changes, dict) or not changes:
+                                raise ValueError('缺少信令设置改动')
+                            await radio.write_bss_settings(changes)
+                            with contextlib.suppress(ConnectionError):
+                                await ws.send_json(dict(type='bss', bss=radio.bss, bss_hex=radio.bss_raw.hex()))
+                                await ws.send_json(dict(type='ok', message=data.get('message') or '信令设置已保存（回读验证通过）'))
                         elif action == 'diagnostics':
                             if not rights['settings']:
                                 raise ValueError('当前账号没有电台设置权限，不能读取电台诊断数据')
                             raw_settings=await radio.read_settings()
                             raw_status=await radio.rpc(20)
+                            bss_hex=''; bss=None; bss_error=''
+                            try:
+                                raw_bss=await radio.read_bss_settings()
+                                bss_hex=raw_bss.hex(); bss=radio.bss
+                            except Exception as bss_exc:
+                                bss_error=str(bss_exc)
+                                bss_hex=radio.bss_raw.hex()
                             await ws.send_json(dict(type='diagnostics',settings_hex=raw_settings.hex(),
                                                     status_hex=raw_status.hex(),settings=radio.settings,
-                                                    status=status_dict(raw_status)))
+                                                    status=status_dict(raw_status),
+                                                    bss_hex=bss_hex,bss=bss,bss_error=bss_error))
                 except Exception as exc:
                     await radio.stop_ptt(ws)
                     if operation is not None:

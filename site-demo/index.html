@@ -27,6 +27,13 @@
     recording: true, txEnabled: true, ptt: false, squelch: 3, battery: { voltage: 7.42, percent: 80 },
     monitor: { enabled: false, available: true, analyzing: false, error: '', event_count: 0,
                frequency: 144.64, latest: {}, events: [], history: [] },
+    bss: { length: 50, max_fwd_times: 0, time_to_live: 0, ptt_release_send_location: false,
+           ptt_release_send_id_info: true, ptt_release_send_bss_user_id: true,
+           should_share_location: false, send_pwr_voltage: false, packet_format: 0,
+           allow_position_check: false, smart_beacon_en: false, mic_e_en: false,
+           send_id_by_aprs: false, location_share_interval: 300, bss_user_id: 0,
+           ptt_release_id_info: 'AF77', beacon_message: '', aprs_symbol: '', aprs_callsign: '',
+           aprs_ssid: 0, smart_beacon_min_interval: 0, smart_beacon_max_interval: 0 },
     operation: null
   };
 
@@ -353,6 +360,20 @@
         state.settings.tail_elim = !!data.enabled;
         reply('ok', (data.enabled ? '尾音消除已开启（演示模式）' : '尾音消除已关闭（演示模式）'));
         break;
+      case 'bss_read':
+        socket._emit(JSON.stringify({ type: 'bss', bss: Object.assign({}, state.bss), bss_hex: '' }));
+        break;
+      case 'bss_set': {
+        const changes = data.changes || {};
+        Object.keys(changes).forEach(key => {
+          if (!(key in state.bss)) return;
+          const old = state.bss[key];
+          state.bss[key] = typeof old === 'boolean' ? !!changes[key] : changes[key];
+        });
+        socket._emit(JSON.stringify({ type: 'bss', bss: Object.assign({}, state.bss), bss_hex: '' }));
+        reply('ok', '信令设置已保存（回读验证通过，演示模式）');
+        break;
+      }
       case 'monitor_set':
         state.monitor.enabled = !!data.enabled;
         if (data.frequency) state.monitor.frequency = data.frequency;
@@ -2038,6 +2059,7 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
   <div class="sub-tabbar" role="tablist" aria-label="设置分组">
     <button class="sub-tab" id="subtab-account" type="button" role="tab" data-subtab="account" aria-selected="true" aria-controls="subpanel-account">账号与权限</button>
     <button class="sub-tab" id="subtab-prefs" type="button" role="tab" data-subtab="prefs" aria-selected="false" aria-controls="subpanel-prefs" tabindex="-1">界面与收听</button>
+    <button class="sub-tab" id="subtab-signaling" type="button" role="tab" data-subtab="signaling" aria-selected="false" aria-controls="subpanel-signaling" tabindex="-1">信令设置</button>
     <button class="sub-tab" id="subtab-device" type="button" role="tab" data-subtab="device" aria-selected="false" aria-controls="subpanel-device" tabindex="-1">设备状态</button>
     <button class="sub-tab" id="subtab-network" type="button" role="tab" data-subtab="network" aria-selected="false" aria-controls="subpanel-network" tabindex="-1">网络与远程</button>
   </div>
@@ -2182,6 +2204,134 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
       </div>
       <div class="settings-note" id="operatorRestoreNote">上次保存：—</div>
     </article>
+  </div>
+
+  <div class="sub-panel" id="subpanel-signaling" role="tabpanel" aria-labelledby="subtab-signaling" data-subtab-panel="signaling" hidden>
+  <div class="section-heading" id="signalingSection">
+    <div>
+      <div class="card-kicker">Radio Signaling · BSS / APRS</div>
+      <h2>信令设置</h2>
+      <p>电台在松开 PTT 时随尾音附带的信令，以及 APRS/BSS 信标参数。对方听到的“AF77”尾音就来自“PTT 释放时发送 ID 信息”，关闭开关或清空 ID 文本即可去掉。</p>
+    </div>
+    <div class="section-actions">
+      <span class="status-pill plain" id="bssBadge"><span class="dot"></span>未读取</span>
+      <button class="secondary" id="bssRefresh" type="button" data-perm="settings">读取电台</button>
+    </div>
+  </div>
+
+  <article class="card" id="bssPttCard">
+    <div class="card-head">
+      <div><div class="card-kicker">PTT Release</div><h2 class="card-title">PTT 松开时发送（尾音信令）</h2></div>
+      <span class="tool-safety">保存后自动回读验证</span>
+    </div>
+    <div class="switch-row">
+      <div class="switch-copy">
+        <div class="switch-title">发送 ID 信息</div>
+        <p>松开 PTT 时发送下面的 ID 文本（当前电台为“AF77”），这就是对方听到的信令尾音</p>
+      </div>
+      <label class="switch" for="bssIdInfoSwitch">
+        <input type="checkbox" id="bssIdInfoSwitch" data-perm="settings">
+        <span class="switch-track"></span>
+      </label>
+    </div>
+    <div class="switch-row">
+      <div class="switch-copy">
+        <div class="switch-title">发送 BSS 用户 ID</div>
+        <p>松开 PTT 时附带本机的 BSS 用户 ID 信令</p>
+      </div>
+      <label class="switch" for="bssBssUserIdSwitch">
+        <input type="checkbox" id="bssBssUserIdSwitch" data-perm="settings">
+        <span class="switch-track"></span>
+      </label>
+    </div>
+    <div class="switch-row">
+      <div class="switch-copy">
+        <div class="switch-title">发送位置</div>
+        <p>松开 PTT 时附带当前位置信令</p>
+      </div>
+      <label class="switch" for="bssLocationSwitch">
+        <input type="checkbox" id="bssLocationSwitch" data-perm="settings">
+        <span class="switch-track"></span>
+      </label>
+    </div>
+    <div class="fields" style="margin-top:14px">
+      <div class="field-group full-field">
+        <label for="bssIdInfo">PTT 释放 ID 信息 / 最多 12 字节</label>
+        <input class="input" id="bssIdInfo" maxlength="12" placeholder="AF77（留空 = 不发送文本）" autocomplete="off" spellcheck="false" data-perm="settings">
+        <small class="field-hint" id="bssIdInfoHint">0 / 12 字节</small>
+      </div>
+    </div>
+    <button class="primary" id="bssSavePtt" type="button" data-perm="settings">保存 PTT 释放信令</button>
+    <div id="bssMessage" class="message" role="status" aria-live="polite"></div>
+  </article>
+
+  <article class="card" id="bssAprsCard">
+    <div class="card-head">
+      <div><div class="card-kicker">APRS / BSS</div><h2 class="card-title">APRS 与信标参数</h2></div>
+      <span class="status-pill plain" id="bssModeBadge"><span class="dot"></span>—</span>
+    </div>
+    <div class="user-perms" style="margin-top:4px">
+      <label class="perm-chip"><input type="checkbox" id="bssSendIdByAprs" data-perm="settings"><span>APRS 发送 ID</span></label>
+      <label class="perm-chip"><input type="checkbox" id="bssSmartBeacon" data-perm="settings"><span>智能信标</span></label>
+      <label class="perm-chip"><input type="checkbox" id="bssMicE" data-perm="settings"><span>Mic-E</span></label>
+      <label class="perm-chip"><input type="checkbox" id="bssAllowPositionCheck" data-perm="settings"><span>允许位置查询</span></label>
+      <label class="perm-chip"><input type="checkbox" id="bssShouldShareLocation" data-perm="settings"><span>共享位置</span></label>
+      <label class="perm-chip"><input type="checkbox" id="bssSendPwrVoltage" data-perm="settings"><span>附带功率/电压</span></label>
+    </div>
+    <div class="fields" style="margin-top:14px">
+      <div class="field-group">
+        <label for="bssPacketFormat">数据包格式</label>
+        <select id="bssPacketFormat" data-perm="settings">
+          <option value="0">BSS</option>
+          <option value="1">APRS</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label for="bssAprsSsid">APRS SSID / 0–15</label>
+        <input class="input" id="bssAprsSsid" type="number" min="0" max="15" step="1" data-perm="settings">
+      </div>
+      <div class="field-group">
+        <label for="bssLocationInterval">位置分享间隔 / 秒</label>
+        <input class="input" id="bssLocationInterval" type="number" min="0" max="2550" step="10" data-perm="settings">
+        <small class="field-hint">电台按 10 秒步进保存</small>
+      </div>
+      <div class="field-group">
+        <label for="bssMaxFwd">最大转发次数 / 0–15</label>
+        <input class="input" id="bssMaxFwd" type="number" min="0" max="15" step="1" data-perm="settings">
+      </div>
+      <div class="field-group">
+        <label for="bssTtl">生存时间 TTL / 0–15</label>
+        <input class="input" id="bssTtl" type="number" min="0" max="15" step="1" data-perm="settings">
+      </div>
+      <div class="field-group">
+        <label for="bssSmartMin">智能信标最小间隔</label>
+        <input class="input" id="bssSmartMin" type="number" min="0" max="15" step="1" data-perm="settings">
+      </div>
+      <div class="field-group">
+        <label for="bssSmartMax">智能信标最大间隔</label>
+        <input class="input" id="bssSmartMax" type="number" min="0" max="31" step="1" data-perm="settings">
+      </div>
+      <div class="field-group">
+        <label for="bssUserId">BSS 用户 ID / 0–18446744073709551615</label>
+        <input class="input" id="bssUserId" inputmode="numeric" autocomplete="off" spellcheck="false" data-perm="settings">
+      </div>
+      <div class="field-group full-field">
+        <label for="bssBeaconMessage">信标留言 / 最多 18 字节</label>
+        <input class="input" id="bssBeaconMessage" maxlength="18" autocomplete="off" data-perm="settings">
+      </div>
+      <div class="field-group">
+        <label for="bssAprsSymbol">APRS 符号 / 最多 2 字节</label>
+        <input class="input" id="bssAprsSymbol" maxlength="2" autocomplete="off" spellcheck="false" data-perm="settings">
+      </div>
+      <div class="field-group">
+        <label for="bssAprsCallsign">APRS 呼号 / 最多 6 字节</label>
+        <input class="input" id="bssAprsCallsign" maxlength="6" autocomplete="off" spellcheck="false" data-perm="settings">
+      </div>
+    </div>
+    <button class="primary" id="bssSaveAprs" type="button" data-perm="settings">保存 APRS / 信标参数</button>
+    <div id="bssAprsMessage" class="message" role="status" aria-live="polite"></div>
+    <div class="settings-note">信令设置直接写入电台（BSS/APRS 设置块），每次保存前自动备份原始字节；写入后自动回读比对，确认一致才算成功。</div>
+  </article>
   </div>
 
   <div class="sub-panel" id="subpanel-device" role="tabpanel" aria-labelledby="subtab-device" data-subtab-panel="device" hidden>
@@ -2430,6 +2580,7 @@ function applyRxVolume(){
   }
 }
 let commandPending=false,lastOperation='',powerOptionsKey='',channelFormDirty=false,channelFormKey='',audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0,txPressure=0,txSkipping=false,lastPttEndReason=null;
+let bssState=null,bssPending=false,bssSaving='';
 let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,playStatsAt=0,audioDeliveryError='';
 let pttCueOn=false;
 let expectingPttGrant=false;
@@ -2471,6 +2622,9 @@ function commandBusy(value){
   const tuneButton=$('tune');if(tuneButton)tuneButton.disabled=disabled||!target||!!target.frequency_locked;
   const dualWatchButton=$('dualWatch');if(dualWatchButton)dualWatchButton.disabled=disabled;
   const tailElimButton=$('tailElim');if(tailElimButton)tailElimButton.disabled=disabled;
+  for(const id of ['bssRefresh','bssSavePtt','bssSaveAprs']){
+    const el=$(id);if(el)el.disabled=disabled||!canSettings();
+  }
   for(const id of ['liveTxChannelSelect','liveTxChannelApply']){
     const el=$(id);if(el)el.disabled=disabled||!((s.channels||[]).length);
   }
@@ -3718,6 +3872,10 @@ function render(s){
     tailElimButton.setAttribute('aria-pressed',on?'true':'false');
   }
   renderOperatorMemory(s.operator,s.operator_summary);
+  if(s.ready&&canSettings()&&!bssState&&!bssPending){
+    const stab=$('subtab-signaling');
+    if(stab&&stab.getAttribute('aria-selected')==='true'&&$('panel-status')?.hidden===false)loadBssSettings();
+  }
   if($('aprsWatchSwitch'))$('aprsWatchSwitch').checked=!!s.aprs_watch;
   if(!$('panel-monitor')?.hidden)renderAprsMap();
   setPill('headerServer',s.ready?'电台在线':s.connected?'正在初始化':'网关离线',s.ready?'good':s.connected?'warn':'bad');
@@ -3908,6 +4066,7 @@ function connect(){
     if(event.data instanceof ArrayBuffer)return;
     const data=JSON.parse(event.data);
     if(data.type==='status')render(data);
+    else if(data.type==='bss'){bssPending=false;renderBss(data.bss);if(!bssSaving)bssText('bssMessage','已读取电台当前信令设置');}
     else if(data.type==='pong'&&Number.isFinite(data.sent)){webRtt=Math.round(performance.now()-data.sent);drawAudioInfo();}
     else if(data.type==='ptt_end'){
       lastPttEndReason=data.reason||'服务器结束了发射';
@@ -3941,15 +4100,18 @@ function connect(){
     }
     else if(data.type==='error'){
       commandBusy(false);release();commandMessage(data.message,true);
+      bssPending=false;
+      if(bssSaving){bssText(bssSaving==='aprs'?'bssAprsMessage':'bssMessage',data.message||'信令设置写入失败',true);bssSaving='';}
       if(monitorClearPending){monitorClearPending=false;monitorPageMessage(data.message||'清空失败',true);renderSignalMonitor(radioState?.monitor,radioState);}
     }
     else if(data.type==='ok'){
       commandBusy(false);commandMessage(data.message);
+      if(bssSaving){const target=bssSaving==='aprs'?'bssAprsMessage':'bssMessage';bssSaving='';bssText(target,data.message||'信令设置已保存（回读验证通过）');}
       if(monitorClearPending){monitorClearPending=false;monitorPageMessage(data.message||'识别历史已清空');renderSignalMonitor(radioState?.monitor,radioState);}
     }
   };
   ws.onclose=()=>{
-    release({discardPreparation:true});commandBusy(false);lastOperation='';setPill('headerServer','控制连接断开','bad');$('ptt').disabled=true;
+    release({discardPreparation:true});commandBusy(false);lastOperation='';bssPending=false;bssSaving='';setPill('headerServer','控制连接断开','bad');$('ptt').disabled=true;
     message('连接已断开，正在尝试恢复；PTT 不会自动恢复。',true);
     retry=setTimeout(async()=>{const r=await fetch('/recordings').catch(()=>null);if(r?.ok)connect();else{listening=false;setHeaderListen(false);stopAudio();$('listen').textContent='恢复接收';$('login').hidden=false;$('panel').hidden=true;}},3000);
   };
@@ -4236,8 +4398,135 @@ $('tailElim').onclick=()=>{
     commandMessage(error.message,true);
   }
 };
-function switchLiveChannel(side){
+function bssText(id,text,error=false){const el=$(id);if(!el)return;el.textContent=text;el.className='message'+(error?' error':'');}
+function bssSetBadge(text,good){const b=$('bssBadge');if(!b)return;b.className='status-pill '+(good?'good':'plain');b.innerHTML='<span class="dot"></span>'+text;}
+function bssByteLength(value){
+  let bytes=0;
+  for(const char of String(value||'')){
+    const code=char.codePointAt(0);
+    bytes+=code<=0x7f?1:code<=0x7ff?2:code<=0xffff?3:4;
+  }
+  return bytes;
+}
+function updateBssIdHint(){
+  const input=$('bssIdInfo'),hint=$('bssIdInfoHint');
+  if(!input||!hint)return;
+  const n=bssByteLength(input.value);
+  hint.textContent=n+' / 12 字节';
+  hint.classList.toggle('over',n>12);
+}
+function renderBss(bss){
+  if(!bss)return;
+  const set=(id,value)=>{const el=$(id);if(el)el.checked=!!value;};
+  const val=(id,value)=>{const el=$(id);if(el)el.value=value??'';};
+  set('bssIdInfoSwitch',bss.ptt_release_send_id_info);
+  set('bssBssUserIdSwitch',bss.ptt_release_send_bss_user_id);
+  set('bssLocationSwitch',bss.ptt_release_send_location);
+  val('bssIdInfo',bss.ptt_release_id_info||'');
+  updateBssIdHint();
+  set('bssSendIdByAprs',bss.send_id_by_aprs);
+  set('bssSmartBeacon',bss.smart_beacon_en);
+  set('bssMicE',bss.mic_e_en);
+  set('bssAllowPositionCheck',bss.allow_position_check);
+  set('bssShouldShareLocation',bss.should_share_location);
+  set('bssSendPwrVoltage',bss.send_pwr_voltage);
+  val('bssPacketFormat',String(bss.packet_format??0));
+  val('bssAprsSsid',bss.aprs_ssid??0);
+  val('bssLocationInterval',bss.location_share_interval??0);
+  val('bssMaxFwd',bss.max_fwd_times??0);
+  val('bssTtl',bss.time_to_live??0);
+  val('bssSmartMin',bss.smart_beacon_min_interval??0);
+  val('bssSmartMax',bss.smart_beacon_max_interval??0);
+  val('bssUserId',bss.bss_user_id??0);
+  val('bssBeaconMessage',bss.beacon_message||'');
+  val('bssAprsSymbol',bss.aprs_symbol||'');
+  val('bssAprsCallsign',bss.aprs_callsign||'');
+  const mode=$('bssModeBadge');
+  if(mode){const aprs=bss.packet_format===1;mode.className='status-pill '+(aprs?'good':'plain');mode.innerHTML='<span class="dot"></span>'+(aprs?'APRS':'BSS');}
+  bssState=bss;
+  bssSetBadge('已读取',true);
+}
+function loadBssSettings(manual=false){
   try{
+    if(!canSettings())return;
+    if(bssPending)return;
+    if(!ws||ws.readyState!==WebSocket.OPEN){if(manual)bssText('bssMessage','控制连接未建立',true);return;}
+    if(!radioState?.ready){if(manual)bssText('bssMessage','请等待电台就绪后再读取信令设置',true);return;}
+    bssPending=true;
+    bssText('bssMessage','正在读取电台信令设置…');bssText('bssAprsMessage','');
+    bssSetBadge('读取中',false);
+    send({type:'bss_read'});
+  }catch(error){bssPending=false;bssText('bssMessage',error.message,true);}
+}
+function validateBssText(id,limit,label){
+  const el=$(id),value=el?el.value.trim():'';
+  if(bssByteLength(value)>limit)throw Error(label+' 最多 '+limit+' 字节（当前 '+bssByteLength(value)+' 字节）');
+  return value;
+}
+function saveBssPtt(){
+  try{
+    if(bssPending)return;
+    if(!bssState)throw Error('请先点“读取电台”获取当前信令设置');
+    if(!radioState?.ready)throw Error('请等待电台就绪后再修改信令设置');
+    if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能修改信令设置，请先结束发射');
+    const changes={
+      ptt_release_send_id_info:$('bssIdInfoSwitch').checked,
+      ptt_release_send_bss_user_id:$('bssBssUserIdSwitch').checked,
+      ptt_release_send_location:$('bssLocationSwitch').checked,
+      ptt_release_id_info:validateBssText('bssIdInfo',12,'PTT 释放 ID 信息')
+    };
+    bssPending=true;bssSaving='ptt';
+    bssText('bssMessage','正在写入并回读验证 PTT 释放信令…');
+    send({type:'bss_set',changes});
+  }catch(error){bssText('bssMessage',error.message,true);}
+}
+function saveBssAprs(){
+  try{
+    if(bssPending)return;
+    if(!bssState)throw Error('请先点“读取电台”获取当前信令设置');
+    if(!radioState?.ready)throw Error('请等待电台就绪后再修改信令设置');
+    if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能修改信令设置，请先结束发射');
+    const num=(id,min,max,label)=>{const el=$(id);const v=Number(el?.value);if(!Number.isFinite(v)||v<min||v>max)throw Error(label+' 需要在 '+min+'–'+max+' 之间');return Math.trunc(v);};
+    let uid='0';
+    const rawUid=String($('bssUserId').value||'').trim();
+    if(rawUid){
+      try{const big=BigInt(rawUid);if(big<0n||big>18446744073709551615n)throw Error('out');uid=big.toString();}
+      catch(error){throw Error('BSS 用户 ID 必须是 0–18446744073709551615 的整数');}
+    }
+    const changes={
+      send_id_by_aprs:$('bssSendIdByAprs').checked,
+      smart_beacon_en:$('bssSmartBeacon').checked,
+      mic_e_en:$('bssMicE').checked,
+      allow_position_check:$('bssAllowPositionCheck').checked,
+      should_share_location:$('bssShouldShareLocation').checked,
+      send_pwr_voltage:$('bssSendPwrVoltage').checked,
+      packet_format:Number($('bssPacketFormat').value)===1?1:0,
+      aprs_ssid:num('bssAprsSsid',0,15,'APRS SSID'),
+      location_share_interval:num('bssLocationInterval',0,2550,'位置分享间隔'),
+      max_fwd_times:num('bssMaxFwd',0,15,'最大转发次数'),
+      time_to_live:num('bssTtl',0,15,'TTL'),
+      smart_beacon_min_interval:num('bssSmartMin',0,15,'智能信标最小间隔'),
+      smart_beacon_max_interval:num('bssSmartMax',0,31,'智能信标最大间隔'),
+      bss_user_id:uid,
+      beacon_message:validateBssText('bssBeaconMessage',18,'信标留言'),
+      aprs_symbol:validateBssText('bssAprsSymbol',2,'APRS 符号'),
+      aprs_callsign:validateBssText('bssAprsCallsign',6,'APRS 呼号')
+    };
+    bssPending=true;bssSaving='aprs';
+    bssText('bssAprsMessage','正在写入并回读验证 APRS / 信标参数…');
+    send({type:'bss_set',changes});
+  }catch(error){bssText('bssAprsMessage',error.message,true);}
+}
+$('bssRefresh').onclick=()=>loadBssSettings(true);
+$('bssSavePtt').onclick=saveBssPtt;
+$('bssSaveAprs').onclick=saveBssAprs;
+$('bssIdInfo').addEventListener('input',updateBssIdHint);
+$('subtab-signaling').addEventListener('click',()=>loadBssSettings());
+$('tab-status').addEventListener('click',()=>{
+  const tab=$('subtab-signaling');
+  if(tab&&tab.getAttribute('aria-selected')==='true'&&!bssState)setTimeout(()=>loadBssSettings(),0);
+});
+function switchLiveChannel(side){  try{
     if(commandPending)return;
     if(!radioState?.ready)throw Error('请等待电台就绪后再修改守候信道');
     if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能切换信道，请松开 PTT 后再试');

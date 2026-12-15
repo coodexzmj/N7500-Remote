@@ -2,6 +2,24 @@
 
 本项目从 `0.2.0-n1` 基线继续迭代。每个阶段使用独立小版本，便于本地回退和后续统一上传。
 
+## 0.5.9-n1 · 信令设置：查看/修改 PTT 释放信令与 APRS 参数（2026-12-15）
+
+- **定位尾音信令**：真机回读电台 BSS/APRS 设置块，`ptt_release_send_id_info=True`、
+  `ptt_release_send_bss_user_id=True`、`ptt_release_id_info='AF77'`——松开 PTT 时电台会随尾音发送
+  “AF77” 这一 ID 信令，这就是对方听到的信令尾音。
+- **协议**：`protocol.py` 新增 `bss_settings_dict()` / `patch_bss_settings()`（50/52 字节 BSS/V2 块，
+  逐字段 RMW 保留其他字节；支持布尔、数值与字符串字段，字符串按 UTF-8 字节上限校验）。
+- **后端**：`app.py` `Radio.read_bss_settings()` 兼容 N1 固件少回首字节的 49/51 字节回复（前补 0 还原）；
+  `write_bss_settings()` 写前备份 `*-bss-signaling.json`、写入后回读比对；WS 新增
+  `bss_read` / `bss_set`（需电台设置权限），`diagnostics` 附带 `bss/bss_hex/bss_error`。
+- **前端**：设置页新增「信令设置」子页签：
+  - **PTT 松开时发送**：发送 ID 信息 / 发送 BSS 用户 ID / 发送位置开关 + PTT 释放 ID 文本（AF77，≤12 字节）；
+  - **APRS 与信标参数**：数据包格式（BSS/APRS）、APRS SSID、位置分享间隔、转发次数/TTL、
+    智能信标间隔、BSS 用户 ID、信标留言、APRS 符号/呼号及 6 个开关；
+  - 保存后自动回读验证并显示结果；`demo-mock.js` 支持 `bss_read`/`bss_set`（缓存 `demo6`）。
+- **真机验证**：`bss_read` 读出 `ptt_release_id_info='AF77'`；`bss_set` 关闭 `ptt_release_send_id_info`
+  写回 `60001e…→0020001e…` 并回读确认，再恢复原值；后端 158 项测试全过。
+
 ## 0.5.8-n1 · 设置页按类别整理为子页签（2026-12-15，仅前端静态）
 
 - 设置页顶部分为 4 个子页签，每类设置独立成块，点击才展开显示：

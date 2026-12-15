@@ -351,6 +351,80 @@ def patch_squelch_level(original, level):
     return bytes(result)
 
 
+def _bss_class(length):
+    if length == p.BSSSettingsV2.length() // 8:
+        return p.BSSSettingsV2
+    if length == p.BSSSettings.length() // 8:
+        return p.BSSSettings
+    raise ValueError('未知的信令设置块长度：%s' % length)
+
+
+def bss_settings_dict(raw):
+    """Decode the radio's BSS/APRS signaling settings (50 or 52 bytes)."""
+    raw = bytes(raw)
+    s = _bss_class(len(raw)).from_bytes(raw)
+    return dict(length=len(raw),
+                max_fwd_times=int(s.max_fwd_times),
+                time_to_live=int(s.time_to_live),
+                ptt_release_send_location=bool(s.ptt_release_send_location),
+                ptt_release_send_id_info=bool(s.ptt_release_send_id_info),
+                ptt_release_send_bss_user_id=bool(s.ptt_release_send_bss_user_id),
+                should_share_location=bool(s.should_share_location),
+                send_pwr_voltage=bool(s.send_pwr_voltage),
+                packet_format=int(s.packet_format),
+                allow_position_check=bool(s.allow_position_check),
+                smart_beacon_en=bool(s.smart_beacon_en),
+                mic_e_en=bool(s.mic_e_en),
+                send_id_by_aprs=bool(s.send_id_by_aprs),
+                location_share_interval=int(s.location_share_interval),
+                bss_user_id=(int(s.bss_user_id_upper) << 32) | int(s.bss_user_id_lower),
+                ptt_release_id_info=s.ptt_release_id_info,
+                beacon_message=s.beacon_message,
+                aprs_symbol=s.aprs_symbol,
+                aprs_callsign=s.aprs_callsign,
+                aprs_ssid=int(s.aprs_ssid),
+                smart_beacon_min_interval=int(getattr(s, 'smart_beacon_min_interval', 0)),
+                smart_beacon_max_interval=int(getattr(s, 'smart_beacon_max_interval', 0)))
+
+
+def patch_bss_settings(original, changes):
+    """Change selected BSS/APRS signaling fields, preserving every other byte."""
+    raw = bytes(original)
+    cls = _bss_class(len(raw))
+    s = cls.from_bytes(raw)
+    for name in ('ptt_release_send_location', 'ptt_release_send_id_info',
+                 'ptt_release_send_bss_user_id', 'should_share_location',
+                 'send_pwr_voltage', 'allow_position_check', 'smart_beacon_en',
+                 'mic_e_en', 'send_id_by_aprs'):
+        if name in changes:
+            setattr(s, name, bool(changes[name]))
+    if 'packet_format' in changes:
+        s.packet_format = p.PacketFormat(int(changes['packet_format']))
+    for name, limit in (('max_fwd_times', 15), ('time_to_live', 15), ('aprs_ssid', 15)):
+        if name in changes:
+            setattr(s, name, max(0, min(limit, int(changes[name]))))
+    if 'location_share_interval' in changes:
+        s.location_share_interval = max(0, min(2550, int(changes['location_share_interval'])))
+    if 'bss_user_id' in changes:
+        uid = int(changes['bss_user_id']) & 0xFFFFFFFFFFFFFFFF
+        s.bss_user_id_lower = uid & 0xFFFFFFFF
+        s.bss_user_id_upper = uid >> 32
+    for name, limit in (('smart_beacon_min_interval', 15), ('smart_beacon_max_interval', 31)):
+        if name in changes and hasattr(s, name):
+            setattr(s, name, max(0, min(limit, int(changes[name]))))
+    for name, limit in (('ptt_release_id_info', 12), ('beacon_message', 18),
+                        ('aprs_symbol', 2), ('aprs_callsign', 6)):
+        if name in changes:
+            text = '' if changes[name] is None else str(changes[name])
+            if len(text.encode('utf-8')) > limit:
+                raise ValueError(f'{name} 最多 {limit} 字节')
+            setattr(s, name, text)
+    payload = s.to_bytes()
+    if len(payload) != len(raw):
+        raise ValueError('信令设置重编码长度不一致')
+    return payload
+
+
 def status_dict(data):
     if len(data) not in (2, 4):
         raise ValueError(f'Unknown status length: {len(data)}')

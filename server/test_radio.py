@@ -16,7 +16,7 @@ from audio import SbcEncoder, SbcDecoder, Recorder, RATE, export_wav, recording_
 from transcribe import Transcriber
 import morse
 from streaming import AudioSubscriber,VoiceEncoder
-from protocol import gaia, GaiaParser, AudioParser, audio_data, status_dict, decode_channel, empty_channel, patch_channel_frequencies, channel_power, patch_channel_power, patch_channel_settings, patch_channel_sub_audios, patch_channel_name, patch_dual_watch, patch_selected_vfo, patch_channel_slot, patch_watch_channel, patch_squelch_level, patch_tail_elim, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, p, END
+from protocol import gaia, GaiaParser, AudioParser, audio_data, status_dict, decode_channel, empty_channel, patch_channel_frequencies, channel_power, patch_channel_power, patch_channel_settings, patch_channel_sub_audios, patch_channel_name, patch_dual_watch, patch_selected_vfo, patch_channel_slot, patch_watch_channel, patch_squelch_level, patch_tail_elim, bss_settings_dict, patch_bss_settings, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, UNSET, p, END
 
 
 def settings_dict_without_squelch(raw):
@@ -116,6 +116,30 @@ class CodecTests(unittest.TestCase):
             self.assertEqual(updated[1],0x65,'scan bit must be cleared like other settings writes')
             self.assertEqual(updated[:1]+updated[3:],original[:1]+original[3:])
         with self.assertRaises(ValueError):patch_tail_elim(bytes(9),True)
+
+    def test_bss_signaling_patch_flips_only_ptt_release_flags(self):
+        # Actual block read from the N1 radio (50 bytes): ptt_release_send_id_info,
+        # ptt_release_send_bss_user_id are on and the ID info string is AF77.
+        raw=bytes.fromhex('0060001e0000000041463737')+bytes(38)
+        before=bss_settings_dict(raw)
+        self.assertTrue(before['ptt_release_send_id_info'])
+        self.assertTrue(before['ptt_release_send_bss_user_id'])
+        self.assertEqual(before['ptt_release_id_info'],'AF77')
+        updated=patch_bss_settings(raw,{'ptt_release_send_id_info':False,'ptt_release_send_bss_user_id':False})
+        after=bss_settings_dict(updated)
+        self.assertFalse(after['ptt_release_send_id_info'])
+        self.assertFalse(after['ptt_release_send_bss_user_id'])
+        self.assertEqual(after['ptt_release_id_info'],'AF77')
+        self.assertEqual(len(updated),len(raw))
+        self.assertEqual(patch_bss_settings(raw,{}),raw)
+        restored=patch_bss_settings(updated,{'ptt_release_send_id_info':True,'ptt_release_send_bss_user_id':True})
+        self.assertEqual(restored,raw)
+        renamed=patch_bss_settings(raw,{'ptt_release_id_info':'BG5XYZ'})
+        self.assertEqual(bss_settings_dict(renamed)['ptt_release_id_info'],'BG5XYZ')
+        self.assertEqual(bss_settings_dict(patch_bss_settings(renamed,{'ptt_release_id_info':''}))['ptt_release_id_info'],'')
+        with self.assertRaises(ValueError):patch_bss_settings(raw,{'ptt_release_id_info':'1234567890123'})
+        with self.assertRaises(ValueError):bss_settings_dict(bytes(49))
+        with self.assertRaises(ValueError):patch_bss_settings(bytes(49),{'mic_e_en':True})
 
     def test_channel_name_patch_writes_gb18030_and_rejects_overlong_names(self):
         original=p.RfCh.from_bytes(bytes(25))
