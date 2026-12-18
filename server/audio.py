@@ -329,11 +329,35 @@ class Recorder:
         self._protected[path.name] = (stat.st_mtime, stat.st_size, protected)
         return protected
 
+    def _keep_marker(self, name):
+        return self.directory / (str(name) + '.keep')
+
+    def is_kept(self, name):
+        return self._keep_marker(name).is_file()
+
+    def set_kept(self, name, kept=True):
+        """Manually save an arbitrary recording into the protected list."""
+        marker = self._keep_marker(name)
+        if kept:
+            marker.touch(exist_ok=True)
+        else:
+            marker.unlink(missing_ok=True)
+        self._list_cache = (0.0, None)
+
+    def is_protected(self, name):
+        path = self.directory / name
+        try:
+            stat = path.stat()
+        except OSError:
+            return False
+        return self.is_kept(name) or self._is_long_recording(path, stat)
+
     def delete(self, name):
         """Delete one stored recording by name (manual operator action)."""
         path = self.directory / name
         path.unlink()
         path.with_suffix(path.suffix + '.json').unlink(missing_ok=True)
+        self._keep_marker(name).unlink(missing_ok=True)
         self._durations.pop(name, None)
         self._protected.pop(name, None)
         self._list_cache = (0.0, None)
@@ -341,8 +365,8 @@ class Recorder:
     def prune(self):
         """Keep the newest recordings only: at most max_files and quota bytes.
 
-        Recordings longer than LONG_RECORDING_SECONDS are protected from
-        automatic deletion; the operator removes them manually.
+        Recordings longer than LONG_RECORDING_SECONDS and recordings the
+        operator manually saved are protected from automatic deletion.
         """
         self._sweep_exports()
         live = {v[2] for v in self.active.values()}
@@ -363,7 +387,7 @@ class Recorder:
             index += 1
             if file in live:
                 continue
-            if self._is_long_recording(file, stat):
+            if self.is_kept(file.name) or self._is_long_recording(file, stat):
                 protected += 1
                 continue
             try:
@@ -371,6 +395,7 @@ class Recorder:
             except OSError:
                 continue
             file.with_suffix(file.suffix + '.json').unlink(missing_ok=True)
+            self._keep_marker(file.name).unlink(missing_ok=True)
             self._durations.pop(file.name, None)
             self._protected.pop(file.name, None)
             self._list_cache = (0.0, None)
@@ -378,7 +403,7 @@ class Recorder:
             total -= size
             removed += 1
         if removed or protected:
-            LOG.info('Recordings pruned: removed %d, protected %d long, kept %d files / %.1f MB',
+            LOG.info('Recordings pruned: removed %d, protected %d saved/long, kept %d files / %.1f MB',
                      removed, protected, remaining, total / 1024**2)
         return removed
 
@@ -415,10 +440,12 @@ class Recorder:
                 self._durations[p.name] = (stat.st_mtime, stat.st_size, duration, source)
             if duration < 1.0:
                 continue
-            protected = duration > LONG_RECORDING_SECONDS
-            self._protected[p.name] = (stat.st_mtime, stat.st_size, protected)
+            kept = self.is_kept(p.name)
+            long_recording = duration > LONG_RECORDING_SECONDS
+            protected = long_recording or kept
+            self._protected[p.name] = (stat.st_mtime, stat.st_size, long_recording)
             result.append(dict(name=p.name, size=stat.st_size, source=source,
                                duration_seconds=round(duration, 3),
-                               protected=protected))
+                               kept=kept, protected=protected))
         self._list_cache = (now, result)
         return result

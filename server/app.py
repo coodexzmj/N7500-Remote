@@ -26,7 +26,7 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.10-n2'
+SERVER_VERSION = '0.5.11-n1'
 # 松开 PTT 后电台切回接收的瞬间，扬声器会出一段满幅静噪/切换爆音（实测约 0.11–0.14 s，
 # 被录成独立的 rx 短片）。丢弃这个窗口内的接收音频，监听与录音都不再出现「尾音」。
 RX_TAIL_GUARD = 0.35
@@ -2388,6 +2388,24 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         LOG.info('删除录音：%s（%s）', name, record.get('user'))
         return web.json_response({'ok': True, 'name': name}, headers={'Cache-Control': 'no-store'})
 
+    async def set_recording_kept(request):
+        origin(request)
+        record = require(request, 'settings')
+        name, file = stored_recording(request)
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        kept = bool(payload.get('kept', True)) if isinstance(payload, dict) else True
+        try:
+            await asyncio.to_thread(radio.recorder.set_kept, name, kept)
+            protected = await asyncio.to_thread(radio.recorder.is_protected, name)
+        except OSError:
+            raise web.HTTPNotFound(text='录音不存在或无法保存')
+        LOG.info('%s录音：%s（%s）', '保存' if kept else '取消保存', name, record.get('user'))
+        return web.json_response({'ok': True, 'name': name, 'kept': kept, 'protected': protected},
+                                 headers={'Cache-Control': 'no-store'})
+
     async def download(request):
         authenticated(request)
         name, file = stored_recording(request)
@@ -2532,6 +2550,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app.router.add_get('/recordings', files)
     app.router.add_get('/recordings/{name}', download)
     app.router.add_delete('/recordings/{name}', delete_recording)
+    app.router.add_post('/recordings/{name}/keep', set_recording_kept)
     app.router.add_get('/recordings/{name}/signal', recording_signal)
     app.router.add_post('/recordings/{name}/transcribe', transcribe)
     app.router.add_post('/recordings/{name}/morse', morse_decode)

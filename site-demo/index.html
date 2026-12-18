@@ -73,13 +73,13 @@
   }
 
   const FAKE_RECORDINGS = [
-    { name: '20261208T120500-rx-dddddddd.wav', size: 372000, duration_seconds: 36.4, protected: true,
+    { name: '20261208T120500-rx-dddddddd.wav', size: 372000, duration_seconds: 36.4, protected: true, kept: false,
       source: { side: 'A', channel_id: 0, channel_name: '演示中继' } },
-    { name: '20261208T120000-rx-aaaaaaaa.wav', size: 64000, duration_seconds: 12.5, protected: false,
+    { name: '20261208T120000-rx-aaaaaaaa.wav', size: 64000, duration_seconds: 12.5, protected: false, kept: false,
       source: { side: 'A', channel_id: 0, channel_name: '演示中继' } },
-    { name: '20261208T115500-rx-bbbbbbbb.wav', size: 96000, duration_seconds: 18.2, protected: false,
+    { name: '20261208T115500-rx-bbbbbbbb.wav', size: 96000, duration_seconds: 18.2, protected: false, kept: false,
       source: { side: 'B', channel_id: 1, channel_name: '演示直频' } },
-    { name: '20261208T115000-tx-cccccccc.wav', size: 32000, duration_seconds: 6.4, protected: false,
+    { name: '20261208T115000-tx-cccccccc.wav', size: 32000, duration_seconds: 6.4, protected: false, kept: false,
       source: { side: 'TX', channel_id: 0, channel_name: '演示中继' } }
   ];
 
@@ -263,6 +263,15 @@
         if (index < 0) return Promise.resolve(jsonError('录音不存在'));
         FAKE_RECORDINGS.splice(index, 1);
         return Promise.resolve(jsonOut({ ok: true, name }));
+      }
+      if (method === 'POST' && action === 'keep') {
+        if (index < 0) return Promise.resolve(jsonError('录音不存在'));
+        const body = demoBody(options);
+        const kept = body.kept !== false;
+        const item = FAKE_RECORDINGS[index];
+        item.kept = kept;
+        item.protected = kept || item.duration_seconds > 30;
+        return Promise.resolve(jsonOut({ ok: true, name, kept, protected: item.protected }));
       }
       if (action === 'signal') {
         if (index < 0) return Promise.resolve(jsonError('录音不存在'));
@@ -722,6 +731,11 @@ a:hover{text-decoration:underline}
 .voice-signal.error{color:var(--red)}
 .voice-delete{flex:0 0 auto;min-height:30px;padding:3px 8px;border:0;border-radius:8px;background:rgba(215,0,21,.10);color:var(--red);font-size:10.5px;font-weight:700;cursor:pointer}
 .voice-delete:hover{background:rgba(215,0,21,.18)}
+.voice-keep{flex:0 0 auto;min-height:30px;padding:3px 8px;border:0;border-radius:8px;background:rgba(0,122,255,.10);color:var(--tint);font-size:10.5px;font-weight:700;cursor:pointer}
+.voice-keep:hover{background:rgba(0,122,255,.18)}
+.voice-menu-keep{color:var(--tint)}
+.voice-menu-keep[disabled]{color:var(--tertiary);cursor:default;opacity:.7}
+.voice-saved{color:var(--tint);font-weight:700}
 .voice-transcribe{border-radius:11px;min-height:32px;padding:6px 10px;font-size:11.5px;font-weight:650;background:var(--surface-2);color:var(--secondary)}
 .voice-transcribe:hover:not(:disabled){background:var(--surface-3);color:var(--label)}
 
@@ -1272,6 +1286,7 @@ dialog{border-radius:26px}
 .voice-more{min-height:30px;min-width:34px;padding:3px 9px;border-radius:9px;background:var(--surface-2);color:var(--secondary);font-size:17px;line-height:1}
 .voice-more:hover{background:var(--surface-3);color:var(--label)}
 .voice-menu{position:absolute;right:0;bottom:calc(100% + 6px);z-index:20;display:grid;min-width:142px;padding:5px;border:1px solid var(--separator);border-radius:12px;background:var(--surface-solid);box-shadow:0 12px 30px rgba(0,0,0,.18)}
+.voice-menu.down{top:calc(100% + 6px);bottom:auto}
 .voice-menu[hidden]{display:none}
 .voice-menu button,.voice-menu a{display:flex;align-items:center;min-height:34px;padding:6px 9px;border-radius:8px;background:transparent;color:var(--label);font-size:12px;text-align:left;text-decoration:none}
 .voice-menu button:hover,.voice-menu a:hover{background:var(--surface-2);text-decoration:none}
@@ -4858,7 +4873,7 @@ function parseRecordingFile(file){
   const durationSeconds=Number(file?.duration_seconds);
   const direction=match?match[7]:'',source=file?.source||null,sourceLabel=recordingSourceLabel(source);
   const order=(timestamp===null?'9999999999999':String(timestamp).padStart(13,'0'))+'|'+name;
-  return {name,size,timestamp,direction,source,sourceLabel,durationSeconds:Number.isFinite(durationSeconds)?durationSeconds:null,protected:file?.protected===true,order};
+  return {name,size,timestamp,direction,source,sourceLabel,durationSeconds:Number.isFinite(durationSeconds)?durationSeconds:null,kept:file?.kept===true,protected:file?.protected===true,order};
 }
 function parseRecordingFiles(files){
   return (Array.isArray(files)?files:[])
@@ -4898,12 +4913,27 @@ function closeRecordingMenus(except=null){
   }
   if(!except)openRecordingMenu=null;
 }
+function positionRecordingMenu(menu){
+  const chat=$('recordingChat');if(!chat||menu.hidden)return;
+  menu.classList.remove('down');
+  const chatRect=chat.getBoundingClientRect(),upRect=menu.getBoundingClientRect();
+  if(upRect.top<chatRect.top+4){
+    menu.classList.add('down');
+    const downRect=menu.getBoundingClientRect();
+    const aboveGap=chatRect.top-upRect.top,belowOverflow=downRect.bottom-chatRect.bottom;
+    if(belowOverflow>0&&aboveGap<=belowOverflow)menu.classList.remove('down');
+  }
+  const rect=menu.getBoundingClientRect(),limit=chat.getBoundingClientRect();
+  if(rect.top<limit.top+4)chat.scrollTop-=(limit.top+4-rect.top);
+  else if(rect.bottom>limit.bottom-4)chat.scrollTop+=(rect.bottom-limit.bottom+4);
+}
 function toggleRecordingMenu(row,button){
   const menu=row.querySelector('.voice-menu');if(!menu)return;
   const willOpen=menu.hidden;
   closeRecordingMenus(row);
   menu.hidden=!willOpen;button.setAttribute('aria-expanded',String(willOpen));
   openRecordingMenu=willOpen?row:null;
+  if(willOpen)positionRecordingMenu(menu);
 }
 document.addEventListener('click',event=>{if(!event.target.closest('.voice-actions'))closeRecordingMenus();});
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeRecordingMenus();});
@@ -4986,26 +5016,36 @@ function createRecordingMessage(meta){
   play.setAttribute('aria-label','播放'+(direction?.title||'录音')+' '+(meta.sourceLabel||'来源未记录')+' '+recordingTime(meta.timestamp)+'，'+fileSize(meta.size));
   play.append(playIcon,playText);player.append(play);play.onclick=()=>startRecordingPlayback(meta,row);
   const footer=document.createElement('div'),detail=document.createElement('span'),actions=document.createElement('div'),more=document.createElement('button'),menu=document.createElement('div');
-  footer.className='voice-footer';detail.className='voice-meta';detail.textContent=recordingFormat(meta.name)+' · '+fileSize(meta.size)+' · '+recordingDuration(meta)+' · '+(meta.sourceLabel||'来源未记录');
+  footer.className='voice-footer';detail.className='voice-meta';detail.append(document.createTextNode(recordingFormat(meta.name)+' · '+fileSize(meta.size)+' · '+recordingDuration(meta)+' · '+(meta.sourceLabel||'来源未记录')));
+  if(meta.kept){const savedTag=document.createElement('span');savedTag.className='voice-saved';savedTag.textContent=' · 已保存';detail.append(savedTag);}
   actions.className='voice-actions';more.type='button';more.className='voice-more';more.textContent='⋯';more.setAttribute('aria-label','打开录音操作菜单');more.setAttribute('aria-haspopup','menu');more.setAttribute('aria-expanded','false');
   menu.className='voice-menu';menu.hidden=true;menu.setAttribute('role','menu');
-  const transcribe=document.createElement('button'),morse=document.createElement('button'),download=document.createElement('a'),downloadOpus=document.createElement('a'),remove=document.createElement('button');
+  const transcribe=document.createElement('button'),morse=document.createElement('button'),keep=document.createElement('button'),download=document.createElement('a'),downloadOpus=document.createElement('a'),remove=document.createElement('button');
   transcribe.type='button';transcribe.className='voice-transcribe';transcribe.textContent='语音转文字';transcribe.setAttribute('role','menuitem');
   transcribe.onclick=event=>{event.stopPropagation();transcribeRecording(meta,row);};
   morse.type='button';morse.className='voice-morse';morse.textContent='摩尔斯解码';morse.setAttribute('role','menuitem');
   morse.onclick=event=>{event.stopPropagation();decodeRecordingMorse(meta,row);};
+  keep.type='button';keep.className='voice-menu-keep';keep.setAttribute('role','menuitem');
+  if(meta.kept){keep.textContent='取消保存';keep.onclick=event=>{event.stopPropagation();toggleRecordingKept(meta,row,false);};}
+  else if(!meta.protected){keep.textContent='保存录音';keep.onclick=event=>{event.stopPropagation();toggleRecordingKept(meta,row,true);};}
+  else{keep.textContent='已自动保留（超过 30 秒）';keep.disabled=true;}
   download.className='voice-download';download.href=recordingUrl(meta.name)+'?format=wav';download.download=meta.name.replace(/\.(ogg|wav)$/i,'.wav');download.textContent='下载 WAV';download.setAttribute('role','menuitem');
   download.setAttribute('aria-label','下载'+recordingTime(meta.timestamp)+'的WAV录音');
   downloadOpus.className='voice-download';downloadOpus.href=recordingUrl(meta.name)+'?format=opus';downloadOpus.download=meta.name.replace(/\.(ogg|wav)$/i,'.ogg');downloadOpus.textContent='下载 Opus';downloadOpus.setAttribute('role','menuitem');
   downloadOpus.setAttribute('aria-label','下载'+recordingTime(meta.timestamp)+'的Opus录音，约为WAV的二十分之一');
   remove.type='button';remove.className='voice-menu-delete';remove.textContent='删除录音';remove.setAttribute('role','menuitem');
   remove.onclick=event=>{event.stopPropagation();deleteRecording(meta);};
-  menu.append(transcribe,morse,download,downloadOpus,remove);more.onclick=event=>{event.stopPropagation();toggleRecordingMenu(row,more);};
+  menu.append(transcribe,morse,keep,download,downloadOpus,remove);more.onclick=event=>{event.stopPropagation();toggleRecordingMenu(row,more);};
   if(meta.protected){
     const direct=document.createElement('button');direct.type='button';direct.className='voice-delete';direct.textContent='删除';
-    direct.setAttribute('aria-label','手动删除这段超过 30 秒的录音');
+    direct.setAttribute('aria-label','手动删除这段已保留的录音');
     direct.onclick=event=>{event.stopPropagation();deleteRecording(meta);};
     actions.append(direct);
+  }else{
+    const save=document.createElement('button');save.type='button';save.className='voice-keep';save.textContent='保存';
+    save.setAttribute('aria-label','保存这段录音到超过 30 秒页签');
+    save.onclick=event=>{event.stopPropagation();toggleRecordingKept(meta,row,true);};
+    actions.append(save);
   }
   actions.append(more,menu);footer.append(detail,actions);bubble.append(head,player,footer);
   const signal=document.createElement('div');signal.className='voice-signal';signal.textContent='尾音信令：待解码';bubble.append(signal);
@@ -5073,9 +5113,25 @@ function watchRecordingSignal(meta,row){
   }
   recordingSignalObserver.observe(box);
 }
+async function toggleRecordingKept(meta,row,kept){
+  if(!meta)return;
+  closeRecordingMenus();
+  try{
+    const result=await apiJSON(recordingUrl(meta.name)+'/keep',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kept})});
+    const updated=Object.assign({},meta,{kept:result.kept===true,protected:result.protected===true});
+    recordingFilesByName.set(meta.name,updated);
+    const chat=$('recordingChat'),top=chat.scrollTop;
+    removeRecordingMessage(meta.name);
+    applyRecordingView();
+    chat.scrollTop=top;
+    message(updated.kept?'已保存录音：'+recordingTime(meta.timestamp)+'（已移到「超过30秒录音」页签）':'已取消保存录音：'+recordingTime(meta.timestamp));
+  }catch(error){
+    message((kept?'保存':'取消保存')+'录音失败：'+error.message,true);
+  }
+}
 async function deleteRecording(meta){
   if(!meta)return;
-  const note=meta.protected?'这段录音超过 30 秒，原本不会被自动清理。':'';
+  const note=meta.protected?'这段录音已保留（超过 30 秒或已手动保存），原本不会被自动清理。':'';
   if(!window.confirm('删除录音「'+recordingTime(meta.timestamp)+' · '+(meta.sourceLabel||'来源未记录')+'」？'+note+'\n删除后无法恢复。'))return;
   try{
     await apiJSON(recordingUrl(meta.name),{method:'DELETE'});
@@ -5130,7 +5186,7 @@ function scheduleRecordingToBottom(){
 function updateRecordingView(visible){
   const all=recordingOrder.length,filtered=recordingMatchedNames().length,scope=recordingFilterChannel(),longOnly=recordingTab==='long';
   if(!all)setText('recordingSummary','暂无已完成录音');
-  else if(longOnly)setText('recordingSummary','超过 30 秒录音 '+filtered+' 段 · 不会被自动清理 · 可手动删除');
+  else if(longOnly)setText('recordingSummary','超过 30 秒或已保存录音 '+filtered+' 段 · 按时间排序 · 可手动删除');
   else if(scope!==null)setText('recordingSummary','共 '+all+' 段录音 · 当前信道 '+filtered+' 段 · 本机时间');
   else setText('recordingSummary','共 '+all+' 段录音 · 当前显示 '+filtered+' 段 · 本机时间');
   const empty=longOnly?filtered===0:!all;
@@ -5138,8 +5194,8 @@ function updateRecordingView(visible){
   $('recordingEmpty').hidden=!empty;
   if(empty){
     if(longOnly){
-      setText('recordingEmptyTitle','暂无超过 30 秒的录音');
-      setText('recordingEmptyText','超过 30 秒的录音会自动保留、不参与自动清理，可在这里手动删除。');
+      setText('recordingEmptyTitle','暂无超过 30 秒或已保存的录音');
+      setText('recordingEmptyText','超过 30 秒的录音会自动保留；其他录音点「保存」也会移到这个页签，不被自动清理，可手动删除。');
     }else{
       setText('recordingEmptyTitle','暂无已完成录音');
       setText('recordingEmptyText','暂无录音。完成一次接收或发射后，这里会自动更新。');
@@ -5162,11 +5218,11 @@ function applyRecordingView(){
   updateRecordingView(recordingMessageNodes.size);
 }
 function renderRecordingFiles(files){
-  const next=parseRecordingFiles(files),signature=next.map(file=>file.name+':'+file.size+':'+file.sourceLabel+':'+file.durationSeconds+':'+(file.protected?1:0)).join('|');
+  const next=parseRecordingFiles(files),signature=next.map(file=>file.name+':'+file.size+':'+file.sourceLabel+':'+file.durationSeconds+':'+(file.protected?1:0)+':'+(file.kept?1:0)).join('|');
   if(recordingInitialized&&signature===recordingFileSignature)return;
   const previous=new Map(recordingFilesByName),previousOrder=[...recordingOrder],previousNames=new Set(previousOrder),nextNames=new Set(next.map(file=>file.name));
   const sameExistingSequence=previousOrder.filter(name=>nextNames.has(name)).join('|')===next.filter(file=>previousNames.has(file.name)).map(file=>file.name).join('|');
-  const metadataChanged=[...previous].some(([name,file])=>{const item=next.find(entry=>entry.name===name);return item&&(item.size!==file.size||!!item.protected!==!!file.protected);});
+  const metadataChanged=[...previous].some(([name,file])=>{const item=next.find(entry=>entry.name===name);return item&&(item.size!==file.size||!!item.protected!==!!file.protected||!!item.kept!==!!file.kept);});
   const follow=!recordingInitialized||$('recordingChat').hidden||isRecordingNearBottom();
   if(!recordingInitialized||!sameExistingSequence||metadataChanged){
     recordingFilesByName=new Map(next.map(file=>[file.name,file]));recordingOrder=next.map(file=>file.name);rebuildRecordingTimeline(next);

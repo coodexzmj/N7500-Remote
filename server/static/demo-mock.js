@@ -68,13 +68,13 @@
   }
 
   const FAKE_RECORDINGS = [
-    { name: '20261208T120500-rx-dddddddd.wav', size: 372000, duration_seconds: 36.4, protected: true,
+    { name: '20261208T120500-rx-dddddddd.wav', size: 372000, duration_seconds: 36.4, protected: true, kept: false,
       source: { side: 'A', channel_id: 0, channel_name: '演示中继' } },
-    { name: '20261208T120000-rx-aaaaaaaa.wav', size: 64000, duration_seconds: 12.5, protected: false,
+    { name: '20261208T120000-rx-aaaaaaaa.wav', size: 64000, duration_seconds: 12.5, protected: false, kept: false,
       source: { side: 'A', channel_id: 0, channel_name: '演示中继' } },
-    { name: '20261208T115500-rx-bbbbbbbb.wav', size: 96000, duration_seconds: 18.2, protected: false,
+    { name: '20261208T115500-rx-bbbbbbbb.wav', size: 96000, duration_seconds: 18.2, protected: false, kept: false,
       source: { side: 'B', channel_id: 1, channel_name: '演示直频' } },
-    { name: '20261208T115000-tx-cccccccc.wav', size: 32000, duration_seconds: 6.4, protected: false,
+    { name: '20261208T115000-tx-cccccccc.wav', size: 32000, duration_seconds: 6.4, protected: false, kept: false,
       source: { side: 'TX', channel_id: 0, channel_name: '演示中继' } }
   ];
 
@@ -258,6 +258,15 @@
         if (index < 0) return Promise.resolve(jsonError('录音不存在'));
         FAKE_RECORDINGS.splice(index, 1);
         return Promise.resolve(jsonOut({ ok: true, name }));
+      }
+      if (method === 'POST' && action === 'keep') {
+        if (index < 0) return Promise.resolve(jsonError('录音不存在'));
+        const body = demoBody(options);
+        const kept = body.kept !== false;
+        const item = FAKE_RECORDINGS[index];
+        item.kept = kept;
+        item.protected = kept || item.duration_seconds > 30;
+        return Promise.resolve(jsonOut({ ok: true, name, kept, protected: item.protected }));
       }
       if (action === 'signal') {
         if (index < 0) return Promise.resolve(jsonError('录音不存在'));

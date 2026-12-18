@@ -388,6 +388,35 @@ class CodecTests(unittest.TestCase):
             self.assertFalse(long_file.with_suffix(long_file.suffix+'.json').exists())
             self.assertNotIn(long_file.name,{item['name'] for item in Recorder(tmp,max_files=10,quota_bytes=10**9).files()})
 
+    def test_recorder_manual_keep_protects_short_recording(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def make(name, seconds=1):
+                path=Path(tmp)/name
+                with wave.open(str(path),'wb') as wav:
+                    wav.setnchannels(1);wav.setsampwidth(2);wav.setframerate(RATE);wav.writeframes(b'\0'*(RATE*2*seconds))
+                path.with_suffix(path.suffix+'.json').write_text(json.dumps({'side':'A','channel_id':0,'channel_name':'测试'}),encoding='utf-8')
+                return path
+            saved=make('20260101T000001-rx-00000001.wav')
+            newer=make('20260101T000002-rx-00000002.wav')
+            recorder=Recorder(tmp,max_files=10,quota_bytes=10**9)
+            recorder.set_kept(saved.name,True)
+            self.assertTrue((Path(tmp)/(saved.name+'.keep')).is_file())
+            items={item['name']:item for item in recorder.files()}
+            self.assertTrue(items[saved.name]['kept'])
+            self.assertTrue(items[saved.name]['protected'])
+            self.assertFalse(items[newer.name]['kept'])
+            Recorder(tmp,max_files=1,quota_bytes=10**9)
+            self.assertTrue(saved.exists(),'manually saved short recordings survive automatic pruning')
+            self.assertFalse(newer.exists(),'unsaved older-limit recordings are still pruned')
+            recorder=Recorder(tmp,max_files=10,quota_bytes=10**9)
+            recorder.set_kept(saved.name,False)
+            self.assertFalse(recorder.is_kept(saved.name))
+            self.assertFalse(recorder.is_protected(saved.name))
+            recorder.set_kept(saved.name,True)
+            recorder.delete(saved.name)
+            self.assertFalse(saved.exists())
+            self.assertFalse((Path(tmp)/(saved.name+'.keep')).exists(),'deleting a recording removes its keep marker')
+
     def test_recorder_source_metadata_and_source_split(self):
         with tempfile.TemporaryDirectory() as tmp:
             recorder=Recorder(tmp)
@@ -613,6 +642,31 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((data['name'],data['text']),('20260101T000000-rx-01234567.wav','测试语音'))
         self.assertEqual(radio.transcriber.calls,[recording])
         self.assertEqual((await self.client.post(endpoint,headers={'Origin':'https://example.invalid'},json={})).status,403)
+
+    async def test_recording_keep_endpoint_saves_and_releases_short_recording(self):
+        name='20260101T000001-rx-01234567.wav'
+        url=self.server.make_url('/recordings/'+name+'/keep')
+        self.assertEqual((await self.client.post(url,headers={'Origin':self.origin},json={'kept':True})).status,401)
+        await self.login()
+        self.assertEqual((await self.client.post(self.server.make_url('/recordings/not-a-recording.wav/keep'),headers=self.headers,json={'kept':True})).status,404)
+        recording=Path(self.tmp.name)/'recordings'/name
+        recording.parent.mkdir(parents=True,exist_ok=True)
+        with wave.open(str(recording),'wb') as wav:
+            wav.setnchannels(1);wav.setsampwidth(2);wav.setframerate(RATE);wav.writeframes(b'\0'*(RATE*2*2))
+        bad_origin=await self.client.post(url,headers={'Origin':'https://example.invalid'},json={'kept':True})
+        self.assertEqual(bad_origin.status,403)
+        response=await self.client.post(url,headers=self.headers,json={'kept':True})
+        self.assertEqual(response.status,200)
+        data=await response.json()
+        self.assertEqual((data['ok'],data['kept'],data['protected']),(True,True,True))
+        files=await (await self.client.get(self.server.make_url('/recordings'))).json()
+        item=next(file for file in files if file['name']==name)
+        self.assertEqual((item['kept'],item['protected']),(True,True))
+        response=await self.client.post(url,headers=self.headers,json={'kept':False})
+        self.assertEqual((await response.json())['protected'],False)
+        files=await (await self.client.get(self.server.make_url('/recordings'))).json()
+        item=next(file for file in files if file['name']==name)
+        self.assertEqual((item['kept'],item['protected']),(False,False))
 
     async def test_recording_signal_and_delete_endpoints(self):
         name='20260101T000000-rx-01234567.wav'
