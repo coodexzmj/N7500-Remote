@@ -6,11 +6,18 @@ noisy burst cannot delay playback, recording, or speech recognition.
 """
 
 import math
+import os
 import queue
 import re
 import threading
 import time
 from collections import deque
+
+# Single-threaded BLAS: multi-threaded matrix helpers spin extra CPU cores on
+# the N1 and make the live audio event loop stutter.
+for _threads_var in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS',
+                     'MKL_NUM_THREADS', 'NUMEXPR_NUM_THREADS'):
+    os.environ.setdefault(_threads_var, '1')
 
 try:
     import numpy as np
@@ -654,10 +661,13 @@ def analyze_tail_pcm(pcm, seconds=TAIL_ANALYSIS_SECONDS, rate=RATE):
 class SignalMonitor:
     """Bounded, non-blocking background analyzer for received audio bursts."""
 
-    def __init__(self, rate=RATE, enabled=True, frequency=144.640):
+    def __init__(self, rate=RATE, enabled=True, frequency=144.640, analyzer=None):
         self.rate = rate
         self._enabled = bool(enabled)
         self._frequency = float(frequency)
+        # Optional out-of-process analyzer(pcm, source, rate) -> events; keeps
+        # numpy off this process's GIL so live audio cannot stutter.
+        self._analyzer = analyzer
         self.max_bytes = int(rate * 2 * MAX_BURST_SECONDS)
         self._pending = bytearray()
         self._pending_source = None
@@ -725,7 +735,10 @@ class SignalMonitor:
         while True:
             pcm, source, generation = self._queue.get()
             try:
-                events = analyze_pcm(pcm, source, self.rate)
+                if self._analyzer is not None:
+                    events = self._analyzer(pcm, source, self.rate)
+                else:
+                    events = analyze_pcm(pcm, source, self.rate)
                 with self._lock:
                     # A clear operation invalidates results already queued.
                     if generation != self._generation:

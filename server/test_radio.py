@@ -417,6 +417,62 @@ class CodecTests(unittest.TestCase):
             self.assertFalse(saved.exists())
             self.assertFalse((Path(tmp)/(saved.name+'.keep')).exists(),'deleting a recording removes its keep marker')
 
+    def test_recorder_defers_prune_and_announces_closed_recordings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def make(name):
+                path=Path(tmp)/name
+                with wave.open(str(path),'wb') as wav:
+                    wav.setnchannels(1);wav.setsampwidth(2);wav.setframerate(RATE);wav.writeframes(b'\0'*32000)
+                return path
+            old=make('20260101T000001-rx-00000001.wav')
+            new=make('20260101T000002-rx-00000002.wav')
+            recorder=Recorder(tmp,max_files=2,quota_bytes=10**9)
+            self.assertEqual(len(list(Path(tmp).glob('*.wav'))),2)
+            recorder.write('rx',bytes(RATE*2))
+            self.assertTrue(recorder.prune_requested(),'write must not prune on the audio path')
+            self.assertEqual(recorder.take_closed(),[])
+            self.assertEqual(len(list(Path(tmp).glob('*.ogg')))+len(list(Path(tmp).glob('*.wav'))),3)
+            recorder.close()
+            closed=recorder.take_closed()
+            self.assertEqual(len(closed),1)
+            self.assertTrue(closed[0].endswith('.ogg'))
+            self.assertEqual(recorder.take_closed(),[])
+            recorder.prune()
+            self.assertFalse(recorder.prune_requested())
+            self.assertFalse(old.exists(),'background prune still enforces the count limit')
+            self.assertTrue(new.exists())
+            self.assertTrue((Path(tmp)/closed[0]).exists())
+
+    def test_recorder_kept_cache_tracks_set_kept(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'20260101T000001-rx-00000001.wav'
+            with wave.open(str(path),'wb') as wav:
+                wav.setnchannels(1);wav.setsampwidth(2);wav.setframerate(RATE);wav.writeframes(b'\0'*64000)
+            recorder=Recorder(tmp,quota_bytes=10**9)
+            self.assertFalse(recorder.files()[0]['kept'])
+            recorder.set_kept(path.name,True)
+            self.assertTrue(recorder.files()[0]['kept'])
+            recorder.set_kept(path.name,False)
+            self.assertFalse(recorder.files()[0]['kept'])
+
+    def test_analysis_process_runs_tail_and_pcm_jobs_out_of_process(self):
+        from analysis_process import AnalysisProcess
+        with tempfile.TemporaryDirectory() as tmp:
+            recorder=Recorder(tmp,quota_bytes=10**9)
+            recorder.write('rx',bytes(RATE*2*2));recorder.close()
+            path=Path(tmp)/recorder.files()[0]['name']
+            worker=AnalysisProcess()
+            try:
+                report=worker.analyze_tail(path)
+                self.assertIn('detected',report)
+                self.assertFalse(report['detected'])
+                self.assertEqual(worker.analyze_pcm(bytes(32000*2),{'side':'A'},RATE),[])
+                self.assertTrue(worker._proc is not None and worker._proc.poll() is None,
+                                'one persistent child process serves repeated jobs')
+            finally:
+                worker.close()
+            self.assertIsNone(worker._proc)
+
     def test_recorder_source_metadata_and_source_split(self):
         with tempfile.TemporaryDirectory() as tmp:
             recorder=Recorder(tmp)

@@ -2,6 +2,45 @@
 
 本项目从 `0.2.0-n1` 基线继续迭代。每个阶段使用独立小版本，便于本地回退和后续统一上传。
 
+## 0.5.12-n5 · 实时接收解码/编码移出事件循环（2026-12-19）
+
+- 原因：网关每秒送约 50 帧音频，原先 `rx_audio()` 在事件循环主线程同步做 SBC 解码（PyAV）、
+  录音 Opus 编码、语音 G.711 编码；N1 上活动接收时主线程接近打满，导致 HTTP 响应抖动、
+  实时音频卡顿。
+- `server/app.py`：`rx_audio()` / `finish_rx()` 改为通过 `asyncio.to_thread` 执行
+  `_rx_audio_work()` / `_finish_rx_work()`（`_rx_lock` 串行保持消息顺序），事件循环只做
+  订阅者分发（`_deliver_playback`）；`queue_playback()` / `publish_playback()` 保留兼容。
+- 实测（N1）：活动接收期间主线程 CPU 从接近 100% 降到约 3%；`GET /` p95 16 ms / max 27 ms。
+  `/api/system` 每约 2.09 秒一次的 ~67 ms 耗时来自其内部 Tailscale 状态 2 秒缓存刷新，与音频无关。
+- 测试：168 项全过。
+
+## 0.5.12-n4 · 信令分析移入常驻子进程（2026-12-19）
+
+- 新增 `server/analysis_process.py`：常驻单线程子进程承担尾音解码 `analyze_tail` 与实时
+  信令监控 `analyze_pcm` 的全部 numpy 分析；stdin/stdout JSON 行协议，PCM 以「header JSON 行 +
+  原始字节」传输，避免 base64 开销与 GIL 争抢。
+- `server/app.py`：`create_app()` 创建 `AnalysisProcess`，`Radio(..., analyzer=analysis_process.analyze_pcm)`；
+  `signal_worker()` 用 `to_thread(analyze_tail)` 调用；`lifetime` 结束时关闭子进程。
+- `server/signal_monitor.py`：`SignalMonitor(..., analyzer=None)` 支持注入外部分析函数。
+- `server/audio.py`：`Recorder._stored()` 改用 `os.listdir` + 字符串排序；`prune()`/`delete()`
+  以 `_prune_lock` 串行，`files()` 复用 `.keep` 目录扫描缓存。
+- 测试：新增分析子进程端到端用例，168 项全过。
+
+## 0.5.12-n2 · 修复实时接收卡顿：录音清理与尾音扫描移出音频路径（2026-12-19）
+
+- 原因：0.5.12-n1 的后台尾音任务每 2 秒调用 `Recorder.files()`，在 2000 条录音的 N1 上单次约 610 ms
+  （其中 `is_kept` 逐文件 stat 约 570 ms），持续占用 CPU 并挤占事件循环；同时 `Recorder.write()` 每次
+  开始新录音都在事件循环里同步 `prune()`（约 150 ms 扫描 2000 个文件），直接卡住实时音频。
+- `Recorder`：`write()` 不再同步 prune，仅置位 `prune_requested()` 由后台任务每 5 秒在线程里执行；
+  新增 `take_closed()` 记录已关闭录音名；`files()` 用一次性 `.keep` 目录扫描缓存替代逐文件 `is_kept()`；
+  `prune()/delete()` 加锁。
+- `signal_worker`：改为消费 `take_closed()` 通知的录音做尾音解码，不再周期扫描目录；后台顺带执行待处理 prune。
+- 测试：新增延迟 prune/关闭通知、keep 缓存两项，全量 167 项通过。
+- **0.5.12-n3**：发现 numpy 自带 OpenBLAS 默认开 4 线程，尾音/信令解码做矩阵运算时 3 个
+  工作线程自旋占满多核（N1 实测单段解码 CPU 1.67s / wall 1.06s，单线程后 CPU 0.89s / wall 0.90s），
+  直接挤占实时音频。`app.py` / `signal_monitor.py` 在导入 numpy 前将
+  `OPENBLAS_NUM_THREADS`、`OMP_NUM_THREADS`、`MKL_NUM_THREADS`、`NUMEXPR_NUM_THREADS` 默认设为 1。
+
 ## 0.5.12-n1 · 录音页只显示长度，尾音解码改由 N1 后台执行（2026-12-19）
 
 - **网页精简**：录音气泡只显示「录音长度 M:SS」，不再请求/展示尾音信令结果；删除前端

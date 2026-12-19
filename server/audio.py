@@ -1,7 +1,10 @@
+from collections import deque
 from fractions import Fraction
 import array
 import json
 import logging
+import os
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -262,6 +265,11 @@ class Recorder:
         self._durations = {}
         self._protected = {}
         self._list_cache = (0.0, None)
+        self._closed = deque()
+        self._closed_lock = threading.Lock()
+        self._prune_lock = threading.Lock()
+        self._prune_requested = False
+        self._kept = None
         self.prune()
 
     def write(self, direction, pcm, source=None):
@@ -273,7 +281,9 @@ class Recorder:
             self.close(direction)
             item = None
         if item is None:
-            self.prune()
+            # Pruning scans the whole recording directory (thousands of files);
+            # run it from the background worker so audio never waits on it.
+            self._prune_requested = True
             name = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S') + '-' + direction + '-' + uuid.uuid4().hex[:8] + RECORDING_SUFFIX
             path = self.directory / name
             item = [OpusWriter(path), 0, path, source]
@@ -300,10 +310,27 @@ class Recorder:
             if item:
                 item[0].close()
                 self._list_cache = (0.0, None)
+                with self._closed_lock:
+                    self._closed.append(item[2].name)
+
+    def take_closed(self):
+        """Names of recordings finished since the last call (oldest first)."""
+        with self._closed_lock:
+            names = list(self._closed)
+            self._closed.clear()
+        return names
+
+    def prune_requested(self):
+        return self._prune_requested
 
     def _stored(self):
         """Every stored recording, oldest first, in either container."""
-        return sorted(p for p in self.directory.glob('*') if p.suffix in RECORDING_SUFFIXES)
+        # listdir + str sort is noticeably cheaper than sorting Path objects
+        # in a 4000-entry directory on the N1 box.
+        names = [name for name in os.listdir(self.directory)
+                 if name.endswith(RECORDING_SUFFIXES)]
+        names.sort()
+        return [self.directory / name for name in names]
 
     def _sweep_exports(self, age=600):
         """Drop WAV exports nobody downloaded: they are temporary by design."""
@@ -335,6 +362,12 @@ class Recorder:
     def is_kept(self, name):
         return self._keep_marker(name).is_file()
 
+    def _kept_names(self):
+        """Set of saved recording names; one directory scan instead of N stats."""
+        if self._kept is None:
+            self._kept = {p.name[:-len('.keep')] for p in self.directory.glob('*.keep')}
+        return self._kept
+
     def set_kept(self, name, kept=True):
         """Manually save an arbitrary recording into the protected list."""
         marker = self._keep_marker(name)
@@ -342,6 +375,11 @@ class Recorder:
             marker.touch(exist_ok=True)
         else:
             marker.unlink(missing_ok=True)
+        if self._kept is not None:
+            if kept:
+                self._kept.add(str(name))
+            else:
+                self._kept.discard(str(name))
         self._list_cache = (0.0, None)
 
     def is_protected(self, name):
@@ -354,13 +392,16 @@ class Recorder:
 
     def delete(self, name):
         """Delete one stored recording by name (manual operator action)."""
-        path = self.directory / name
-        path.unlink()
-        path.with_suffix(path.suffix + '.json').unlink(missing_ok=True)
-        self._keep_marker(name).unlink(missing_ok=True)
-        self._durations.pop(name, None)
-        self._protected.pop(name, None)
-        self._list_cache = (0.0, None)
+        with self._prune_lock:
+            path = self.directory / name
+            path.unlink()
+            path.with_suffix(path.suffix + '.json').unlink(missing_ok=True)
+            self._keep_marker(name).unlink(missing_ok=True)
+            if self._kept is not None:
+                self._kept.discard(str(name))
+            self._durations.pop(name, None)
+            self._protected.pop(name, None)
+            self._list_cache = (0.0, None)
 
     def prune(self):
         """Keep the newest recordings only: at most max_files and quota bytes.
@@ -368,6 +409,11 @@ class Recorder:
         Recordings longer than LONG_RECORDING_SECONDS and recordings the
         operator manually saved are protected from automatic deletion.
         """
+        with self._prune_lock:
+            return self._prune_locked()
+
+    def _prune_locked(self):
+        self._prune_requested = False
         self._sweep_exports()
         live = {v[2] for v in self.active.values()}
         entries = []
@@ -396,6 +442,8 @@ class Recorder:
                 continue
             file.with_suffix(file.suffix + '.json').unlink(missing_ok=True)
             self._keep_marker(file.name).unlink(missing_ok=True)
+            if self._kept is not None:
+                self._kept.discard(file.name)
             self._durations.pop(file.name, None)
             self._protected.pop(file.name, None)
             self._list_cache = (0.0, None)
@@ -414,6 +462,7 @@ class Recorder:
             return cached
         live = {v[2] for v in self.active.values()}
         result = []
+        kept_names = self._kept_names()
         for p in reversed(self._stored()):
             if p in live:
                 continue
@@ -440,7 +489,7 @@ class Recorder:
                 self._durations[p.name] = (stat.st_mtime, stat.st_size, duration, source)
             if duration < 1.0:
                 continue
-            kept = self.is_kept(p.name)
+            kept = p.name in kept_names
             long_recording = duration > LONG_RECORDING_SECONDS
             protected = long_recording or kept
             self._protected[p.name] = (stat.st_mtime, stat.st_size, long_recording)

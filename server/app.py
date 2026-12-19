@@ -1,3 +1,12 @@
+import os
+
+# The N1 box has weak CPU cores: OpenBLAS/OpenMP multi-thread workers spin
+# during tail-signal decoding and starve live RX audio. Must be set before
+# numpy is imported anywhere below.
+for _threads_var in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS',
+                     'MKL_NUM_THREADS', 'NUMEXPR_NUM_THREADS'):
+    os.environ.setdefault(_threads_var, '1')
+
 import asyncio
 import contextlib
 import hashlib
@@ -14,10 +23,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web, WSMsgType
 from protocol import GaiaParser, AudioParser, gaia, audio_data, status_dict, decode_channel, channel_power, empty_channel, patch_channel_power, patch_channel_settings, patch_dual_watch, patch_selected_vfo, patch_channel_slot, patch_squelch_level, patch_tail_elim, bss_settings_dict, patch_bss_settings, encode_sub_audio, sub_audio_json, settings_dict, patch_active_channel, patch_watch_channel, UNSET, END, p
-from audio import SbcDecoder, SbcEncoder, Recorder, RATE, uplink_pcm, export_wav, export_opus, recording_tail_pcm
+from audio import SbcDecoder, SbcEncoder, Recorder, RATE, uplink_pcm, export_wav, export_opus
+from analysis_process import AnalysisProcess
 from transcribe import Transcriber
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
-from signal_monitor import SignalMonitor, analyze_tail_pcm, TAIL_ANALYSIS_SECONDS
+from signal_monitor import SignalMonitor
 from tailscale_manager import TailscaleManager
 from morse import morse_for_recording
 import htcloud
@@ -26,7 +36,7 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.12-n1'
+SERVER_VERSION = '0.5.12-n5'
 # 松开 PTT 后电台切回接收的瞬间，扬声器会出一段满幅静噪/切换爆音（实测约 0.11–0.14 s，
 # 被录成独立的 rx 短片）。丢弃这个窗口内的接收音频，监听与录音都不再出现「尾音」。
 RX_TAIL_GUARD = 0.35
@@ -66,7 +76,7 @@ def valid_gateway_token(token):
 
 
 class Radio:
-    def __init__(self, data_dir, tx_enabled=False):
+    def __init__(self, data_dir, tx_enabled=False, analyzer=None):
         self.gateway = None
         self.clients = set()
         self.listeners = set()
@@ -90,6 +100,7 @@ class Radio:
         self.tx_end_at = 0.0     # 最近一次松开 PTT 的时刻（monotonic），用于屏蔽接收爆音
         self.last_rx = 0
         self.armed = asyncio.Event()
+        self._rx_lock = asyncio.Lock()
         self.recording = True
         self.error = ''
         self.recorder = Recorder(Path(data_dir) / 'recordings')
@@ -103,7 +114,7 @@ class Radio:
         self.aprs_watch = False
         self.aprs_channel = None
         self.aprs_saved = None
-        self.signal_monitor = SignalMonitor()
+        self.signal_monitor = SignalMonitor(analyzer=analyzer)
         self._signal_revision = 0
         self.reset_parsers()
 
@@ -1059,6 +1070,25 @@ class Radio:
                 LOG.exception('Recording failed')
 
     async def rx_audio(self, data):
+        """Handle one gateway audio message without blocking the event loop."""
+        async with self._rx_lock:
+            packets, tail, ended = await asyncio.to_thread(self._rx_audio_work, data)
+            await self._deliver_playback(packets, tail, ended)
+
+    def _encode_playback(self, pcm):
+        if self.voice_encoder is None:
+            self.voice_encoder = VoiceEncoder()
+        return self.voice_encoder.encode(pcm), pcm
+
+    def _rx_audio_work(self, data):
+        """Decode RX audio off the event loop.
+
+        SBC decode, recording encode and voice encode are CPU-bound; running
+        them on the event loop starved HTTP and live playback on the N1.
+        """
+        packets = []
+        tail = b''
+        ended = False
         for msg in self.audio.feed(data):
             if msg[0] in (0, 3):
                 now = time.monotonic()
@@ -1071,13 +1101,68 @@ class Radio:
                             continue      # 松手后的静噪爆音：既不播放也不进录音
                         self.signal_monitor.feed(pcm, self.recording_source('rx'))
                         self.record('rx', pcm)
-                        await self.queue_playback(pcm)
+                        self.playback_buffer += pcm
+                        while len(self.playback_buffer) >= PACKET_BYTES:
+                            packet = self.playback_buffer[:PACKET_BYTES]
+                            self.playback_buffer = self.playback_buffer[PACKET_BYTES:]
+                            packets.append(self._encode_playback(packet))
                 except Exception:
                     self.error = 'SBC 接收解码失败，请导出手机连接信息后联调'
                     LOG.exception('SBC decode failed')
                     self.decoder = SbcDecoder()
             elif msg[0] == 1:
-                await self.finish_rx()
+                flushed, tail = self._finish_rx_work()
+                packets.extend(flushed)
+                ended = True
+        return packets, tail, ended
+
+    def _finish_rx_work(self):
+        packets = []
+        tail = b''
+        guarding = bool(self.tx_end_at) and time.monotonic() - self.tx_end_at < RX_TAIL_GUARD
+        try:
+            for pcm in self.decoder.finish():
+                if guarding:
+                    continue
+                self.signal_monitor.feed(pcm, self.recording_source('rx'))
+                self.record('rx', pcm)
+                self.playback_buffer += pcm
+                while len(self.playback_buffer) >= PACKET_BYTES:
+                    packet = self.playback_buffer[:PACKET_BYTES]
+                    self.playback_buffer = self.playback_buffer[PACKET_BYTES:]
+                    packets.append(self._encode_playback(packet))
+            if self.playback_buffer:
+                packets.append(self._encode_playback(self.playback_buffer))
+                self.playback_buffer = b''
+            if self.voice_encoder:
+                tail = self.voice_encoder.finish()
+        except Exception:
+            LOG.warning('RX decoder flush failed', exc_info=True)
+        finally:
+            # Analysis is queued, never awaited here: the receive path must
+            # keep playing and recording even when the monitor is busy.
+            self.signal_monitor.finish(self.recording_source('rx'))
+            self.last_rx = 0
+            self.recorder.close('rx')
+            self.decoder = SbcDecoder()
+            self.voice_encoder = None
+            self.playback_buffer = b''
+        return packets, tail
+
+    async def _deliver_playback(self, packets, tail, ended):
+        for voice, pcm in packets:
+            for subscriber in list(self.listeners):
+                subscriber.push(voice if subscriber.format == 'voice' else pcm)
+            # Give fast WebSocket writers a chance to drain between 20 ms
+            # packets so a decoder burst does not overflow their bounded queue.
+            await asyncio.sleep(0)
+        if tail:
+            for subscriber in list(self.listeners):
+                if subscriber.format == 'voice':
+                    subscriber.push(tail)
+        if ended:
+            for subscriber in list(self.listeners):
+                subscriber.push(None)
 
     async def queue_playback(self,pcm):
         self.playback_buffer+=pcm
@@ -1100,33 +1185,9 @@ class Radio:
             subscriber.push(voice if subscriber.format=='voice' else pcm)
 
     async def finish_rx(self):
-        guarding = bool(self.tx_end_at) and time.monotonic() - self.tx_end_at < RX_TAIL_GUARD
-        try:
-            for pcm in self.decoder.finish():
-                if guarding:
-                    continue
-                self.signal_monitor.feed(pcm, self.recording_source('rx'))
-                self.record('rx', pcm)
-                await self.queue_playback(pcm)
-            if self.playback_buffer:
-                self.publish_playback(self.playback_buffer)
-                self.playback_buffer=b''
-            if self.voice_encoder:
-                tail=self.voice_encoder.finish()
-                for subscriber in list(self.listeners):
-                    if tail and subscriber.format=='voice':subscriber.push(tail)
-            for subscriber in list(self.listeners):subscriber.push(None)
-        except Exception:
-            LOG.warning('RX decoder flush failed', exc_info=True)
-        finally:
-            # Analysis is queued, never awaited here: the receive path must
-            # keep playing and recording even when the monitor is busy.
-            self.signal_monitor.finish(self.recording_source('rx'))
-            self.last_rx = 0
-            self.recorder.close('rx')
-            self.decoder = SbcDecoder()
-            self.voice_encoder=None
-            self.playback_buffer=b''
+        async with self._rx_lock:
+            packets, tail = await asyncio.to_thread(self._finish_rx_work)
+            await self._deliver_playback(packets, tail, True)
 
     async def tx_audio(self, owner, frame):
         if owner is not self.owner or self.encoder is None:
@@ -1211,7 +1272,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     )
     app = web.Application(client_max_size=8192)
     data_path = Path(data_dir or os.environ.get('DATA_DIR', './data'))
-    radio = Radio(str(data_path), tx_enabled)
+    analysis_process = AnalysisProcess()
+    radio = Radio(str(data_path), tx_enabled, analysis_process.analyze_pcm)
     app['radio'] = radio
     sessions = Sessions()
     users = UserStore(data_path)
@@ -2349,10 +2411,6 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     signal_cache = {}
     signal_slots = asyncio.Semaphore(2)
 
-    def analyze_recording_signals(file):
-        pcm = recording_tail_pcm(file, TAIL_ANALYSIS_SECONDS)
-        return analyze_tail_pcm(pcm, TAIL_ANALYSIS_SECONDS)
-
     def remember_signal(key, report):
         if len(signal_cache) > 512:
             oldest = next(iter(signal_cache))
@@ -2362,39 +2420,38 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     async def signal_worker():
         """Decode tail signaling on the N1 box itself as recordings finish.
 
-        The web page no longer asks for per-bubble decodes; the box keeps a
-        single low-priority worker so the work never competes with live audio.
+        Only recordings announced by the recorder are decoded: no periodic
+        directory scans, and pruning runs here instead of on the audio path.
+        The web page no longer asks for per-bubble decodes.
         """
-        try:
-            seen = {item['name'] for item in await asyncio.to_thread(radio.recorder.files)}
-        except Exception:
-            LOG.exception('尾音信令后台解码初始化失败')
-            seen = set()
+        next_prune = 0.0
         while True:
             try:
-                await asyncio.sleep(2.0)
-                items = await asyncio.to_thread(radio.recorder.files)
-                names = {item['name'] for item in items}
-                fresh = [item['name'] for item in reversed(items) if item['name'] not in seen]
-                seen = names
-                for name in fresh:
+                await asyncio.sleep(1.0)
+                now = time.monotonic()
+                if radio.recorder.prune_requested() and now >= next_prune:
+                    next_prune = now + 5.0
+                    await asyncio.to_thread(radio.recorder.prune)
+                for name in radio.recorder.take_closed():
                     path = radio.recorder.directory / name
                     try:
                         stat = path.stat()
                     except OSError:
                         continue
+                    if stat.st_size < 512:
+                        continue
                     key = (name, stat.st_mtime_ns, stat.st_size)
                     if key in signal_cache:
                         continue
                     try:
-                        report = await asyncio.to_thread(analyze_recording_signals, path)
+                        report = await asyncio.to_thread(analysis_process.analyze_tail, path)
                     except Exception:
                         LOG.warning('尾音信令后台解码失败：%s', name, exc_info=True)
                         continue
                     remember_signal(key, report)
                     if report.get('detected'):
                         LOG.info('尾音信令：%s %s', name, report.get('summary') or '检测到信令')
-                    await asyncio.sleep(0.2)
+                    await asyncio.sleep(0.05)
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -2415,7 +2472,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             async with signal_slots:
                 report = signal_cache.get(key)
                 if report is None:
-                    report = await asyncio.to_thread(analyze_recording_signals, file)
+                    report = await asyncio.to_thread(analysis_process.analyze_tail, file)
                     remember_signal(key, report)
         return web.json_response(dict(report, name=name), headers={'Cache-Control': 'no-store'})
 
@@ -2543,6 +2600,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                 await pending
         await tailscale.close()
         radio.recorder.close()
+        with contextlib.suppress(Exception):
+            analysis_process.close()
 
     app.cleanup_ctx.append(lifetime)
     async def shutdown(app):
@@ -2604,6 +2663,13 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
 
 if __name__ == '__main__':
     logging.basicConfig(level=logging.INFO)
+    # kill -USR1 dumps every thread's Python stack into the log (diagnostics).
+    try:
+        import faulthandler, signal as _signal
+        if hasattr(_signal, 'SIGUSR1'):
+            faulthandler.register(_signal.SIGUSR1, all_threads=True)
+    except (ImportError, OSError, ValueError):
+        pass
     port = int(os.environ.get('PORT', '8080'))
     if not 1 <= port <= 65535:
         raise ValueError('PORT out of range')
