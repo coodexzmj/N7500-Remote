@@ -285,9 +285,6 @@ a:hover{text-decoration:underline}
 .voice-transcript{margin:10px 0 0;padding:10px 12px;border-radius:13px;background:var(--surface-2);font-size:13px;line-height:1.6;color:var(--label);white-space:pre-wrap;overflow-wrap:anywhere}
 .voice-transcript.empty{color:var(--secondary)}
 .voice-transcript.error{color:var(--red)}
-.voice-signal{margin:9px 0 0;padding:7px 9px;border-radius:9px;background:var(--surface-2);color:var(--tertiary);font-size:10.5px;line-height:1.45;overflow-wrap:anywhere}
-.voice-signal.detected{background:rgba(0,122,255,.10);color:var(--tint);font-weight:700}
-.voice-signal.error{color:var(--red)}
 .voice-delete{flex:0 0 auto;min-height:30px;padding:3px 8px;border:0;border-radius:8px;background:rgba(215,0,21,.10);color:var(--red);font-size:10.5px;font-weight:700;cursor:pointer}
 .voice-delete:hover{background:rgba(215,0,21,.18)}
 .voice-keep{flex:0 0 auto;min-height:30px;padding:3px 8px;border:0;border-radius:8px;background:rgba(0,122,255,.10);color:var(--tint);font-size:10.5px;font-weight:700;cursor:pointer}
@@ -2086,7 +2083,6 @@ let pendingDeleteChannel=null;
 let recordingFilesByName=new Map(),recordingOrder=[],recordingMessageNodes=new Map(),recordingDays=new Map();
 let recordingInitialized=false,recordingLoadBusy=false,recordingFileSignature='',lastRecordingError='';
 let recordingTab='all';
-const recordingSignalCache=new Map(),recordingSignalPending=new Set();
 let recordingRefreshTimer=null,recordingRefreshPending=false,recordingActivityInitialized=false,recordingWasReceiving=false,recordingWasTransmitting=false;
 let liveDualWatch=false,liveSingleWatchSide='A';
 const liveSlotSelections={A:'',B:''},liveSlotServerValues={A:'',B:''};
@@ -4378,7 +4374,7 @@ function startRecordingPlayback(meta,row){
   let audio=row.querySelector('audio');
   if(audio){if(audio.paused)audio.play().catch(()=>{});else audio.pause();return;}
   const player=row.querySelector('.voice-player');
-  audio=document.createElement('audio');audio.controls=true;audio.preload='auto';audio.src=recordingUrl(meta.name);
+  audio=document.createElement('audio');audio.controls=true;audio.preload='none';audio.src=recordingUrl(meta.name);
   audio.setAttribute('aria-label',(RECORDING_DIRECTIONS[meta.direction]?.title||'录音')+' '+recordingTime(meta.timestamp));
   audio.setAttribute('controlslist','nodownload');
   audio.addEventListener('play',()=>{if(activeRecordingAudio&&activeRecordingAudio!==audio)activeRecordingAudio.pause();activeRecordingAudio=audio;});
@@ -4438,7 +4434,7 @@ function createRecordingMessage(meta){
   const direction=RECORDING_DIRECTIONS[meta.direction],row=document.createElement('article'),avatar=document.createElement('div'),bubble=document.createElement('div');
   row.className='voice-message '+(meta.direction==='tx'?'outgoing':'incoming');
   row.dataset.recordingName=meta.name;row.dataset.direction=meta.direction||'unknown';row.dataset.order=meta.order;
-  row.setAttribute('aria-label',(direction?.title||'录音文件')+'，'+(meta.sourceLabel||'来源未记录')+'，'+recordingTime(meta.timestamp)+'，'+fileSize(meta.size));
+  row.setAttribute('aria-label',(direction?.title||'录音文件')+'，'+(meta.sourceLabel||'来源未记录')+'，'+recordingTime(meta.timestamp)+'，录音长度 '+recordingDuration(meta));
   avatar.className='voice-avatar';avatar.setAttribute('aria-hidden','true');avatar.textContent=direction?.badge||'WAV';
   bubble.className='voice-bubble';
   const head=document.createElement('div'),identity=document.createElement('div'),badge=document.createElement('span'),title=document.createElement('strong'),time=document.createElement('time');
@@ -4450,10 +4446,10 @@ function createRecordingMessage(meta){
   player.className='voice-player';play.type='button';play.className='voice-play';
   playIcon.className='voice-play-icon';playIcon.setAttribute('aria-hidden','true');playIcon.textContent='▶';
   playText.className='voice-play-text';playText.textContent='播放录音';
-  play.setAttribute('aria-label','播放'+(direction?.title||'录音')+' '+(meta.sourceLabel||'来源未记录')+' '+recordingTime(meta.timestamp)+'，'+fileSize(meta.size));
+  play.setAttribute('aria-label','播放'+(direction?.title||'录音')+' '+(meta.sourceLabel||'来源未记录')+' '+recordingTime(meta.timestamp)+'，录音长度 '+recordingDuration(meta));
   play.append(playIcon,playText);player.append(play);play.onclick=()=>startRecordingPlayback(meta,row);
   const footer=document.createElement('div'),detail=document.createElement('span'),actions=document.createElement('div'),more=document.createElement('button'),menu=document.createElement('div');
-  footer.className='voice-footer';detail.className='voice-meta';detail.append(document.createTextNode(recordingFormat(meta.name)+' · '+fileSize(meta.size)+' · '+recordingDuration(meta)+' · '+(meta.sourceLabel||'来源未记录')));
+  footer.className='voice-footer';detail.className='voice-meta';detail.append(document.createTextNode('录音长度 '+recordingDuration(meta)));
   if(meta.kept){const savedTag=document.createElement('span');savedTag.className='voice-saved';savedTag.textContent=' · 已保存';detail.append(savedTag);}
   actions.className='voice-actions';more.type='button';more.className='voice-more';more.textContent='⋯';more.setAttribute('aria-label','打开录音操作菜单');more.setAttribute('aria-haspopup','menu');more.setAttribute('aria-expanded','false');
   menu.className='voice-menu';menu.hidden=true;menu.setAttribute('role','menu');
@@ -4485,71 +4481,10 @@ function createRecordingMessage(meta){
     actions.append(save);
   }
   actions.append(more,menu);footer.append(detail,actions);bubble.append(head,player,footer);
-  const signal=document.createElement('div');signal.className='voice-signal';signal.textContent='尾音信令：待解码';bubble.append(signal);
   row.append(avatar,bubble);
-  watchRecordingSignal(meta,row);
   return row;
 }
 
-function recordingSignalKey(meta){return meta.name+'|'+meta.size;}
-function renderRecordingSignal(box,report){
-  if(!box||!report)return;
-  const detected=report.detected===true;
-  box.textContent='尾音信令：'+(detected?(report.summary||'检测到信令'):'未检测到');
-  box.className='voice-signal'+(detected?' detected':'');
-  box.title='分析录音末尾 '+Number(report.analyzed_seconds||report.tail_seconds||0).toFixed(1)+' 秒的音频';
-}
-function applyRecordingSignalResult(name,report,error){
-  if(!error&&report)recordingSignalCache.set(name,report);
-  for(const [rowName,row] of recordingMessageNodes){
-    if(rowName!==name)continue;
-    const box=row.querySelector('.voice-signal');if(!box)continue;
-    if(error){box.textContent='尾音信令：解码失败（'+error.message+'）';box.className='voice-signal error';}
-    else renderRecordingSignal(box,report);
-  }
-}
-const recordingSignalQueue=[];
-let recordingSignalActive=0,recordingSignalObserver=null;
-const RECORDING_SIGNAL_CONCURRENCY=2;
-function pumpRecordingSignalQueue(){
-  while(recordingSignalActive<RECORDING_SIGNAL_CONCURRENCY&&recordingSignalQueue.length){
-    const job=recordingSignalQueue.shift(),key=recordingSignalKey(job.meta);
-    if(!job.row.isConnected){recordingSignalPending.delete(key);continue;}
-    recordingSignalActive++;
-    apiJSON(recordingUrl(job.meta.name)+'/signal')
-      .then(report=>applyRecordingSignalResult(job.meta.name,report,null))
-      .catch(error=>applyRecordingSignalResult(job.meta.name,null,error))
-      .finally(()=>{recordingSignalPending.delete(key);recordingSignalActive--;pumpRecordingSignalQueue();});
-  }
-}
-function queueRecordingSignal(meta,row){
-  if(!row?.isConnected||!meta)return;
-  const key=recordingSignalKey(meta);
-  if(recordingSignalCache.has(meta.name)||recordingSignalPending.has(key))return;
-  recordingSignalPending.add(key);
-  recordingSignalQueue.push({meta,row});
-  pumpRecordingSignalQueue();
-}
-function watchRecordingSignal(meta,row){
-  const box=row.querySelector('.voice-signal');if(!box||!meta)return;
-  const cached=recordingSignalCache.get(meta.name);
-  if(cached){renderRecordingSignal(box,cached);return;}
-  if(typeof IntersectionObserver!=='function'){queueRecordingSignal(meta,row);return;}
-  if(!recordingSignalObserver){
-    // Only decode bubbles the operator actually scrolls into view: a phone
-    // holding 1000+ recordings would otherwise fire 1000 tail analyses at once.
-    recordingSignalObserver=new IntersectionObserver(entries=>{
-      for(const entry of entries){
-        if(!entry.isIntersecting)continue;
-        const target=entry.target,host=target.closest('.voice-message');
-        recordingSignalObserver.unobserve(target);
-        if(!host)continue;
-        queueRecordingSignal(recordingFilesByName.get(host.dataset.recordingName),host);
-      }
-    },{root:$('recordingChat'),rootMargin:'160px 0px'});
-  }
-  recordingSignalObserver.observe(box);
-}
 async function toggleRecordingKept(meta,row,kept){
   if(!meta)return;
   closeRecordingMenus();
@@ -4572,7 +4507,6 @@ async function deleteRecording(meta){
   if(!window.confirm('删除录音「'+recordingTime(meta.timestamp)+' · '+(meta.sourceLabel||'来源未记录')+'」？'+note+'\n删除后无法恢复。'))return;
   try{
     await apiJSON(recordingUrl(meta.name),{method:'DELETE'});
-    recordingSignalCache.delete(meta.name);
     recordingFilesByName.delete(meta.name);
     recordingOrder=recordingOrder.filter(name=>name!==meta.name);
     removeRecordingMessage(meta.name);

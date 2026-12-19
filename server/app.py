@@ -26,7 +26,7 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.11-n3'
+SERVER_VERSION = '0.5.12-n1'
 # 松开 PTT 后电台切回接收的瞬间，扬声器会出一段满幅静噪/切换爆音（实测约 0.11–0.14 s，
 # 被录成独立的 rx 短片）。丢弃这个窗口内的接收音频，监听与录音都不再出现「尾音」。
 RX_TAIL_GUARD = 0.35
@@ -2353,6 +2353,53 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         pcm = recording_tail_pcm(file, TAIL_ANALYSIS_SECONDS)
         return analyze_tail_pcm(pcm, TAIL_ANALYSIS_SECONDS)
 
+    def remember_signal(key, report):
+        if len(signal_cache) > 512:
+            oldest = next(iter(signal_cache))
+            signal_cache.pop(oldest, None)
+        signal_cache[key] = report
+
+    async def signal_worker():
+        """Decode tail signaling on the N1 box itself as recordings finish.
+
+        The web page no longer asks for per-bubble decodes; the box keeps a
+        single low-priority worker so the work never competes with live audio.
+        """
+        try:
+            seen = {item['name'] for item in await asyncio.to_thread(radio.recorder.files)}
+        except Exception:
+            LOG.exception('尾音信令后台解码初始化失败')
+            seen = set()
+        while True:
+            try:
+                await asyncio.sleep(2.0)
+                items = await asyncio.to_thread(radio.recorder.files)
+                names = {item['name'] for item in items}
+                fresh = [item['name'] for item in reversed(items) if item['name'] not in seen]
+                seen = names
+                for name in fresh:
+                    path = radio.recorder.directory / name
+                    try:
+                        stat = path.stat()
+                    except OSError:
+                        continue
+                    key = (name, stat.st_mtime_ns, stat.st_size)
+                    if key in signal_cache:
+                        continue
+                    try:
+                        report = await asyncio.to_thread(analyze_recording_signals, path)
+                    except Exception:
+                        LOG.warning('尾音信令后台解码失败：%s', name, exc_info=True)
+                        continue
+                    remember_signal(key, report)
+                    if report.get('detected'):
+                        LOG.info('尾音信令：%s %s', name, report.get('summary') or '检测到信令')
+                    await asyncio.sleep(0.2)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                LOG.exception('尾音信令后台解码循环失败')
+
     async def recording_signal(request):
         authenticated(request)
         name, file = stored_recording(request)
@@ -2363,16 +2410,13 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             raise web.HTTPNotFound()
         report = signal_cache.get(key)
         if report is None:
-            # Two concurrent decodes are plenty for scrolling; more would
-            # starve audio, gateway and the rest of the page on the N1.
+            # Fallback for direct API callers; the page itself no longer polls
+            # this endpoint, the background worker fills the cache instead.
             async with signal_slots:
                 report = signal_cache.get(key)
                 if report is None:
                     report = await asyncio.to_thread(analyze_recording_signals, file)
-                    if len(signal_cache) > 512:
-                        oldest = next(iter(signal_cache))
-                        signal_cache.pop(oldest, None)
-                    signal_cache[key] = report
+                    remember_signal(key, report)
         return web.json_response(dict(report, name=name), headers={'Cache-Control': 'no-store'})
 
     async def delete_recording(request):
@@ -2489,11 +2533,12 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     async def lifetime(app):
         task = asyncio.create_task(radio.watchdog())
         lease_task = asyncio.create_task(radio.lease_loop())
+        signal_task = asyncio.create_task(signal_worker())
         yield
         await radio.stop_ptt()
-        for pending in (task, lease_task):
+        for pending in (task, lease_task, signal_task):
             pending.cancel()
-        for pending in (task, lease_task):
+        for pending in (task, lease_task, signal_task):
             with contextlib.suppress(asyncio.CancelledError):
                 await pending
         await tailscale.close()

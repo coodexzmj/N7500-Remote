@@ -1639,11 +1639,18 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('.voice-play{', html)
         self.assertIn('function startRecordingPlayback', html)
         self.assertIn('play.onclick=()=>startRecordingPlayback(meta,row)', html)
-        self.assertIn("audio.preload='auto';audio.src=recordingUrl(meta.name)", html)
+        self.assertIn("audio.preload='none';audio.src=recordingUrl(meta.name)", html)
+        self.assertNotIn("audio.preload='auto'", html)
         self.assertNotIn("audio.preload='metadata'", html)
         bubble_block = html[html.index('function createRecordingMessage'):html.index('function ensureRecordingDay')]
         self.assertNotIn("createElement('audio')", bubble_block)
         self.assertNotIn('audio.src=', bubble_block)
+        # The page only shows the recording length; tail decoding happens on
+        # the N1 box itself, so bubbles never render signal result boxes.
+        self.assertIn("detail.append(document.createTextNode('录音长度 '+recordingDuration(meta)))", bubble_block)
+        self.assertNotIn('voice-signal', html)
+        self.assertNotIn('/signal', html)
+        self.assertIn('async def signal_worker()', (Path(__file__).parent / 'app.py').read_text(encoding='utf-8'))
 
     async def test_clear_channel_backs_up_writes_empty_and_reads_back(self):
         await self.login(); await self.fake_gateway()
