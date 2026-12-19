@@ -219,6 +219,47 @@ BSS_FIELD_TYPES = {
     0x20: '来源呼号', 0x21: '目标呼号', 0x24: '消息', 0x25: '位置',
     0x27: '位置请求', 0x28: '呼叫请求',
 }
+BSS_LOCATION_SCALE = 30000.0
+
+
+def _bss_signed24(chunk):
+    value = int.from_bytes(chunk, 'big')
+    return value - 0x1000000 if value & 0x800000 else value
+
+
+def _parse_bss_location(value):
+    """Decode the 12-byte BSS location blob: 24-bit lat/lon fixed point
+    (degrees * 30000), 16-bit altitude, speed and heading (0xFFFF = unknown).
+    """
+    if len(value) < 6:
+        return None
+    latitude = _bss_signed24(value[0:3]) / BSS_LOCATION_SCALE
+    longitude = _bss_signed24(value[3:6]) / BSS_LOCATION_SCALE
+    if not (-90.0 <= latitude <= 90.0) or not (-180.0 <= longitude <= 180.0):
+        return None
+    location = dict(latitude=round(latitude, 5), longitude=round(longitude, 5),
+                    altitude=None, speed=None, heading=None, raw=value.hex())
+    if len(value) >= 8:
+        altitude = int.from_bytes(value[6:8], 'big', signed=True)
+        location['altitude'] = None if altitude == -1 else altitude
+    if len(value) >= 10:
+        speed = int.from_bytes(value[8:10], 'big')
+        location['speed'] = None if speed == 0xFFFF else speed
+    if len(value) >= 12:
+        heading = int.from_bytes(value[10:12], 'big')
+        location['heading'] = None if heading == 0xFFFF else heading
+    return location
+
+
+def _format_bss_location(location):
+    if not location or 'latitude' not in location:
+        return ''
+    latitude, longitude = location['latitude'], location['longitude']
+    text = '%.5f°%s %.5f°%s' % (abs(latitude), 'N' if latitude >= 0 else 'S',
+                                abs(longitude), 'E' if longitude >= 0 else 'W')
+    if location.get('altitude') is not None:
+        text += ' 高度 %d' % location['altitude']
+    return text
 
 
 def _parse_bss_tlvs(payload, start):
@@ -285,9 +326,15 @@ def parse_bss_payload(payload):
             if text:
                 parts.append('%s %s' % (name, text))
         elif field_type == 0x25:
-            parsed['location'] = dict(raw=value.hex())
-            parsed['fields'].append(dict(type=field_type, name=name, text=value.hex()))
-            parts.append('位置 %d 字节' % len(value))
+            location = _parse_bss_location(value)
+            if location:
+                parsed['location'] = location
+                text = _format_bss_location(location)
+            else:
+                parsed['location'] = dict(raw=value.hex())
+                text = value.hex()
+            parsed['fields'].append(dict(type=field_type, name=name, text=text))
+            parts.append('位置 ' + text)
         else:
             hex_value = value.hex()
             parsed['fields'].append(dict(type=field_type, name=name, text=hex_value))

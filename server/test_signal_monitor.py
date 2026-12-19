@@ -8,6 +8,7 @@ import numpy as np
 from signal_monitor import (
     RATE, SignalMonitor, _crc_x25, _valid_ax25, analyze_pcm, analyze_tail_pcm,
     decode_aprs_audio, decode_bss_audio, detect_ctcss, detect_dtmf, parse_aprs_packet,
+    parse_bss_payload,
 )
 
 
@@ -153,9 +154,20 @@ class SignalMonitorTests(unittest.TestCase):
         self.assertEqual(len(frames), 1)
         self.assertEqual(frames[0]['from_'], 'BH4GTG')
         self.assertEqual(frames[0]['prefix'], '8b0000f1b5')
-        self.assertEqual(frames[0]['location']['raw'],
-                         '0e4907379b87002a0000ffff')
+        self.assertEqual(frames[0]['location']['latitude'], 31.20663)
+        self.assertEqual(frames[0]['location']['longitude'], 121.4765)
+        self.assertEqual(frames[0]['location']['altitude'], 42)
+        self.assertEqual(frames[0]['location']['speed'], 0)
+        self.assertIsNone(frames[0]['location']['heading'])
         self.assertIn('来源呼号 BH4GTG', frames[0]['summary'])
+        self.assertIn('31.20663°N 121.47650°E', frames[0]['summary'])
+        # Documented KK7VZT example decodes to the Portland, OR area.
+        example = parse_bss_payload(bytes.fromhex(
+            '0107204B4B37565A540D2514C72DC7CDF1002A00000151'))
+        self.assertEqual(example['from_'], 'KK7VZT')
+        self.assertAlmostEqual(example['location']['latitude'], 45.3903, places=4)
+        self.assertAlmostEqual(example['location']['longitude'], -122.76103, places=4)
+        self.assertEqual(example['location']['heading'], 337)
         self.assertEqual(decode_aprs_audio(afsk_samples(payload)), [])
         report = analyze_tail_pcm(pcm_bytes(np.concatenate((
             np.zeros(int(RATE * 1.0)), afsk_samples(payload)))))
