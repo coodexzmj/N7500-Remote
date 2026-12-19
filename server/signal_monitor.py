@@ -221,13 +221,10 @@ BSS_FIELD_TYPES = {
 }
 
 
-def parse_bss_payload(payload):
-    """Parse the proprietary BSS length/type/value packet carried by AFSK."""
-    if not payload or payload[0] != 0x01:
-        return None
+def _parse_bss_tlvs(payload, start):
     fields = []
     counter = None
-    index = 1
+    index = start
     while index < len(payload):
         length = payload[index]
         if length == 0x85:
@@ -242,11 +239,37 @@ def parse_bss_payload(payload):
         value = payload[index + 2:index + length + 1]
         fields.append((field_type, value))
         index += length + 1
-    if not fields or not any(field_type in BSS_FIELD_TYPES for field_type, _ in fields):
+    if not fields or fields[0][0] not in BSS_FIELD_TYPES:
         return None
+    if not any(field_type in BSS_FIELD_TYPES for field_type, _ in fields):
+        return None
+    return fields, counter
+
+
+def parse_bss_payload(payload):
+    """Parse the proprietary BSS length/type/value packet carried by AFSK.
+
+    Stock firmware emits the 0x01 marker directly followed by TLVs, while
+    some radios (N7500 tail ident seen on air) insert a short fixed header
+    between 0x01 and the first TLV. Scan forward for a TLV stream that
+    consumes the rest of the payload so both layouts decode.
+    """
+    if not payload or payload[0] != 0x01:
+        return None
+    parsed_fields = None
+    offset = 1
+    for start in range(1, len(payload) - 2):
+        result = _parse_bss_tlvs(payload, start)
+        if result:
+            parsed_fields = result
+            offset = start
+            break
+    if not parsed_fields:
+        return None
+    fields, counter = parsed_fields
     parsed = dict(kind='BSS', title='BSS', from_='', to='', message='',
                   location=None, fields=[], message_counter=counter,
-                  raw=payload.hex())
+                  raw=payload.hex(), prefix=payload[1:offset].hex())
     parts = []
     for field_type, value in fields:
         name = BSS_FIELD_TYPES.get(field_type, '0x%02X' % field_type)

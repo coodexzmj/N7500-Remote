@@ -144,6 +144,24 @@ class SignalMonitorTests(unittest.TestCase):
         self.assertIn('AF77', frames[0]['summary'])
         self.assertEqual(decode_aprs_audio(afsk_samples(payload)), [])
 
+    def test_bss_with_firmware_prefix_and_location_decodes(self):
+        # Captured on air from N7500 tail ident: 0x01 marker followed by a
+        # 5-byte firmware header before the standard TLV stream.
+        payload = bytes.fromhex(
+            '018b0000f1b507204248344754470d250e4907379b87002a0000ffff')
+        frames = decode_bss_audio(afsk_samples(payload))
+        self.assertEqual(len(frames), 1)
+        self.assertEqual(frames[0]['from_'], 'BH4GTG')
+        self.assertEqual(frames[0]['prefix'], '8b0000f1b5')
+        self.assertEqual(frames[0]['location']['raw'],
+                         '0e4907379b87002a0000ffff')
+        self.assertIn('来源呼号 BH4GTG', frames[0]['summary'])
+        self.assertEqual(decode_aprs_audio(afsk_samples(payload)), [])
+        report = analyze_tail_pcm(pcm_bytes(np.concatenate((
+            np.zeros(int(RATE * 1.0)), afsk_samples(payload)))))
+        self.assertTrue(report['detected'])
+        self.assertIn('BH4GTG', report['summary'])
+
     def test_tail_analysis_only_reports_signaling_at_the_tail(self):
         payload = bytes.fromhex('010520414637370121052441463737')
         burst = afsk_samples(payload)
