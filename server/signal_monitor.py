@@ -661,13 +661,16 @@ def analyze_tail_pcm(pcm, seconds=TAIL_ANALYSIS_SECONDS, rate=RATE):
 class SignalMonitor:
     """Bounded, non-blocking background analyzer for received audio bursts."""
 
-    def __init__(self, rate=RATE, enabled=True, frequency=144.640, analyzer=None):
+    def __init__(self, rate=RATE, enabled=True, frequency=144.640, analyzer=None, on_event=None):
         self.rate = rate
         self._enabled = bool(enabled)
         self._frequency = float(frequency)
         # Optional out-of-process analyzer(pcm, source, rate) -> events; keeps
         # numpy off this process's GIL so live audio cannot stutter.
         self._analyzer = analyzer
+        # Optional non-blocking event hook (e.g. IGATE upload). Called from the
+        # analysis thread; must not block or touch asyncio objects directly.
+        self.on_event = on_event
         self.max_bytes = int(rate * 2 * MAX_BURST_SECONDS)
         self._pending = bytearray()
         self._pending_source = None
@@ -752,6 +755,14 @@ class SignalMonitor:
                         event['source_label'] = _source_label(event.get('source'))
                         event['id'] = '%d-%d' % (int(now * 1000), self._sequence)
                         self._events.appendleft(event)
+                    if self.on_event is not None:
+                        for event in events:
+                            if event.get('kind') != 'aprs':
+                                continue
+                            try:
+                                self.on_event(event)
+                            except Exception:
+                                pass   # IGATE/observer must never break analysis
                     if events:
                         self._revision += 1
                     self._last_analyzed = time.time()

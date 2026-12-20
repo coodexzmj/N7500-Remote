@@ -28,6 +28,7 @@ from analysis_process import AnalysisProcess
 from transcribe import Transcriber
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
 from signal_monitor import SignalMonitor
+from igate import IgateClient
 from tailscale_manager import TailscaleManager
 from morse import morse_for_recording
 import htcloud
@@ -36,7 +37,7 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.12-n5'
+SERVER_VERSION = '0.5.12-n6'
 # 松开 PTT 后电台切回接收的瞬间，扬声器会出一段满幅静噪/切换爆音（实测约 0.11–0.14 s，
 # 被录成独立的 rx 短片）。丢弃这个窗口内的接收音频，监听与录音都不再出现「尾音」。
 RX_TAIL_GUARD = 0.35
@@ -76,7 +77,8 @@ def valid_gateway_token(token):
 
 
 class Radio:
-    def __init__(self, data_dir, tx_enabled=False, analyzer=None):
+    def __init__(self, data_dir, tx_enabled=False, analyzer=None, on_event=None, igate=None):
+        self.igate = igate
         self.gateway = None
         self.clients = set()
         self.listeners = set()
@@ -114,7 +116,7 @@ class Radio:
         self.aprs_watch = False
         self.aprs_channel = None
         self.aprs_saved = None
-        self.signal_monitor = SignalMonitor(analyzer=analyzer)
+        self.signal_monitor = SignalMonitor(analyzer=analyzer, on_event=on_event)
         self._signal_revision = 0
         self.reset_parsers()
 
@@ -311,7 +313,8 @@ class Radio:
                     channels=list(self.channels.values()),
                     operator=self.operator or {},
                     operator_summary=self.operator_summary(),
-                    monitor=self.signal_monitor.snapshot())
+                    monitor=self.signal_monitor.snapshot(),
+                    igate=self.igate.status() if self.igate else None)
 
     async def set_tx_enabled(self, enabled):
         enabled = bool(enabled)
@@ -1273,7 +1276,10 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app = web.Application(client_max_size=8192)
     data_path = Path(data_dir or os.environ.get('DATA_DIR', './data'))
     analysis_process = AnalysisProcess()
-    radio = Radio(str(data_path), tx_enabled, analysis_process.analyze_pcm)
+    igate = IgateClient(data_path)
+    radio = Radio(str(data_path), tx_enabled, analysis_process.analyze_pcm,
+                  on_event=igate.submit, igate=igate)
+    app['igate'] = igate
     app['radio'] = radio
     sessions = Sessions()
     users = UserStore(data_path)
@@ -2293,6 +2299,19 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             await radio.broadcast(radio.snapshot())
                             with contextlib.suppress(ConnectionError):
                                 await ws.send_json(dict(type='ok', message='APRS / 信令识别历史已清空'))
+                        elif action == 'igate_config':
+                            if not rights['settings']:
+                                raise ValueError('当前账号没有电台设置权限，不能修改 IGATE 上传配置')
+                            igate.configure(data.get('changes'))
+                            await radio.broadcast(radio.snapshot())
+                            with contextlib.suppress(ConnectionError):
+                                await ws.send_json(dict(type='igate', igate=igate.status()))
+                                await ws.send_json(dict(type='ok', message=(
+                                    'IGATE 已开启，正在连接 APRS-IS' if igate.status()['enabled']
+                                    else 'IGATE 已关闭')))
+                        elif action == 'igate_status':
+                            with contextlib.suppress(ConnectionError):
+                                await ws.send_json(dict(type='igate', igate=igate.status()))
                         elif action == 'bss_read':
                             if not rights['settings']:
                                 raise ValueError('当前账号没有电台设置权限，不能读取信令设置')
@@ -2591,6 +2610,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         task = asyncio.create_task(radio.watchdog())
         lease_task = asyncio.create_task(radio.lease_loop())
         signal_task = asyncio.create_task(signal_worker())
+        await igate.start()
         yield
         await radio.stop_ptt()
         for pending in (task, lease_task, signal_task):
@@ -2598,6 +2618,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         for pending in (task, lease_task, signal_task):
             with contextlib.suppress(asyncio.CancelledError):
                 await pending
+        await igate.close()
         await tailscale.close()
         radio.recorder.close()
         with contextlib.suppress(Exception):

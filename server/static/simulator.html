@@ -957,6 +957,9 @@ body::before{display:none}
 #sstvSend{font-size:12px;min-width:84px;padding:0 10px;height:40px}
 .sstv-hint{margin:0;font-size:10px;line-height:1.35;color:var(--tertiary)}
 .aprs-map{height:240px;border-radius:14px;border:1px solid var(--separator);background:var(--surface-2);z-index:0}
+#igateCard .igate-status{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 4px;font-size:12px}
+#igateCard .igate-status span{white-space:nowrap}
+#igateCard .igate-pass{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .aprs-switch-label{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:650;white-space:nowrap}
 .aprs-switch-label input{width:20px;height:20px;accent-color:var(--tint)}
 #aprsMapCard .leaflet-container{border-radius:13px}
@@ -1960,6 +1963,44 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
         </div>
         <p class="message" id="aprsWatchHint">开启后 B 路守候 144.640，原守候信道会被记住；关闭时自动恢复。PTT、改频不会打断守候；手动改 B 路会自动关闭守候。</p>
       </article>
+  <article class="card" id="igateCard">
+        <div class="card-head">
+          <div><div class="card-kicker">APRS-IS IGate</div><h2 class="card-title">IGATE 上传（RF → 互联网）</h2></div>
+          <span class="status-pill plain" id="igateBadge"><span class="dot"></span>未配置</span>
+        </div>
+        <p class="monitor-hero-copy">把本页识别到的 APRS 报文加 qAR 标记后上传 APRS-IS。需要呼号与 passcode；默认关闭。未配置或断网时不影响接收、解码与地图。</p>
+        <div class="user-perms" style="margin-top:4px">
+          <label class="perm-chip"><input type="checkbox" id="igateEnabled" data-perm="settings"><span>启用 IGATE 上传</span></label>
+        </div>
+        <div class="fields" style="margin-top:14px">
+          <div class="field-group">
+            <label for="igateCallsign">APRS-IS 呼号</label>
+            <input class="input" id="igateCallsign" maxlength="12" autocomplete="off" spellcheck="false" data-perm="settings" placeholder="如 N1IG-10">
+          </div>
+          <div class="field-group">
+            <label for="igatePasscode">APRS-IS passcode</label>
+            <input class="input igate-pass" id="igatePasscode" type="password" maxlength="16" autocomplete="new-password" data-perm="settings" placeholder="留空表示不修改">
+            <small class="field-hint">仅保存在本机 igate.json（权限 0600），不会显示在页面上</small>
+          </div>
+          <div class="field-group">
+            <label for="igateServer">服务器</label>
+            <input class="input" id="igateServer" maxlength="80" autocomplete="off" spellcheck="false" data-perm="settings" placeholder="rotate.aprs.net">
+          </div>
+          <div class="field-group">
+            <label for="igatePort">端口</label>
+            <input class="input" id="igatePort" type="number" min="1" max="65535" step="1" data-perm="settings" value="14580">
+          </div>
+          <div class="field-group full-field">
+            <label for="igateFilter">APRS-IS filter</label>
+            <input class="input" id="igateFilter" maxlength="120" autocomplete="off" spellcheck="false" data-perm="settings" placeholder="m/0">
+            <small class="field-hint">上传端建议 m/0，只上传不接收下行流量</small>
+          </div>
+        </div>
+        <div class="igate-status" id="igateStatus">未配置</div>
+        <button class="primary" id="igateSave" type="button" data-perm="settings">保存 IGATE 配置</button>
+        <div id="igateMessage" class="message" role="status" aria-live="polite"></div>
+        <div class="settings-note">IGATE 走原版 HT 的路径：电台收到的 APRS → 本地解码 → APRS-IS。开启前请先开启「APRS 守候」与「APRS / 信令识别」。</div>
+      </article>
   <article class="card" id="aprsMapCard">
         <div class="card-head">
           <div><div class="card-kicker">APRS map</div><h2 class="card-title">APRS 位置图</h2></div>
@@ -2607,6 +2648,7 @@ $('themeSwitch').onchange=event=>{
 let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,rxMuted=false,txDuck=false,starting=false,awaitingCapture=false,retry,pttPrepared=false,preparingPTT=false,pttPrepareError='',pttPreparePromise=null,pttAutoTried=false,audioSetupPromise=null;
 let voiceNodes=[];
 let pttModeState='voice',squelchLocalAt=-9999,aprsMapInstance=null,aprsMapMarkers=[];
+let igateEditing=false;
 let directGain=null;
 let limiter=null;
 let cueGain=null;
@@ -3906,6 +3948,25 @@ function renderMonitorEvents(monitor){
   }
   list.replaceChildren(fragment);
 }
+function renderIgate(st){
+  if(!st||!$('igateCard'))return;
+  if(igateEditing)return;
+  const badge=$('igateBadge');
+  const connected=!!st.connected, on=!!st.enabled, ready=!!st.configured;
+  const label=on?(connected?'已连接':ready?'连接中':'未配置'):'已关闭';
+  badge.textContent=label;
+  badge.className='status-pill '+(connected?'good':on?'warn':'plain');
+  $('igateEnabled').checked=on;
+  $('igateCallsign').value=st.callsign||'';
+  $('igateServer').value=st.server||'';
+  $('igatePort').value=st.port||'';
+  $('igateFilter').value=st.filter||'';
+  const status=$('igateStatus');
+  if(status){
+    status.textContent='状态：'+label+' · 已上传 '+Number(st.sent||0)+' 条 · 队列 '+Number(st.queued||0)
+      +' · 失败 '+Number(st.failed||0)+(st.last_error?' · '+st.last_error:'');
+  }
+}
 function renderSignalMonitor(monitor,s){
   if(!monitor)return;
   const enabled=monitor.enabled!==false;
@@ -3948,6 +4009,7 @@ function render(s){
     if(stab&&stab.getAttribute('aria-selected')==='true'&&$('panel-status')?.hidden===false)loadBssSettings();
   }
   if($('aprsWatchSwitch'))$('aprsWatchSwitch').checked=!!s.aprs_watch;
+  renderIgate(s.igate);
   if(!$('panel-monitor')?.hidden)renderAprsMap();
   setPill('headerServer',s.ready?'电台在线':s.connected?'正在初始化':'网关离线',s.ready?'good':s.connected?'warn':'bad');
   $('radioerror').textContent=s.error||'';
@@ -4138,6 +4200,7 @@ function connect(){
     const data=JSON.parse(event.data);
     if(data.type==='status')render(data);
     else if(data.type==='bss'){bssPending=false;renderBss(data.bss);if(!bssSaving)bssText('bssMessage','已读取电台当前信令设置');}
+    else if(data.type==='igate'){igateEditing=false;renderIgate(data.igate);}
     else if(data.type==='pong'&&Number.isFinite(data.sent)){webRtt=Math.round(performance.now()-data.sent);drawAudioInfo();}
     else if(data.type==='ptt_end'){
       lastPttEndReason=data.reason||'服务器结束了发射';
@@ -4173,6 +4236,7 @@ function connect(){
       commandBusy(false);release();commandMessage(data.message,true);
       bssPending=false;
       if(bssSaving){bssText(bssSaving==='aprs'?'bssAprsMessage':'bssMessage',data.message||'信令设置写入失败',true);bssSaving='';}
+      if(igateEditing){igateEditing=false;if($('igateMessage'))$('igateMessage').textContent=data.message||'IGATE 配置失败';}
       if(monitorClearPending){monitorClearPending=false;monitorPageMessage(data.message||'清空失败',true);renderSignalMonitor(radioState?.monitor,radioState);}
     }
     else if(data.type==='ok'){
@@ -5313,6 +5377,26 @@ $('sstvRxClear').onclick=()=>{
   if(!canvas)return;
   canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
 };
+$('igateSave').addEventListener('click',()=>{
+  const changes={
+    enabled:$('igateEnabled').checked,
+    callsign:$('igateCallsign').value.trim(),
+    server:$('igateServer').value.trim(),
+    port:Number($('igatePort').value),
+    filter:$('igateFilter').value.trim()
+  };
+  const pass=$('igatePasscode').value.trim();
+  if(pass)changes.passcode=pass;
+  igateEditing=true;
+  try{
+    send({type:'igate_config',changes});
+    $('igatePasscode').value='';
+    $('igateMessage').textContent='正在保存 IGATE 配置…';
+  }catch(error){
+    igateEditing=false;
+    $('igateMessage').textContent='IGATE 配置发送失败：'+error.message;
+  }
+});
 $('aprsWatchSwitch').addEventListener('change',event=>{
   try{send({type:'aprs_watch',enabled:event.target.checked});}
   catch(error){commandMessage('APRS 守候切换失败：'+error.message,true);event.target.checked=!event.target.checked;}

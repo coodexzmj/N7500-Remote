@@ -2,6 +2,20 @@
 
 本项目从 `0.2.0-n1` 基线继续迭代。每个阶段使用独立小版本，便于本地回退和后续统一上传。
 
+## 0.5.12-n6 · IGATE 上传（APRS-IS，原版 HT 路径）（2026-12-20）
+
+- 新增 `server/igate.py`：把本地 AFSK 解码出的 APRS 帧重组为 TNC2 帧（追加 `qAR,<呼号>`），
+  经 TCP 上传到 APRS-IS（RF → 互联网，等价原版 HT APP 的 IGate 网关）。
+- 默认关闭；呼号 / passcode / 服务器 / 端口 / filter 由前端配置，落盘到 `data/igate.json`（0600），
+  passcode 不回显浏览器。无账号或断网时安全降级，不影响接收、解码与地图。
+- 上传去重（120 s）、节流（1 s）、有界队列（128）与断线退避重连；上传循环在独立 asyncio 任务，
+  网络阻塞不进入音频/分析线程。
+- `server/signal_monitor.py`：`SignalMonitor(..., on_event=...)` 非阻塞事件钩子，只转发 APRS 事件。
+- `server/app.py`：Radio 持有 igate，snapshot 带 `igate` 状态；新增 WS 命令 `igate_config` / `igate_status`；
+  生命周期内启停上传任务。
+- 前端两个页面的监控面板新增 IGATE 配置卡片（开关、呼号、passcode、服务器、端口、filter、状态、发送计数）。
+- 测试 178 项全过（新增 10 项 IGATE 单测）。
+
 ## 0.5.12-n5 · 实时接收解码/编码移出事件循环（2026-12-19）
 
 - 原因：网关每秒送约 50 帧音频，原先 `rx_audio()` 在事件循环主线程同步做 SBC 解码（PyAV）、
