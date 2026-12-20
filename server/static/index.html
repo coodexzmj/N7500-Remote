@@ -576,6 +576,13 @@ body::before{display:none}
 .freq small{font-size:13px;line-height:1.2;letter-spacing:0;font-weight:620;color:var(--secondary)}
 .live-toolbar{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .live-toolbar .secondary{min-height:38px;padding:8px 13px;font-size:12px}
+.live-bg-switch{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:6px 10px;border:1px solid var(--separator);border-radius:10px;background:var(--surface-2);font-size:11.5px;font-weight:650;color:var(--label);cursor:pointer;white-space:nowrap}
+.live-bg-switch input{position:absolute;opacity:0;pointer-events:none}
+.live-bg-switch-track{position:relative;width:30px;height:18px;flex:0 0 auto;border-radius:999px;background:var(--separator);transition:background .16s ease}
+.live-bg-switch-track::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .16s ease}
+.live-bg-switch input:checked+.live-bg-switch-track{background:var(--green)}
+.live-bg-switch input:checked+.live-bg-switch-track::after{transform:translateX(12px)}
+.live-bg-switch input:focus-visible+.live-bg-switch-track{box-shadow:0 0 0 4px rgba(0,122,255,.18)}
 .live-channel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
 .live-channel{min-width:0;padding:9px;border:1px solid var(--separator);border-radius:14px;background:var(--surface-2);transition:border-color .16s ease,background .16s ease,box-shadow .16s ease}
 .live-channel[role="button"]:not(.disabled){cursor:pointer}
@@ -746,6 +753,7 @@ dialog{border-radius:26px}
   .status-hero{padding:12px;border-radius:20px}
   .live-toolbar{gap:6px;margin-top:8px}
   .live-toolbar .secondary{min-height:30px;padding:5px 8px;font-size:10.5px}
+.live-bg-switch{min-height:30px;padding:4px 7px;font-size:10.5px}
   .channel-lock-note{margin-top:4px;font-size:9.5px;line-height:1.35}
   .channels-panel{display:grid;min-height:calc(100dvh - 112px - env(safe-area-inset-top));align-content:start;overflow:visible}
   .channels-panel .tab-panel,.channels-panel .control-grid,.channels-panel .stack{gap:0}
@@ -1214,6 +1222,11 @@ html,body{overflow-y:auto;overflow-x:hidden}
           <button class="secondary" id="dualWatch" type="button" data-perm="settings">开启双守候</button>
           <button class="secondary" id="tailElim" type="button" data-perm="settings" aria-pressed="false" title="让电台在松开 PTT 后消除 FM 静噪尾音（蛙叫）">尾音消除：—</button>
           <button class="secondary" id="rxMute" type="button">静音接收</button>
+          <label class="live-bg-switch" for="bgRelease" title="网页切到后台时关闭麦克风与扬声器占用，回到页面自动恢复接收">
+            <input type="checkbox" id="bgRelease" checked>
+            <span class="live-bg-switch-track"></span>
+            <span>后台释放音频</span>
+          </label>
         </div>
         <p class="channel-lock-note" id="dualWatchNote" role="status" hidden></p>
         <div class="live-channel-grid" id="liveChannelGrid">
@@ -1551,13 +1564,13 @@ html,body{overflow-y:auto;overflow-x:hidden}
 
   <section class="tab-panel status-panel" id="panel-status" role="tabpanel" aria-labelledby="tab-status" hidden>
   <div class="sub-tabbar" role="tablist" aria-label="设置分组">
-    <button class="sub-tab" id="subtab-account" type="button" role="tab" data-subtab="account" aria-selected="true" aria-controls="subpanel-account">账号与权限</button>
-    <button class="sub-tab" id="subtab-prefs" type="button" role="tab" data-subtab="prefs" aria-selected="false" aria-controls="subpanel-prefs" tabindex="-1">界面与收听</button>
+    <button class="sub-tab" id="subtab-prefs" type="button" role="tab" data-subtab="prefs" aria-selected="true" aria-controls="subpanel-prefs">界面与收听</button>
+    <button class="sub-tab" id="subtab-account" type="button" role="tab" data-subtab="account" aria-selected="false" aria-controls="subpanel-account" tabindex="-1">账号与权限</button>
     <button class="sub-tab" id="subtab-signaling" type="button" role="tab" data-subtab="signaling" aria-selected="false" aria-controls="subpanel-signaling" tabindex="-1">信令设置</button>
     <button class="sub-tab" id="subtab-device" type="button" role="tab" data-subtab="device" aria-selected="false" aria-controls="subpanel-device" tabindex="-1">设备状态</button>
     <button class="sub-tab" id="subtab-network" type="button" role="tab" data-subtab="network" aria-selected="false" aria-controls="subpanel-network" tabindex="-1">网络与远程</button>
   </div>
-  <div class="sub-panel" id="subpanel-account" role="tabpanel" aria-labelledby="subtab-account" data-subtab-panel="account">
+  <div class="sub-panel" id="subpanel-account" role="tabpanel" aria-labelledby="subtab-account" data-subtab-panel="account" hidden>
   <article class="card" id="accountCard">
     <div class="card-head">
       <div><div class="card-kicker">Account</div><h2 class="card-title">当前账号</h2></div>
@@ -1612,7 +1625,7 @@ html,body{overflow-y:auto;overflow-x:hidden}
   </article>
   </div>
 
-  <div class="sub-panel" id="subpanel-prefs" role="tabpanel" aria-labelledby="subtab-prefs" data-subtab-panel="prefs" hidden>
+  <div class="sub-panel" id="subpanel-prefs" role="tabpanel" aria-labelledby="subtab-prefs" data-subtab-panel="prefs">
   <article class="card" id="appearanceCard">
     <div class="card-head">
       <div><div class="card-kicker">Appearance</div><h2 class="card-title">界面显示</h2></div>
@@ -1668,16 +1681,6 @@ html,body{overflow-y:auto;overflow-x:hidden}
         <div class="audio-level-track" aria-hidden="true"><div id="audioLevelBar"></div></div>
       </div>
       <p class="audio-hint" id="audioHint">首次按 PTT 会自动开启接收。iPhone 的侧边静音拨片和媒体音量会影响网页声音；网页内音量在控制页底部调节，只影响本机收听。</p>
-      <div class="switch-row" style="margin-top:12px">
-        <div class="switch-copy">
-          <div class="switch-title">后台释放音频</div>
-          <p>网页切到后台时关闭麦克风与扬声器占用，回到页面自动恢复接收</p>
-        </div>
-        <label class="switch" for="bgRelease">
-          <input type="checkbox" id="bgRelease" checked>
-          <span class="switch-track"></span>
-        </label>
-      </div>
       <div class="settings-note">音质选择只影响网页收听，录音保留原始格式。网页所在手机或电脑才是麦克风来源。</div>
     </article>
 
@@ -5800,7 +5803,7 @@ loadIdentity().then(identity=>{
   const tabs = [...host.querySelectorAll('.sub-tab')];
   const panels = [...host.querySelectorAll('.sub-panel')];
   const names = tabs.map(tab => tab.dataset.subtab);
-  const KEY = 'n7500.settingsSubTab';
+  const KEY = 'n7500.settingsSubTab.v2';
   if (!tabs.length || !panels.length) return;
 
   function activate(name, { focus = false, persist = true } = {}) {
