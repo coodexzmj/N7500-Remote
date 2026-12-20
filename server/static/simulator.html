@@ -1784,7 +1784,7 @@ const WORKLET_BLOB_URL = URL.createObjectURL(new Blob([document.getElementById("
           <button class="secondary" id="dualWatch" type="button" data-perm="settings">开启双守候</button>
           <button class="secondary" id="tailElim" type="button" data-perm="settings" aria-pressed="false" title="让电台在松开 PTT 后消除 FM 静噪尾音（蛙叫）">尾音消除：—</button>
           <button class="secondary" id="rxMute" type="button">静音接收</button>
-          <label class="live-bg-switch" for="bgRelease" title="网页切到后台时关闭麦克风与扬声器占用，回到页面自动恢复接收">
+          <label class="live-bg-switch" for="bgRelease" title="只控制扬声器：切到后台时停止播放，回到页面自动恢复。麦克风在切到后台时始终释放，回到页面时自动重新加载">
             <input type="checkbox" id="bgRelease" checked>
             <span class="live-bg-switch-track"></span>
             <span>后台释放音频</span>
@@ -2620,7 +2620,7 @@ try{
 // Background release: a hidden tab must hand the microphone and the speaker
 // back to the system, otherwise the phone keeps a media session open and the
 // battery drains while nobody can hear anything.
-let bgAudioRelease=true,bgAudioReleased=false;
+let bgAudioRelease=true,bgAudioReleased=false,micReleasedForBackground=false;
 try{if(localStorage.getItem('n7500.backgroundRelease')==='0')bgAudioRelease=false;}catch(error){}
 function applyRxVolume(){
   // The worklet path stays silent on Apple mobile: iOS plays through the
@@ -3417,13 +3417,24 @@ function stopAudio(){
   stopDirectPlayback();
   node?.port.postMessage({type:'listen',active:false});drawAudioInfo();
 }
+function releaseMicForBackground(){
+  // 麦克风占用与「后台释放音频」开关无关：切后台一律释放。
+  micReleasedForBackground=true;
+  release({discardPreparation:true});   // 停发射 + 停麦克风轨道与捕获图
+  // release() 在丢弃准备前按 play-and-record 设置了会话类别；麦克风已丢弃，
+  // 重算一次：开关关闭时回到 playback，iOS 才能在后台继续播放扬声器。
+  restorePlaybackAudio();
+}
+function reloadMicAfterBackground(){
+  if(!micReleasedForBackground)return;
+  micReleasedForBackground=false;
+  if(pttPrepareError)return;        // 权限曾被拒：交由用户按 PTT 时重试，避免反复弹授权框
+  preparePTTAudio().catch(()=>{});
+}
 function suspendAudioForBackground(){
+  // 只处理扬声器占用：停止播放与音频流，挂起 AudioContext。
   if(!bgAudioRelease||bgAudioReleased)return;
   bgAudioReleased=true;
-  // A transmission cannot survive the page going invisible: the operator can no
-  // longer see the PTT state, and the microphone must be handed back at once.
-  if(held||starting)release({discardPreparation:true});
-  discardPTTPreparation();          // stops mic tracks and the capture graph
   stopDirectPlayback();
   if(iosWarmup&&!iosWarmup.paused){try{iosWarmup.pause();}catch(error){}}
   stopAudio();                      // no audio traffic while hidden
@@ -3755,15 +3766,15 @@ $('ptt').onpointerdown=press;
 ['pointerup','pointercancel','lostpointercapture'].forEach(event=>$('ptt').addEventListener(event,()=>release()));
 window.addEventListener('pointerup',()=>{if(held)release();});
 window.addEventListener('blur',()=>{if(held)release();});
-window.addEventListener('pagehide',()=>{release({discardPreparation:true});suspendAudioForBackground();});
+window.addEventListener('pagehide',()=>{releaseMicForBackground();suspendAudioForBackground();});
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
-    release({discardPreparation:true});
-    suspendAudioForBackground();
+    releaseMicForBackground();      // 麦克风：永远释放，与开关无关
+    suspendAudioForBackground();    // 扬声器：仅开关打开时释放
     return;
   }
-  restoreAudioAfterBackground();
-  if(pttAutoTried&&!pttPrepared&&!pttPrepareError)preparePTTAudio().catch(()=>{});
+  restoreAudioAfterBackground();    // 扬声器：恢复
+  reloadMicAfterBackground();       // 麦克风：回到页面重新加载，与开关无关
   if(listening){ensureAudioRunning();if(!audioWS||audioWS.readyState>1)connectAudio();}
 });
 document.addEventListener('pointerdown',()=>{
