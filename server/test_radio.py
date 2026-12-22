@@ -1514,6 +1514,23 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await self.receive(ws,'ptt'))['active'])
         await ws.close()
 
+    async def test_ptt_keepalive_survives_uplink_backpressure(self):
+        await self.login();await self.fake_gateway()
+        radio=self.app['radio'];radio.info['channel_count']=2;radio.tx_enabled=True
+        ws=await self.control();await self.receive(ws,'status')
+        await ws.send_json({'type':'ptt_start'})
+        self.assertTrue((await self.receive(ws,'ptt'))['active'])
+        self.received.clear()
+        # No audio frames arrive, but the client reports uplink backpressure.
+        for _ in range(6):
+            await asyncio.sleep(.2)
+            await ws.send_json({'type':'ptt_keepalive'})
+        self.assertIsNotNone(radio.owner,'PTT must survive while the client skips audio frames')
+        self.assertEqual(self.received.count('ptt_end'),0,'watchdog must not end PTT during backpressure')
+        await ws.send_json({'type':'ptt_stop'})
+        self.assertFalse((await self.receive(ws,'ptt'))['active'])
+        await ws.close()
+
     async def test_dual_watch_ptt_follows_selected_vfo_not_receive_channel(self):
         self.forced_status=4;self.monitor_locked=True;self.disabled_channels={0}
         await self.login();await self.fake_gateway()

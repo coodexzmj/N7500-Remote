@@ -255,7 +255,7 @@ def recording_tail_pcm(path, seconds=3.0):
 
 class Recorder:
     """Separate RX/TX recordings; close every five minutes or at end of traffic."""
-    def __init__(self, directory, quota_bytes=200 * 1024**2, max_files=2000):
+    def __init__(self, directory, quota_bytes=200 * 1024**2, max_files=4000):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
         self.exports = self.directory / 'exports'

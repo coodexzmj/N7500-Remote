@@ -2680,7 +2680,7 @@ function applyRxVolume(){
     label.classList.toggle('boost',rxVolume>100);
   }
 }
-let commandPending=false,lastOperation='',powerOptionsKey='',channelFormDirty=false,channelFormKey='',audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0,txPressure=0,txSkipping=false,lastPttEndReason=null;
+let commandPending=false,lastOperation='',powerOptionsKey='',channelFormDirty=false,channelFormKey='',audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0,txPressure=0,txSkipping=false,lastPttKeepalive=0,lastPttEndReason=null;
 let bssState=null,bssPending=false,bssSaving='';
 let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,playStatsAt=0,audioDeliveryError='';
 let pttCueOn=false;
@@ -3594,6 +3594,12 @@ async function setupAudio({capture=false}={}){
           }else txPressure=0;
           if(queued>12288){
             if(!txSkipping){txSkipping=true;message('上行偏慢，正在跳帧保持发射…');}
+            // 跳帧时仍发轻量保活，避免服务器 1 秒无音频就误判麦克风断开。
+            const keepaliveAt=performance.now();
+            if(keepaliveAt-lastPttKeepalive>=200){
+              lastPttKeepalive=keepaliveAt;
+              try{ws.send(JSON.stringify({type:'ptt_keepalive'}));}catch(error){}
+            }
             return;
           }
           txSkipping=false;
@@ -3761,7 +3767,7 @@ function restorePlaybackAudio(){
   if(listening)prepareIOSMediaPlayback().catch(()=>{});
 }
 function release({discardPreparation=false}={}){
-  held=false;active=false;txPressure=0;txSkipping=false;
+  held=false;active=false;txPressure=0;txSkipping=false;lastPttKeepalive=0;
   if(awaitingCapture)setAudioSessionType('play-and-record');else restorePlaybackAudio();
   if(node)node.port.postMessage({type:'tx',active:false});
   if(ws?.readyState===1)ws.send(JSON.stringify({type:'ptt_stop'}));
@@ -3774,7 +3780,7 @@ async function press(e){
   e.preventDefault();
   if(!canPtt()){message('当前账号没有发射权限，只能收听',true);return;}
   if(held||starting||!radioState?.ready||!radioState.tx_enabled)return;
-  txPressure=0;txSkipping=false;lastPttEndReason=null;
+  txPressure=0;txSkipping=false;lastPttKeepalive=0;lastPttEndReason=null;
   held=true;starting=true;awaitingCapture=!pttPrepared;setAudioSessionType('play-and-record');
   try{
     if(e.pointerId!==undefined)$('ptt').setPointerCapture(e.pointerId);

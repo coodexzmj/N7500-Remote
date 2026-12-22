@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>N7500 ESP32 机头 · 硬件清单 · 成本 · 接线图（M1）</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#151b24; --panel2:#1b2330; --line:#2a3442;
+    --txt:#e6edf3; --muted:#8b98a9; --accent:#38bdf8; --amber:#fbbf24;
+    --red:#f87171; --green:#4ade80; --violet:#a78bfa;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.6 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+  .wrap{max-width:1240px;margin:0 auto;padding:28px 22px 60px}
+  header{border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:26px}
+  header h1{margin:0 0 6px;font-size:24px;font-weight:650;letter-spacing:.5px}
+  header .sub{color:var(--muted);font-size:13px}
+  header .tag{display:inline-block;margin-left:8px;padding:1px 8px;border:1px solid var(--line);border-radius:99px;font-size:12px;color:var(--accent)}
+  h2{font-size:17px;margin:34px 0 14px;padding-left:10px;border-left:3px solid var(--accent);font-weight:600}
+  h3{font-size:14px;margin:0 0 10px;color:var(--muted);font-weight:600}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-bottom:8px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .card .k{font-size:12px;color:var(--muted);margin-bottom:4px}
+  .card .v{font-size:28px;font-weight:700;letter-spacing:.5px}
+  .card .v small{font-size:14px;font-weight:500;color:var(--muted);margin-left:2px}
+  .card .d{font-size:12px;color:var(--muted);margin-top:6px}
+  .card.a{border-color:#1f4e63}
+  .card.b{border-color:#5b4a1f}
+  .card.c{border-color:#4c3a72}
+  .card.a .v{color:var(--accent)}
+  .card.b .v{color:var(--amber)}
+  .card.c .v{color:var(--violet)}
+  .toggles{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 12px}
+  .toggles label{display:flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer;user-select:none}
+  .toggles label:hover{border-color:var(--accent)}
+  .toggles input{accent-color:var(--accent);width:15px;height:15px;margin:0}
+  table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}
+  th{background:var(--panel2);color:var(--muted);font-weight:600;text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:8px 10px;border-bottom:1px solid #1e2733;vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+  .phase{display:inline-block;font-size:11px;padding:0 6px;border-radius:4px;border:1px solid;white-space:nowrap}
+  .p-m1{color:var(--green);border-color:#245c3a}
+  .p-m2{color:var(--amber);border-color:#5b4a1f}
+  .p-opt{color:var(--violet);border-color:#4c3a72}
+  .grp td{background:#111823;color:var(--muted);font-size:12px;letter-spacing:.4px}
+  .grp.off td{opacity:.45}
+  tr.hidden{display:none}
+  .note{color:var(--muted);font-size:12.5px;margin-top:10px}
+  .note b{color:var(--txt);font-weight:600}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:900px){.cols{grid-template-columns:1fr}}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .box ol,.box ul{margin:0;padding-left:20px}
+  .box li{margin:4px 0}
+  .warn{font-size:12.5px;color:#fca5a5;background:#2a1215;border:1px solid #5b2228;border-radius:8px;padding:10px 14px;margin-top:12px}
+  .diagram{background:#0a0e14;border:1px solid var(--line);border-radius:12px;padding:10px;overflow-x:auto}
+  .diagram svg{display:block;width:100%;height:auto;min-width:900px}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;font-size:12px;color:var(--muted)}
+  .legend i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+  .pins th:first-child{width:96px}
+  code{background:#1b2430;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px;font-family:Consolas,monospace}
+  footer{color:var(--muted);font-size:12px;margin-top:40px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>N7500 ESP32 机头 · 硬件清单 · 成本 · 接线图 <span class="tag">M1 控制面</span></h1>
+  <div class="sub">按 ICOM IC-2730 使用逻辑 · ESP32-WROVER + ST7789 320×240 + EC11 + 6 键 + 手咪 PTT ｜ 价格：2026-12 淘宝/拼多多散件参考价（含焊针，不含运费）</div>
+</header>
+
+<h2>一、成本总览</h2>
+<div class="cards">
+  <div class="card a">
+    <div class="k">方案 A · M1 最小验证</div>
+    <div class="v">¥<span id="sumA">117</span><small>约</small></div>
+    <div class="d">开发板 + 屏 + 旋钮 + 按键 + 洞洞板，USB 供电，串口/桌面 mock 联调</div>
+  </div>
+  <div class="card b">
+    <div class="k">方案 B · 完整手持（M1+M2）</div>
+    <div class="v">¥<span id="sumB">279</span><small>约</small></div>
+    <div class="d">加音频收发（手咪/麦/CODEC/功放）+ 18650 电池 + 外壳</div>
+  </div>
+  <div class="card c">
+    <div class="k">方案 C · B + 4G 独立联网</div>
+    <div class="v">¥<span id="sumC">349</span><small>约</small></div>
+    <div class="d">加 Cat.1 4G 模组，另需流量卡约 ¥15/月</div>
+  </div>
+</div>
+
+<h2>二、硬件清单（BOM）</h2>
+<div class="toggles">
+  <label><input type="checkbox" id="tog" checked disabled> M1 必需（固定）</label>
+  <label><input type="checkbox" id="g-m2" checked> M2 音频</label>
+  <label><input type="checkbox" id="g-pwr" checked> 电源</label>
+  <label><input type="checkbox" id="g-case" checked> 外壳结构</label>
+  <label><input type="checkbox" id="g-lte"> 4G 联网</label>
+</div>
+<table id="bom">
+  <thead>
+    <tr><th style="width:38px">#</th><th>物料</th><th>规格 / 选型</th><th class="r" style="width:56px">数量</th><th class="r" style="width:78px">单价</th><th class="r" style="width:78px">小计</th><th style="width:74px">阶段</th><th>备注</th></tr>
+  </thead>
+  <tbody id="bomBody"></tbody>
+</table>
+<div class="note" id="bomTotal"></div>
+<div class="note">
+  <b>选型说明：</b>① ESP32 选 <b>WROVER-IE（8MB PSRAM）</b>最稳，WROOM-32 开发板也能跑 M1，但 M2 音频缓冲吃紧；② 屏必须是 <b>ST7789 320×240 SPI</b>，引脚与 <code>board_config.h</code> 对应；③ 6 键用 6×6×8 贴片/直插轻触即可，不需要板上电阻，固件内部上拉；④ EC11 必须<b>带按压开关</b>（SW 走 GPIO25）；⑤ M2 麦克风优先 MAX9814（自动增益 + 模拟输出进 ADC），若换 INMP441（I2S）需同步改固件；⑥ 4G 方案说明见下方警告。
+</div>
+
+<div class="warn">
+  <b>关于 4G：</b>ESP32 经典版没有 4G，需外挂 Cat.1 模组（Air780E / EC800M / ML307R，UART + PPP）。这会给 M2 的 WSS+音频增加 PPP 拨号、断线重拨、和 TLS 开销，建议<b>M2 稳定后再上</b>。更省事的替代：手机开热点（0 成本），通过 Funnel 域名 <code>n7500-n1.tail7f8d52.ts.net</code> 直接连 N1。若确定要单机 4G，选 <b>Air780E 开发板（约 ¥35–45）</b>比裸模组好焊。
+</div>
+
+<h2>三、接线 / 安装图</h2>
+<div class="diagram">
+<svg viewBox="0 0 1200 760" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Microsoft YaHei, sans-serif">
+  <defs>
+    <g id="gnd" stroke="#8b98a9" stroke-width="2" fill="none">
+      <line x1="0" y1="0" x2="0" y2="6"/>
+      <line x1="-9" y1="6" x2="9" y2="6"/>
+      <line x1="-6" y1="10" x2="6" y2="10"/>
+      <line x1="-3" y1="14" x2="3" y2="14"/>
+    </g>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8b98a9"/>
+    </marker>
+  </defs>
+
+  <!-- ================= TFT ST7789 ================= -->
+  <rect x="190" y="46" width="240" height="164" rx="10" fill="#131c28" stroke="#38bdf8" stroke-width="2"/>
+  <rect x="206" y="60" width="150" height="86" rx="4" fill="#0b1420" stroke="#2a3a4a"/>
+  <text x="281" y="100" fill="#38bdf8" font-size="13" text-anchor="middle">320×240</text>
+  <text x="281" y="118" fill="#5c7389" font-size="10" text-anchor="middle">ST7789 SPI</text>
+  <text x="281" y="146" fill="#e6edf3" font-size="13" text-anchor="middle" font-weight="600">ST7789 TFT 2.4"</text>
+  <text x="281" y="164" fill="#8b98a9" font-size="10" text-anchor="middle">3.3V · 横屏 8 线</text>
+  <text x="376" y="80" fill="#8b98a9" font-size="10" text-anchor="middle">VCC</text>
+  <text x="376" y="94" fill="#8b98a9" font-size="10" text-anchor="middle">3.3V</text>
+  <text x="376" y="116" fill="#8b98a9" font-size="10" text-anchor="middle">BL 需</text>
+  <text x="376" y="130" fill="#8b98a9" font-size="10" text-anchor="middle">高电平</text>
+  <!-- TFT bottom pin ticks -->
+  <g stroke="#38bdf8" stroke-width="2">
+    <line x1="380" y1="210" x2="380" y2="215"/><line x1="360" y1="210" x2="360" y2="215"/>
+    <line x1="340" y1="210" x2="340" y2="215"/><line x1="320" y1="210" x2="320" y2="215"/>
+    <line x1="300" y1="210" x2="300" y2="215"/><line x1="280" y1="210" x2="280" y2="215"/>
+    <line x1="260" y1="210" x2="260" y2="215"/><line x1="240" y1="210" x2="240" y2="215"/>
+  </g>
+
+  <!-- ================= TFT wires (no crossing) ================= -->
+  <g fill="none" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M380 212 V300 H470" stroke="#f87171"/>
+    <path d="M360 212 V335 H470" stroke="#64748b"/>
+    <path d="M340 212 V380 H470" stroke="#38bdf8"/>
+    <path d="M320 212 V415 H470" stroke="#38bdf8"/>
+    <path d="M300 212 V450 H470" stroke="#60a5fa"/>
+    <path d="M280 212 V485 H470" stroke="#60a5fa"/>
+    <path d="M260 212 V520 H470" stroke="#60a5fa"/>
+    <path d="M240 212 V555 H470" stroke="#a78bfa"/>
+  </g>
+  <g fill="#c7d2de" font-size="9.5" font-family="Consolas,monospace">
+    <text x="386" y="296">3V3</text>
+    <text x="366" y="331">GND</text>
+    <text x="346" y="376">IO18 SCLK</text>
+    <text x="326" y="411">IO23 MOSI</text>
+    <text x="306" y="446">IO5 CS</text>
+    <text x="286" y="481">IO16 DC</text>
+    <text x="266" y="516">IO17 RST</text>
+    <text x="246" y="551">IO4 BL</text>
+  </g>
+
+  <!-- ================= ESP32 ================= -->
+  <rect x="470" y="250" width="240" height="400" rx="14" fill="#151f2c" stroke="#38bdf8" stroke-width="2.5"/>
+  <text x="590" y="286" fill="#e6edf3" font-size="15" text-anchor="middle" font-weight="700">ESP32-WROVER</text>
+  <text x="590" y="304" fill="#8b98a9" font-size="10" text-anchor="middle">DevKit · 8MB PSRAM · 240MHz</text>
+  <rect x="505" y="320" width="170" height="60" rx="6" fill="#0f1620" stroke="#2a3442"/>
+  <text x="590" y="343" fill="#7dd3fc" font-size="10" text-anchor="middle">固件 N7500 Head M1</text>
+  <text x="590" y="359" fill="#8b98a9" font-size="9" text-anchor="middle">HTTPS 登录 → WSS /control</text>
+  <text x="590" y="373" fill="#8b98a9" font-size="9" text-anchor="middle">WiFi 2.4G → Funnel(443)</text>
+  <!-- USB nub -->
+  <rect x="556" y="650" width="68" height="16" rx="3" fill="#334155" stroke="#64748b"/>
+  <text x="590" y="662" fill="#cbd5e1" font-size="9" text-anchor="middle">USB 5V</text>
+
+  <!-- pin dots + labels -->
+  <g fill="#7dd3fc">
+    <!-- left -->
+    <circle cx="470" cy="300" r="3.5"/><circle cx="470" cy="335" r="3.5"/><circle cx="470" cy="380" r="3.5"/><circle cx="470" cy="415" r="3.5"/>
+    <circle cx="470" cy="450" r="3.5"/><circle cx="470" cy="485" r="3.5"/><circle cx="470" cy="520" r="3.5"/><circle cx="470" cy="555" r="3.5"/>
+    <circle cx="470" cy="600" r="3.5"/><circle cx="470" cy="630" r="3.5"/>
+    <!-- right -->
+    <circle cx="710" cy="290" r="3.5"/><circle cx="710" cy="318" r="3.5"/><circle cx="710" cy="346" r="3.5"/>
+    <circle cx="710" cy="430" r="3.5"/><circle cx="710" cy="455" r="3.5"/><circle cx="710" cy="480" r="3.5"/><circle cx="710" cy="505" r="3.5"/><circle cx="710" cy="530" r="3.5"/><circle cx="710" cy="555" r="3.5"/>
+    <circle cx="710" cy="620" r="3.5"/><circle cx="710" cy="650" r="3.5"/>
+  </g>
+  <g fill="#c7d2de" font-size="10" font-family="Consolas,monospace">
+    <text x="482" y="304">3V3</text><text x="482" y="339">GND</text>
+    <text x="482" y="384">GPIO18</text><text x="482" y="419">GPIO23</text><text x="482" y="454">GPIO5</text>
+    <text x="482" y="489">GPIO16</text><text x="482" y="524">GPIO17</text><text x="482" y="559">GPIO4</text>
+    <text x="482" y="604">VIN 5V</text><text x="482" y="634">GND</text>
+    <g text-anchor="end">
+      <text x="698" y="294">GPIO32</text><text x="698" y="322">GPIO33</text><text x="698" y="350">GPIO25</text>
+      <text x="698" y="434">GPIO26</text><text x="698" y="459">GPIO27</text><text x="698" y="484">GPIO14</text>
+      <text x="698" y="509">GPIO12</text><text x="698" y="534">GPIO13</text><text x="698" y="559">GPIO22</text>
+      <text x="698" y="624">GPIO19</text><text x="698" y="654">GND</text>
+    </g>
+  </g>
+  <!-- left GND symbol -->
+  <use href="#gnd" x="448" y="626"/>
+
+  <!-- ================= EC11 ================= -->
+  <rect x="840" y="250" width="280" height="140" rx="10" fill="#131c28" stroke="#fbbf24" stroke-width="2"/>
+  <text x="980" y="272" fill="#e6edf3" font-size="13" text-anchor="middle" font-weight="600">EC11 旋转编码器（带按压）</text>
+  <circle cx="984" cy="328" r="30" fill="#1f2937" stroke="#fbbf24" stroke-width="2"/>
+  <circle cx="984" cy="328" r="18" fill="#0f1620" stroke="#5b4a1f"/>
+  <line x1="984" y1="310" x2="984" y2="322" stroke="#fbbf24" stroke-width="2"/>
+  <text x="984" y="374" fill="#8b98a9" font-size="10" text-anchor="middle">主调谐旋钮 · 旋转选信道 / 按压 = ENTER</text>
+  <g fill="#c7d2de" font-size="10" font-family="Consolas,monospace">
+    <text x="852" y="293">A</text><text x="852" y="321">B</text><text x="852" y="349">SW</text><text x="852" y="373">GND</text>
+  </g>
+  <g fill="none" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M710 290 H840" stroke="#fbbf24"/>
+    <path d="M710 318 H840" stroke="#fbbf24"/>
+    <path d="M710 346 H840" stroke="#fbbf24"/>
+  </g>
+  <path d="M840 370 H818" stroke="#8b98a9" stroke-width="2.5" fill="none"/>
+  <use href="#gnd" x="812" y="370"/>
+
+  <!-- ================= Keypad ================= -->
+  <rect x="840" y="405" width="280" height="180" rx="10" fill="#131c28" stroke="#4ade80" stroke-width="2"/>
+  <text x="980" y="424" fill="#e6edf3" font-size="13" text-anchor="middle" font-weight="600">6 键按键板（按下接地）</text>
+  <g font-size="11" fill="#e6edf3" text-anchor="middle">
+    <rect x="856" y="436" width="118" height="32" rx="6" fill="#0f1620" stroke="#2f5f45"/><text x="915" y="456">A/B 主侧切换</text>
+    <rect x="986" y="436" width="118" height="32" rx="6" fill="#0f1620" stroke="#2f5f45"/><text x="1045" y="456">VFO/MR</text>
+    <rect x="856" y="476" width="118" height="32" rx="6" fill="#0f1620" stroke="#2f5f45"/><text x="915" y="496">LOW 功率</text>
+    <rect x="986" y="476" width="118" height="32" rx="6" fill="#0f1620" stroke="#2f5f45"/><text x="1045" y="496">DW 双守</text>
+    <rect x="856" y="516" width="118" height="32" rx="6" fill="#0f1620" stroke="#2f5f45"/><text x="915" y="536">LOCK 锁定</text>
+    <rect x="986" y="516" width="118" height="32" rx="6" fill="#0f1620" stroke="#2f5f45"/><text x="1045" y="536">MUTE 静音</text>
+  </g>
+  <text x="980" y="572" fill="#8b98a9" font-size="10" text-anchor="middle">公共端 GND · 无需外部电阻（内部上拉）</text>
+  <g fill="none" stroke-width="2.5">
+    <path d="M710 430 H840" stroke="#4ade80"/>
+    <path d="M710 455 H840" stroke="#4ade80"/>
+    <path d="M710 480 H840" stroke="#4ade80"/>
+    <path d="M710 505 H840" stroke="#4ade80"/>
+    <path d="M710 530 H840" stroke="#4ade80"/>
+    <path d="M710 555 H840" stroke="#4ade80"/>
+  </g>
+  <use href="#gnd" x="1128" y="470"/>
+
+  <!-- ================= PTT ================= -->
+  <rect x="840" y="600" width="280" height="110" rx="10" fill="#131c28" stroke="#f87171" stroke-width="2"/>
+  <text x="980" y="622" fill="#e6edf3" font-size="13" text-anchor="middle" font-weight="600">手咪 PTT（含驻极麦，M2 接入）</text>
+  <rect x="920" y="636" width="120" height="38" rx="8" fill="#2a1215" stroke="#f87171" stroke-width="2"/>
+  <text x="980" y="660" fill="#fca5a5" font-size="13" text-anchor="middle" font-weight="700">PTT</text>
+  <text x="980" y="696" fill="#8b98a9" font-size="10" text-anchor="middle">按下接地 = TX；松开释放 · 麦芯走 M2 CODEC</text>
+  <path d="M710 620 H840" stroke="#f87171" stroke-width="2.5" fill="none"/>
+  <use href="#gnd" x="1128" y="636"/>
+
+  <!-- right wire labels -->
+  <g fill="#c7d2de" font-size="9.5" font-family="Consolas,monospace">
+    <text x="716" y="285">32 → ENC A</text>
+    <text x="716" y="313">33 → ENC B</text>
+    <text x="716" y="341">25 → ENC SW</text>
+    <text x="716" y="425">26 → A/B</text>
+    <text x="716" y="450">27 → VFO/MR</text>
+    <text x="716" y="475">14 → LOW</text>
+    <text x="716" y="500">12 → DW</text>
+    <text x="716" y="525">13 → LOCK</text>
+    <text x="716" y="550">22 → MUTE</text>
+    <text x="716" y="615">19 → PTT</text>
+  </g>
+
+  <!-- ================= Power ================= -->
+  <rect x="60" y="600" width="260" height="120" rx="10" fill="#131c28" stroke="#f87171" stroke-width="2"/>
+  <text x="190" y="624" fill="#e6edf3" font-size="13" text-anchor="middle" font-weight="600">5V 电源</text>
+  <text x="190" y="644" fill="#8b98a9" font-size="10" text-anchor="middle">调试：USB Type-C 数据线</text>
+  <text x="190" y="660" fill="#8b98a9" font-size="10" text-anchor="middle">手持：IP5306 升压 5V/2A + 2×18650</text>
+  <text x="190" y="684" fill="#7dd3fc" font-size="10" text-anchor="middle">3V3 由开发板 LDO 输出给 TFT</text>
+  <text x="190" y="702" fill="#fca5a5" font-size="10" text-anchor="middle">勿把 5V 接到 TFT / 逻辑脚</text>
+  <path d="M320 630 H400 V600 H470" stroke="#f87171" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+  <text x="330" y="622" fill="#c7d2de" font-size="9.5" font-family="Consolas,monospace">5V → VIN</text>
+  <use href="#gnd" x="190" y="706"/>
+
+  <!-- Title strip -->
+  <text x="590" y="26" fill="#5c7389" font-size="11" text-anchor="middle" letter-spacing="1">接线图 · 与 firmware/esp32-head/include/board_config.h 引脚一一对应（同名 GND 全部共地）</text>
+</svg>
+</div>
+<div class="legend">
+  <span><i style="background:#f87171"></i>电源 / PTT</span>
+  <span><i style="background:#64748b"></i>GND</span>
+  <span><i style="background:#38bdf8"></i>SPI 时钟/数据</span>
+  <span><i style="background:#60a5fa"></i>SPI 控制</span>
+  <span><i style="background:#a78bfa"></i>背光</span>
+  <span><i style="background:#fbbf24"></i>编码器</span>
+  <span><i style="background:#4ade80"></i>按键</span>
+  <span>⏚ 接地符号 = 全部共地</span>
+</div>
+
+<h2>四、引脚对照表</h2>
+<table class="pins">
+  <thead><tr><th>GPIO</th><th>功能</th><th>外设引脚</th><th>接线方式</th><th>备注</th></tr></thead>
+  <tbody>
+    <tr><td>18</td><td>TFT SCLK</td><td>SCL / SCK</td><td>直连（VSPI 硬件 SPI）</td><td>SDA=数据, SCL=时钟</td></tr>
+    <tr><td>23</td><td>TFT MOSI</td><td>SDA / DIN</td><td>直连</td><td>—</td></tr>
+    <tr><td>5</td><td>TFT CS</td><td>CS</td><td>直连</td><td>低有效</td></tr>
+    <tr><td>16</td><td>TFT DC</td><td>DC / RS</td><td>直连</td><td>—</td></tr>
+    <tr><td>17</td><td>TFT RST</td><td>RES / RST</td><td>直连</td><td>—</td></tr>
+    <tr><td>4</td><td>TFT BL</td><td>BLK / LED</td><td>直连（高电平点亮）</td><td>M1 常亮</td></tr>
+    <tr><td>3V3</td><td>TFT 供电</td><td>VCC</td><td>开发板 3V3</td><td>屏电流约 40–80mA</td></tr>
+    <tr><td>32</td><td>EC11 A</td><td>CLK / A</td><td>直连，内部上拉</td><td rowspan="3">公共端（C/GND）接 GND；带板载阻容的模块更稳</td></tr>
+    <tr><td>33</td><td>EC11 B</td><td>DT / B</td><td>直连，内部上拉</td></tr>
+    <tr><td>25</td><td>EC11 按压</td><td>SW</td><td>直连，内部上拉</td></tr>
+    <tr><td>26</td><td>KEY A/B</td><td>轻触 1</td><td>键一端 GPIO，另一端 GND</td><td>切换主发射侧</td></tr>
+    <tr><td>27</td><td>KEY VFO/MR</td><td>轻触 2</td><td>同上</td><td>M1 仅提示，M3 启用</td></tr>
+    <tr><td>14</td><td>KEY LOW</td><td>轻触 3</td><td>同上</td><td>功率 低→中→高</td></tr>
+    <tr><td>12</td><td>KEY DW</td><td>轻触 4</td><td>同上</td><td><b>注意</b>：GPIO12 是启动配置脚（MTDI），若上电异常改到 GPIO21 并同步改 <code>board_config.h</code></td></tr>
+    <tr><td>13</td><td>KEY LOCK</td><td>轻触 5</td><td>同上</td><td>锁旋钮/按键，PTT 仍可用</td></tr>
+    <tr><td>22</td><td>KEY MUTE</td><td>轻触 6</td><td>同上</td><td>M1 仅本地标记</td></tr>
+    <tr><td>19</td><td>手咪 PTT</td><td>PTT 开关</td><td>按下接地，内部上拉</td><td>与 USB 无关；M2 同轴接麦芯</td></tr>
+    <tr><td>—</td><td>预留（M2）</td><td>I2S / ADC / DAC</td><td>—</td><td>建议：DAC 25/26 与按键冲突，M2 需改用 MAX98357 I2S（GPIO 2/15/21 一组）或迁移按键</td></tr>
+  </tbody>
+</table>
+
+<h2>五、装配步骤与注意</h2>
+<div class="cols">
+  <div class="box">
+    <h3>装配顺序</h3>
+    <ol>
+      <li>先给 TFT 模块、ESP32 开发板焊好排针（TFT 8 针排针，ESP32 双列 2×19/2×15）。</li>
+      <li>洞洞板剪到 7×9cm 左右，固定 EC11 + 6 个轻触按键，键帽朝正面。</li>
+      <li>按上方图接线：先接 GND 公共线，再按引脚表逐一接信号线。</li>
+      <li>上电前用万用表通断档复查：3V3 与 GND 不能短路；5V 不能进 3V3。</li>
+      <li>只插 USB 上电，测 3V3≈3.3V、TFT 背光点亮。</li>
+      <li>填 <code>include/head_config.h</code> 的 WiFi SSID/密码 → <code>pio run -e esp32dev -t upload</code> → 串口 115200 看日志。</li>
+      <li>先用桌面 <code>python tools/mock_n1.py --port 8081</code> 验证按键/旋钮，再切到 N1 Funnel 域名。</li>
+    </ol>
+  </div>
+  <div class="box">
+    <h3>接线注意</h3>
+    <ul>
+      <li>所有按键、编码器 <b>只接 GND，不加电阻</b>，固件已开内部上拉。</li>
+      <li>GPIO 逻辑一律 3.3V，切勿接 5V 上拉或 5V 外设。</li>
+      <li>避开 GPIO6–11（SPI Flash 占用）、GPIO34–39（仅输入，无上拉）。</li>
+      <li>手咪线建议用 4 芯屏蔽线（PTT、麦、GND、地），长度 ≤1.5m 减少噪声。</li>
+      <li>电池版本：IP5306 输出 5V 接 VIN，切勿同时接 USB 与电池（部分模块可边充边放）。</li>
+      <li>屏幕花屏/白屏：先查 RST/DC/CS 是否接错，其次确认 3.3V 与背光。</li>
+    </ul>
+  </div>
+</div>
+
+<footer>
+  文件：<code>N7500-ESP32机头-硬件清单与接线图.html</code> ｜ 与 <code>firmware/esp32-head/include/board_config.h</code> 同步 ｜ 生成于 2026-12-22 ｜ 单文件零依赖，可直接双击打开或打印。
+</footer>
+</div>
+
+<script>
+const ITEMS = [
+  {grp:'M1 必需（固定）', id:'base', rows:[
+    ['ESP32-WROVER-IE 开发板','8MB PSRAM · 板载天线 · 双排针',1,55,'M1','主控；WROOM 也可跑'],
+    ['ST7789 2.4" SPI TFT','320×240 · 8 线 · 含排针',1,30,'M1','A/B 双行显示'],
+    ['EC11 旋转编码器','带按压开关 · 配旋钮帽',1,7,'M1','MR 调信道'],
+    ['6×6×8 轻触按键','直插/贴片 · 带帽',6,0.5,'M1','6 个功能键'],
+    ['洞洞板 + 排针排母 + 杜邦线','5×7 或 7×9cm 套装',1,12,'M1','结构底板'],
+    ['USB Type-C 数据线','需支持数据传输',1,10,'M1','烧录 + 调试供电'],
+  ]},
+  {grp:'M2 音频（下一阶段）', id:'m2', rows:[
+    ['对讲机手咪（含驻极麦 + PTT）','现成手咪改线，或自做 3D 壳',1,30,'M2','PTT 引 GPIO19'],
+    ['MAX9814 自动增益麦克风模块','模拟输出 → ESP32 ADC',1,12,'M2','替代 INMP441 更省引脚'],
+    ['PCM5102A I2S DAC 模块','下行解码输出',1,14,'M2','或换 MAX98357 一体功放'],
+    ['PAM8403 功放 + 8Ω 2W 喇叭','下行外放',1,12,'M2','可改 3.5mm 耳机'],
+  ]},
+  {grp:'电源（脱离 USB 使用）', id:'pwr', rows:[
+    ['18650 锂电 3000mAh','带保护板',2,12,'可选','约 8–12 小时续航'],
+    ['18650 双节电池盒','串联 7.4V',1,6,'可选','—'],
+    ['IP5306 充放电一体板','5V/2A 升压 + 充电',1,12,'可选','接 VIN 5V'],
+    ['拨动开关 + 电源指示 + 滤波','套装',1,5,'可选','—'],
+  ]},
+  {grp:'外壳与结构', id:'case', rows:[
+    ['3D 打印面板 + 后壳','PLA/PETG，或亚克力切割',1,35,'可选','按 2.4" 屏开窗'],
+    ['M2/M3 铜柱螺丝 + 热熔螺母','套装',1,8,'可选','—'],
+    ['硅胶垫 / 防滑条','—',1,4,'可选','—'],
+  ]},
+  {grp:'4G 联网（可选）', id:'lte', rows:[
+    ['4G Cat.1 模组（Air780E 开发板）','含天线 + Nano SIM 座 · UART',1,55,'可选','需 PPP 拨号，M2 后上'],
+    ['物联网流量卡','月租参考',1,15,'可选','按月计费'],
+  ]},
+];
+
+const state = {m2:true, pwr:true, case:true, lte:false};
+const fmt = n => (Math.round(n*100)/100).toLocaleString('zh-CN');
+
+function render(){
+  const body = document.getElementById('bomBody');
+  let html = '';
+  const sums = {};
+  for(const g of ITEMS){
+    const on = g.id==='base' ? true : !!state[g.id];
+    html += `<tr class="grp ${on?'':'off'}"><td colspan="8">${g.grp}</td></tr>`;
+    let sub = 0;
+    for(const r of g.rows){
+      const line = r[2]*r[3]; sub += line;
+      const cls = r[4]==='M1'?'p-m1':(r[4]==='M2'?'p-m2':'p-opt');
+      html += `<tr class="${on?'':'hidden'}">
+        <td></td><td>${r[0]}</td><td>${r[1]}</td>
+        <td class="r">${r[2]}</td><td class="r">¥${fmt(r[3])}</td>
+        <td class="r">¥${fmt(line)}</td>
+        <td><span class="phase ${cls}">${r[4]}</span></td>
+        <td>${r[5]}</td></tr>`;
+    }
+    sums[g.id] = sub;
+  }
+  body.innerHTML = html;
+  const base = sums.base, m2 = state.m2?sums.m2:0, pwr = state.pwr?sums.pwr:0, cs = state.case?sums.case:0, lte = state.lte?sums.lte:0;
+  document.getElementById('sumA').textContent = fmt(base);
+  document.getElementById('sumB').textContent = fmt(base+m2+pwr+cs);
+  document.getElementById('sumC').textContent = fmt(base+m2+pwr+cs+lte);
+  document.getElementById('bomTotal').innerHTML =
+    `<b>当前勾选合计：</b>¥${fmt(base+m2+pwr+cs+lte)}（M1 ¥${fmt(base)} + M2 ¥${fmt(m2)} + 电源 ¥${fmt(pwr)} + 外壳 ¥${fmt(cs)} + 4G ¥${fmt(lte)}）` +
+    (state.lte?'　｜　4G 流量卡另计月租 ¥15/月':'');
+}
+
+for(const k of ['m2','pwr','case','lte']){
+  const el = document.getElementById('g-'+k);
+  el.addEventListener('change', e=>{ state[k]=e.target.checked; render(); });
+}
+render();
+</script>
+</body>
+</html>

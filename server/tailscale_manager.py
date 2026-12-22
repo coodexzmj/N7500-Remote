@@ -27,6 +27,7 @@ class TailscaleManager:
         self._status_lock = asyncio.Lock()
         self._login_lock = asyncio.Lock()
         self._serve_lock = asyncio.Lock()
+        self._funnel_lock = asyncio.Lock()
         self._cached_status = None
         self._cached_at = 0.0
         self._login_task = None
@@ -101,6 +102,8 @@ class TailscaleManager:
             'login_url': '',
             'serve_enabled': False,
             'serve_url': '',
+            'funnel_enabled': False,
+            'funnel_url': '',
             'error': '',
             'login_pending': self.login_pending,
         }
@@ -160,6 +163,20 @@ class TailscaleManager:
                     base['error'] = self._safe_error(serve_err or serve_out)
             except asyncio.TimeoutError:
                 base['error'] = 'Tailscale Serve 状态查询超时'
+            except Exception as exc:
+                base['error'] = self._safe_error(exc)
+            try:
+                funnel_code, funnel_out, funnel_err = await self._run(
+                    'funnel', 'status', '--json', timeout=6)
+                funnel_config = self._json_object(funnel_out)
+                funnel_enabled = funnel_code == 0 and self._serve_configured(funnel_config)
+                base['funnel_enabled'] = funnel_enabled
+                if funnel_enabled and dns_name:
+                    base['funnel_url'] = f'https://{dns_name}'
+                elif funnel_code != 0:
+                    base['error'] = self._safe_error(funnel_err or funnel_out)
+            except asyncio.TimeoutError:
+                base['error'] = 'Tailscale Funnel 状态查询超时'
             except Exception as exc:
                 base['error'] = self._safe_error(exc)
         return base
@@ -240,6 +257,30 @@ class TailscaleManager:
             latest = await self.status(force=True)
             if code != 0 or not latest['serve_enabled']:
                 raise RuntimeError(self._safe_error(err or out or 'Tailscale Serve 配置失败'))
+            return latest
+
+    async def set_funnel(self, enabled):
+        """Funnel 只暴露 Web 服务 HTTPS，不做 TCP 转发；默认关闭，需手动开启。"""
+        async with self._funnel_lock:
+            result = await self.status(force=True)
+            if not result['online']:
+                raise RuntimeError('请先登录 Tailscale')
+            if enabled:
+                await self.ensure_serve(force=True)
+                code, out, err = await self._run(
+                    'funnel', '--bg', '--https=443', '--yes', self.serve_target,
+                    timeout=10,
+                )
+                latest = await self.status(force=True)
+                if code != 0 or not latest['funnel_enabled']:
+                    raise RuntimeError(self._safe_error(err or out or 'Tailscale Funnel 开启失败，请确认 tailnet 已允许 Funnel'))
+                LOG.info('Tailscale Funnel 已开启：%s', latest['funnel_url'])
+                return latest
+            code, out, err = await self._run('funnel', 'reset', timeout=10)
+            latest = await self.status(force=True)
+            if code != 0 or latest['funnel_enabled']:
+                raise RuntimeError(self._safe_error(err or out or 'Tailscale Funnel 关闭失败'))
+            LOG.info('Tailscale Funnel 已关闭，回退为 tailnet-only Serve')
             return latest
 
     async def close(self):

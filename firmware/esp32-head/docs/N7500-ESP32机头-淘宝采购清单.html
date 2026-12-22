@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>N7500 ESP32 机头 · 淘宝采购清单（5 家店）</title>
+<style>
+  :root{--bg:#0d1117;--panel:#151b24;--panel2:#1b2330;--line:#2a3442;--txt:#e6edf3;--muted:#8b98a9;
+        --accent:#38bdf8;--amber:#fbbf24;--green:#4ade80;--violet:#a78bfa;--red:#f87171}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.6 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+  .wrap{max-width:1120px;margin:0 auto;padding:28px 22px 60px}
+  header{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:22px}
+  h1{margin:0 0 6px;font-size:23px;font-weight:650}
+  .sub{color:var(--muted);font-size:13px}
+  .sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:18px 0 6px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .card .k{font-size:12px;color:var(--muted)}
+  .card .v{font-size:27px;font-weight:700;margin-top:2px}
+  .card .v small{font-size:13px;color:var(--muted);font-weight:500;margin-left:2px}
+  .card .d{font-size:12px;color:var(--muted);margin-top:4px}
+  .card.a{border-color:#1f4e63}.card.a .v{color:var(--accent)}
+  .card.b{border-color:#5b4a1f}.card.b .v{color:var(--amber)}
+  .card.c{border-color:#4c3a72}.card.c .v{color:var(--violet)}
+  .toggles{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 18px}
+  .toggles label{display:flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer;user-select:none}
+  .toggles label:hover{border-color:var(--accent)}
+  .toggles input{accent-color:var(--accent);width:15px;height:15px;margin:0}
+  .shop{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:18px;overflow:hidden}
+  .shop-h{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:13px 16px;background:var(--panel2);border-bottom:1px solid var(--line)}
+  .shop-h .no{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:#0f2a38;color:var(--accent);font-weight:700;font-size:13px}
+  .shop-h .name{font-size:15px;font-weight:650}
+  .shop-h .hint{color:var(--muted);font-size:12px}
+  .shop-h .tot{margin-left:auto;font-weight:650;color:var(--accent);font-variant-numeric:tabular-nums}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{color:var(--muted);font-weight:600;text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);background:#131922;white-space:nowrap}
+  td{padding:8px 12px;border-bottom:1px solid #1e2733;vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  tr.hidden{display:none}
+  .phase{display:inline-block;font-size:11px;padding:0 6px;border-radius:4px;border:1px solid;white-space:nowrap}
+  .p-m1{color:var(--green);border-color:#245c3a}.p-m2{color:var(--amber);border-color:#5b4a1f}.p-opt{color:var(--violet);border-color:#4c3a72}
+  .kw{display:inline-block;background:#0f1620;border:1px solid #263242;border-radius:5px;padding:1px 6px;margin-top:3px;font-size:11.5px;color:#93c5fd;font-family:Consolas,monospace}
+  .spec{color:var(--muted);font-size:12px;margin-top:2px}
+  .warn{font-size:12.5px;color:#fcd34d;background:#2a2210;border:1px solid #5b4a1f;border-radius:8px;padding:10px 14px;margin-top:6px}
+  .tip{font-size:12.5px;color:#93c5fd;background:#101e2a;border:1px solid #1f4e63;border-radius:8px;padding:10px 14px;margin-top:14px}
+  h2{font-size:17px;margin:30px 0 12px;padding-left:10px;border-left:3px solid var(--accent);font-weight:600}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:820px){.cols{grid-template-columns:1fr}}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:13px}
+  .box h3{margin:0 0 6px;font-size:13px;color:var(--muted)}
+  .box ol,.box ul{margin:0;padding-left:20px}.box li{margin:3px 0}
+  code{background:#1b2430;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px;font-family:Consolas,monospace}
+  footer{color:var(--muted);font-size:12px;margin-top:34px;border-top:1px solid var(--line);padding-top:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>N7500 ESP32 机头 · 淘宝采购清单 <span style="font-size:12px;color:var(--accent);border:1px solid var(--line);border-radius:99px;padding:2px 9px;margin-left:6px">5 家店一站式</span></h1>
+  <div class="sub">按“店铺类型 + 精确型号 + 搜索词”拆成 5 单，避免为省几块钱拆 15 家店付运费 ｜ 参考价：2026-12-22 淘宝/拼多多，下单以商品页为准</div>
+</header>
+
+<div class="sum">
+  <div class="card a"><div class="k">方案 A · M1 最小验证</div><div class="v">¥<span id="sumA">117</span><small>约</small></div><div class="d">5 单中仅需店 1/2/3 + 洞洞板，加外壳打印另计</div></div>
+  <div class="card b"><div class="k">方案 B · 完整手持（M1+M2）</div><div class="v">¥<span id="sumB">279</span><small>约</small></div><div class="d">含音频件、2×18650、充电板、3D 打印壳</div></div>
+  <div class="card c"><div class="k">方案 C · B + 4G</div><div class="v">¥<span id="sumC">349</span><small>约</small></div><div class="d">Air780E 开发板 + 流量卡（月租约 ¥15）</div></div>
+</div>
+
+<div class="toggles">
+  <label><input type="checkbox" id="g-m1" checked disabled> M1 必需（固定）</label>
+  <label><input type="checkbox" id="g-m2" checked> M2 音频</label>
+  <label><input type="checkbox" id="g-pwr" checked> 电源</label>
+  <label><input type="checkbox" id="g-case" checked> 外壳结构</label>
+  <label><input type="checkbox" id="g-lte"> 4G 联网</label>
+</div>
+
+<!-- ===================== 店铺 1 ===================== -->
+<div class="shop">
+  <div class="shop-h">
+    <span class="no">1</span>
+    <span class="name">ESP32 开发板 / 模组店</span>
+    <span class="hint">关键词「ESP32 WROVER 开发板」→ 选销量 500+ 的模块专营店，可顺带买音频小模块</span>
+    <span class="tot">¥<span id="shop1">—</span></span>
+  </div>
+  <table>
+    <thead><tr><th>物料 / 具体型号</th><th class="r">数量</th><th class="r">单价</th><th class="r">小计</th><th>阶段</th><th>关键规格（拍错必退）</th></tr></thead>
+    <tbody>
+      <tr data-g="m1" data-p="55"><td>ESP32-WROVER-IE 开发板<br><span class="kw">ESP32-WROVER-IE 8MB PSRAM 开发板</span></td><td class="r">1</td><td class="r">¥55</td><td class="r">¥55</td><td><span class="phase p-m1">M1</span></td><td class="spec">选 <b>WROVER-IE / 8MB PSRAM</b> 版本、双排 30/38 针焊好排针。¥38–55 区间（乐鑫模组裸模块 ¥19，不焊底板不能用）。<b>不要买成 WROOM-32</b>（无 PSRAM，M2 会吃紧）；不要 ESP32-S3（引脚不兼容现有固件）。</td></tr>
+      <tr data-g="m2" data-p="12"><td>MAX9814 自动增益麦克风模块<br><span class="kw">MAX9814 麦克风放大器模块</span></td><td class="r">1</td><td class="r">¥12</td><td class="r">¥12</td><td><span class="phase p-m2">M2</span></td><td class="spec">带 AGC，模拟输出接 ESP32 ADC；比 INMP441 省 I2S 引脚。</td></tr>
+      <tr data-g="m2" data-p="14"><td>PCM5102A I2S DAC 模块<br><span class="kw">PCM5102A I2S 解码模块 CJMCU-5102</span></td><td class="r">1</td><td class="r">¥14</td><td class="r">¥14</td><td><span class="phase p-m2">M2</span></td><td class="spec">黑色 CJMCU-5102 类板，3.3V 供电，带 3.5mm 输出。</td></tr>
+      <tr data-g="m2" data-p="12"><td>PAM8403 功放 + 8Ω 2W 喇叭<br><span class="kw">PAM8403 功放模块 8R2W 小喇叭</span></td><td class="r">1套</td><td class="r">¥12</td><td class="r">¥12</td><td><span class="phase p-m2">M2</span></td><td class="spec">功放板约 ¥4 + 喇叭约 ¥4 + 线材 ¥4；也可只买功放板走耳机。</td></tr>
+      <tr data-g="lte" data-p="55" class="hide"><td>4G Cat.1 模组开发板<br><span class="kw">Air780E 开发板 Cat.1</span></td><td class="r">1</td><td class="r">¥55</td><td class="r">¥55</td><td><span class="phase p-opt">可选</span></td><td class="spec">Air780E 开发板（含天线 + Nano SIM 卡座 + UART 排针）。<b>建议 M2 稳定后再买</b>，先用手机热点。</td></tr>
+      <tr data-g="lte" data-p="15" class="hide"><td>物联网流量卡<br><span class="kw">Cat.1 物联卡 月租</span></td><td class="r">1</td><td class="r">¥15/月</td><td class="r">¥15</td><td><span class="phase p-opt">可选</span></td><td class="spec">按年或按月付，选支持 Air780E 的联通/移动物联卡。</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ===================== 店铺 2 ===================== -->
+<div class="shop">
+  <div class="shop-h">
+    <span class="no">2</span>
+    <span class="name">显示模块专营店</span>
+    <span class="hint">关键词「2.4寸 TFT ST7789 SPI 8针」；专营屏店能保证驱动 IC 一致</span>
+    <span class="tot">¥<span id="shop2">—</span></span>
+  </div>
+  <table>
+    <thead><tr><th>物料 / 具体型号</th><th class="r">数量</th><th class="r">单价</th><th class="r">小计</th><th>阶段</th><th>关键规格（拍错必退）</th></tr></thead>
+    <tbody>
+      <tr data-g="m1" data-p="30"><td>ST7789 2.4 寸 TFT 模块<br><span class="kw">2.4寸 TFT SPI 240x320 ST7789V 8针 焊排针</span></td><td class="r">1</td><td class="r">¥30</td><td class="r">¥30</td><td><span class="phase p-m1">M1</span></td><td class="spec">要 <b>ST7789V 驱动</b>、<b>SPI 8 针</b>（GND VCC SCL SDA RES DC CS BLK）、<b>320×240 横屏</b>、<b>焊好排针</b>。PCB 约 77×42mm。¥25–35；不要买 ILI9341 驱动、不要 14 针并口版、不要带触摸的（多出触摸排线但 SPI 口未引出）。</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ===================== 店铺 3 ===================== -->
+<div class="shop">
+  <div class="shop-h">
+    <span class="no">3</span>
+    <span class="name">电子元件 / 接插件店（一家齐）</span>
+    <span class="hint">搜「旋转编码器 EC11」「轻触按键 6×6」「洞洞板 5×7」「杜邦线 母对母」「对讲机手咪」基本在同一家电子元件店</span>
+    <span class="tot">¥<span id="shop3">—</span></span>
+  </div>
+  <table>
+    <thead><tr><th>物料 / 具体型号</th><th class="r">数量</th><th class="r">单价</th><th class="r">小计</th><th>阶段</th><th>关键规格（拍错必退）</th></tr></thead>
+    <tbody>
+      <tr data-g="m1" data-p="7"><td>EC11 旋转编码器（带按压）<br><span class="kw">EC11 旋转编码器 带开关 轴长15mm</span></td><td class="r">1</td><td class="r">¥7</td><td class="r">¥7</td><td><span class="phase p-m1">M1</span></td><td class="spec">带独立按压开关（5 脚：A B C + 开关 2 脚）、20 脉冲 20 定位、轴长 15mm；顺带买 <b>EC11 旋钮帽 Ø18×13</b>（约 ¥2，或用外壳打印件）。</td></tr>
+      <tr data-g="m1" data-p="3"><td>6×6×8 轻触按键（带帽）<br><span class="kw">6x6 轻触按键 带帽 10只装</span></td><td class="r">10只</td><td class="r">¥3</td><td class="r">¥3</td><td><span class="phase p-m1">M1</span></td><td class="spec">直插·带 6mm 圆帽；用 6 只备 4 只。不需要板上电阻。</td></tr>
+      <tr data-g="m1" data-p="12"><td>洞洞板 + 排针排母 + 杜邦线<br><span class="kw">洞洞板 5x7cm + 2.54排针排母套装 + 杜邦线 20cm</span></td><td class="r">1套</td><td class="r">¥12</td><td class="r">¥12</td><td><span class="phase p-m1">M1</span></td><td class="spec">洞洞板 2 片（5×7 或 7×9）、母对母/公对母 40P 各 1 排、排针排母若干；线选 24AWG 硅胶线更耐弯。</td></tr>
+      <tr data-g="m2" data-p="30"><td>对讲机手咪（含驻极麦 + PTT）<br><span class="kw">对讲机手咪 K头 建伍通用 带PTT</span></td><td class="r">1</td><td class="r">¥30</td><td class="r">¥30</td><td><span class="phase p-m2">M2</span></td><td class="spec">选 <b>K 头/建伍两针</b> 通用手咪（内部就是 PTT 开关 + 驻极麦，好拆线）；回去剪掉插头改接 GPIO19。¥22–35。</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ===================== 店铺 4 ===================== -->
+<div class="shop">
+  <div class="shop-h">
+    <span class="no">4</span>
+    <span class="name">电池 / 电源模块店</span>
+    <span class="hint">一家卖齐 18650、电池盒、IP5306 充放电板；搜索时优先「带保护板」「足容」</span>
+    <span class="tot">¥<span id="shop4">—</span></span>
+  </div>
+  <table>
+    <thead><tr><th>物料 / 具体型号</th><th class="r">数量</th><th class="r">单价</th><th class="r">小计</th><th>阶段</th><th>关键规格（拍错必退）</th></tr></thead>
+    <tbody>
+      <tr data-g="pwr" data-p="24"><td>18650 锂电 3000mAh<br><span class="kw">18650 锂电池 3000mAh 带保护板 平头</span></td><td class="r">2</td><td class="r">¥12</td><td class="r">¥24</td><td><span class="phase p-opt">可选</span></td><td class="spec">正品足容（松下/亿纬/三星），带保护板；¥10–15/节，太便宜的标 5000mAh 是虚标。</td></tr>
+      <tr data-g="pwr" data-p="6"><td>18650 双节电池盒（串联）<br><span class="kw">18650 双节电池盒 带线 串联</span></td><td class="r">1</td><td class="r">¥6</td><td class="r">¥6</td><td><span class="phase p-opt">可选</span></td><td class="spec">2 节串联 7.4V 输出；带引线或焊片均可。</td></tr>
+      <tr data-g="pwr" data-p="12"><td>IP5306 充放电一体板<br><span class="kw">IP5306 充放电模块 5V 2A 升压</span></td><td class="r">1</td><td class="r">¥12</td><td class="r">¥12</td><td><span class="phase p-opt">可选</span></td><td class="spec">Type-C 充电输入 + 5V/2A 升压输出，接 ESP32 VIN；带电量指示的版本更贵但直观。</td></tr>
+      <tr data-g="pwr" data-p="5"><td>拨动开关 + 导线/热缩管<br><span class="kw">SS12D00 拨动开关 导线 热缩管</span></td><td class="r">1套</td><td class="r">¥5</td><td class="r">¥5</td><td><span class="phase p-opt">可选</span></td><td class="spec">船型或 SS12D00 小拨动开关串在电池与 IP5306 之间。</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ===================== 店铺 5 ===================== -->
+<div class="shop">
+  <div class="shop-h">
+    <span class="no">5</span>
+    <span class="name">3D 打印服务 / 结构杂项</span>
+    <span class="hint">淘宝搜「3D打印代打 PLA」选本地或包邮店，把 enclosure/stl 三个文件直接发过去</span>
+    <span class="tot">¥<span id="shop5">—</span></span>
+  </div>
+  <table>
+    <thead><tr><th>物料 / 具体型号</th><th class="r">数量</th><th class="r">单价</th><th class="r">小计</th><th>阶段</th><th>关键规格（拍错必退）</th></tr></thead>
+    <tbody>
+      <tr data-g="case" data-p="35"><td>3D 打印外壳（PLA/PETG）<br><span class="kw">3D打印代打 PLA 黑色 包邮</span></td><td class="r">1套</td><td class="r">¥35</td><td class="r">¥35</td><td><span class="phase p-opt">可选</span></td><td class="spec">发 <code>front_shell.stl</code> <code>back_shell.stl</code> <code>knob.stl</code>；要求 0.2mm 层高、3 圈壁、15–20% 填充、无支撑、黑色或深灰 PLA。自带打印机则 0 元，耗材 40–50g 约 ¥3。</td></tr>
+      <tr data-g="case" data-p="8"><td>M3×12 自攻螺丝 + 铜柱套装<br><span class="kw">M3自攻螺丝 M3x12 铜柱套装</span></td><td class="r">1套</td><td class="r">¥8</td><td class="r">¥8</td><td><span class="phase p-opt">可选</span></td><td class="spec">M3×12 自攻螺丝 4 颗（多买备件）+ M2/M3 铜柱若干 + 热熔螺母；也要 4 条泡棉胶固定屏幕。</td></tr>
+      <tr data-g="case" data-p="4"><td>泡棉胶 / 硅胶防滑垫<br><span class="kw">3M 泡棉双面胶 2mm 防滑脚垫</span></td><td class="r">1套</td><td class="r">¥4</td><td class="r">¥4</td><td><span class="phase p-opt">可选</span></td><td class="spec">固定 TFT 模块和 ESP32（托柱 + 泡棉），底部防滑。</td></tr>
+      <tr data-g="m1" data-p="10"><td>USB Type-C 数据线<br><span class="kw">Type-C 数据线 支持数据传输</span></td><td class="r">1</td><td class="r">¥10</td><td class="r">¥10</td><td><span class="phase p-m1">M1</span></td><td class="spec">必须支持数据通信（非纯充电线），烧录与串口日志用；家里有可省。</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="note" style="color:var(--muted);font-size:12.5px;margin-top:6px">合计：<b style="color:var(--txt)">¥<span id="grand">—</span></b>（不含运费，多数单店满 ¥29–49 包邮）。</div>
+
+<h2>下单要点（防踩坑）</h2>
+<div class="cols">
+  <div class="box">
+    <h3>拍前必须核对的 5 项</h3>
+    <ol>
+      <li><b>ESP32</b>：WROVER-IE / 8MB PSRAM，不是 WROOM、不是 S3、不是 Mini 版（引脚不同）。</li>
+      <li><b>ST7789</b>：8 针 SPI + 驱动 IC ST7789V + 焊好排针；收到先看背面丝印。</li>
+      <li><b>EC11</b>：一定要“带按压开关 5 脚”型号，只有 3 脚的不能做确认键。</li>
+      <li><b>电池</b>：18650 带保护板、足容；两节串联 7.4V。</li>
+      <li><b>手咪</b>：K 头/建伍两针通用款，拆开能直接拿到 PTT 与驻极麦两根线。</li>
+    </ol>
+  </div>
+  <div class="box">
+    <h3>省单/省钱建议</h3>
+    <ul>
+      <li>只做 M1 验证：只下 <b>店 1（ESP32）+ 店 2（屏）+ 店 3（编码器/按键/洞洞板/线）</b>，约 ¥<b>117</b>；外壳先用杜邦线裸板，3D 壳等 M2 定稿后再打。</li>
+      <li>M2 的音频件和 4G 模组建议先不拍，等 M2 固件验证解码/编码引脚后一次买齐。</li>
+      <li>店 3 通常能一单买完所有小件，运费只付一次；凑单到 ¥49 免邮。</li>
+      <li>外壳自打比代打省 ¥30+，若你有打印机直接跳过店 5 的打印项。</li>
+    </ul>
+  </div>
+</div>
+
+<div class="tip"><b>本清单与配套文档的对应关系：</b>型号/孔位与 <code>N7500-ESP32机头-硬件清单与接线图.html</code>、<code>N7500-ESP32机头-外壳设计图.html</code> 完全一致；ESP32 与 TFT 的排针位置决定外壳沉台，<b>先收到实物核对尺寸再打印外壳</b>最稳妥。</div>
+
+<footer>N7500 ESP32 机头 · 淘宝采购清单（5 店）· 2026-12-22 · 单文件零依赖，可直接双击打开或打印。</footer>
+</div>
+
+<script>
+const SHOP_COUNT = 5;
+const priceCells = {}; // shop -> rows
+
+function calc(){
+  const groupOn = {m1:true, m2:document.getElementById('g-m2').checked,
+                   pwr:document.getElementById('g-pwr').checked,
+                   case:document.getElementById('g-case').checked,
+                   lte:document.getElementById('g-lte').checked};
+
+  const shops = document.querySelectorAll('.shop');
+  let grand = 0;
+  const subtotal = {};
+  shops.forEach((shop, idx) => {
+    let tot = 0;
+    shop.querySelectorAll('tbody tr').forEach(tr => {
+      const g = tr.dataset.g;
+      const price = parseFloat(tr.dataset.p);
+      const on = !!groupOn[g];
+      tr.classList.toggle('hidden', !on);
+      if(on) tot += price;
+    });
+    subtotal['s'+(idx+1)] = tot;
+    document.getElementById('shop'+(idx+1)).textContent = tot.toFixed(0);
+    grand += tot;
+  });
+
+  // 方案卡片
+  const m1 = subtotal.s1 ? null : null; // placeholder
+  let mA = 0, mB = 0, mC = 0;
+  // 按 group 重算
+  const allRows = [];
+  shops.forEach((shop, idx) => shop.querySelectorAll('tbody tr').forEach(tr => allRows.push({shop:idx+1, g:tr.dataset.g, p:parseFloat(tr.dataset.p)})));
+  const gsum = {m1:0,m2:0,pwr:0,case:0,lte:0};
+  allRows.forEach(r => gsum[r.g] += r.p);
+  mA = gsum.m1;
+  mB = gsum.m1 + gsum.m2 + gsum.pwr + gsum.case;
+  mC = mB + gsum.lte;
+  document.getElementById('sumA').textContent = mA.toFixed(0);
+  document.getElementById('sumB').textContent = mB.toFixed(0);
+  document.getElementById('sumC').textContent = mC.toFixed(0);
+  document.getElementById('grand').textContent = grand.toFixed(0);
+}
+
+['g-m2','g-pwr','g-case','g-lte'].forEach(id => document.getElementById(id).addEventListener('change', calc));
+calc();
+</script>
+</body>
+</html>

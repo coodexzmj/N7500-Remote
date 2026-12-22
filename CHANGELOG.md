@@ -2,6 +2,27 @@
 
 本项目从 `0.2.0-n1` 基线继续迭代。每个阶段使用独立小版本，便于本地回退和后续统一上传。
 
+## 0.5.12-n10 · 公网登录去掉强制隧道密钥（2026-12-22）
+
+- N1 `.env` 清空 `TUNNEL_KEY`：公网浏览器只需用用户名密码登录，不再要求填边缘密钥；IP 登录限流（8 次/60s）+ 全局 20 次/60s + HTTPS Secure cookie 仍在。需要恢复二次验证时重新写入 `TUNNEL_KEY` 即可。
+- `static/index.html`：隧道密钥输入框改为可选，默认留空。
+
+## 0.5.12-n9 · 公网网页登录（浏览器带隧道密钥）（2026-12-22）
+
+- `static/index.html`：登录表单新增「隧道密钥（公网访问时填写）」输入框，密钥保存在 localStorage，登录请求带 `X-Tunnel-Key`；内网 / Tailscale 访问留空即可。
+
+## 0.5.12-n8 · 公网隧道与分层防护（2026-12-22）
+
+- `app.py`：新增 `TUNNEL_KEY` 公网边缘密钥（仅对带公网 `X-Forwarded-For` 的 `/login` 强制 `X-Tunnel-Key`，tailnet/LAN 不受影响）；HTTPS 请求自动给 session cookie 加 `Secure`；按源 IP 登录限流（8 次/60s）+ 全局 20 次/60s；登录失败与限流审计日志带源 IP。
+- `tailscale_manager.py`：新增 Funnel 状态采集与 `set_funnel()`，只映射 Web 服务 HTTPS，不做 TCP 转发；默认关闭，手动开启。
+- `app.py`：新增 owner 专用 `POST /api/tailscale/funnel`，用于开启/关闭公网入口。
+
+## 0.5.12-n7 · 录音容量翻倍与 PTT 上行拥塞保活（2026-12-22）
+
+- `audio.py`：`Recorder` 默认 `max_files` 2000 → 4000，字节配额仍为 200MB。N1 实测原 2000 条录音仅 25MB（含元数据 38MB），翻倍后约 76MB，远低于配额；prune 仍在 `asyncio.to_thread` 内 5s 节流执行，不进音频路径。
+- `app.py` / `index.html` / `simulator.html`：新增 WS 命令 `ptt_keepalive`。客户端因 `ws.bufferedAmount > 12KB` 跳帧时每 200ms 发一次轻量保活；服务器仅对当前 PTT owner 更新 `last_pcm`。修复上行偏慢时音频帧被跳过、服务器 1s 无音频误判「超过 1 秒没有收到麦克风音频」并结束发射的问题。
+- 测试 179 项全过（新增 PTT 保活单测）。
+
 ## 0.5.12-n6 · IGATE 上传（APRS-IS，原版 HT 路径）（2026-12-20）
 
 - 新增 `server/igate.py`：把本地 AFSK 解码出的 APRS 帧重组为 TNC2 帧（追加 `qAR,<呼号>`），

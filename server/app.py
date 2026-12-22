@@ -11,6 +11,7 @@ import asyncio
 import contextlib
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import math
@@ -37,7 +38,7 @@ from auth import (UserStore, Sessions, permissions_of, valid_name, valid_passwor
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.12-n6'
+SERVER_VERSION = '0.5.12-n10'
 # 松开 PTT 后电台切回接收的瞬间，扬声器会出一段满幅静噪/切换爆音（实测约 0.11–0.14 s，
 # 被录成独立的 rx 短片）。丢弃这个窗口内的接收音频，监听与录音都不再出现「尾音」。
 RX_TAIL_GUARD = 0.35
@@ -1209,6 +1210,11 @@ class Radio:
             await self.send(2, audio_data(encoded[start:start+240]))
         self.record('tx', pcm)
 
+    def touch_ptt(self, owner):
+        """Keep PTT alive when the client skips audio frames under uplink backpressure."""
+        if owner is self.owner:
+            self.last_pcm = time.monotonic()
+
     async def watchdog(self):
         while True:
             await asyncio.sleep(.2)
@@ -1254,7 +1260,12 @@ class Radio:
         await self.stop_ptt()
 
 
-def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled=None, secure_cookie=None, env_file=None, tailscale_manager=None, lan_url=None):
+TAILNET_NET = ipaddress.ip_network('100.64.0.0/10')
+
+
+def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled=None,
+               secure_cookie=None, env_file=None, tailscale_manager=None, lan_url=None,
+               tunnel_key=None):
     gateway_token = gateway_token or os.environ.get('GATEWAY_TOKEN', '')
     control_token = control_token or os.environ.get('CONTROL_TOKEN', '')
     if not valid_gateway_token(gateway_token) or not valid_token(control_token) or any(t.startswith('REPLACE_') for t in (gateway_token, control_token)):
@@ -1263,6 +1274,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         tx_enabled = os.environ.get('TX_ENABLED', 'true').lower() == 'true'
     if secure_cookie is None:
         secure_cookie = os.environ.get('SECURE_COOKIE', 'true').lower() == 'true'
+    if tunnel_key is None:
+        tunnel_key = os.environ.get('TUNNEL_KEY', '').strip()
     env_path = Path(env_file or os.environ.get('ENV_FILE', '/opt/n7500/.env'))
     lan_url = lan_url if lan_url is not None else os.environ.get('LAN_URL', '').strip()
     server_started = time.monotonic()
@@ -1290,12 +1303,46 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     users.ensure_owner(owner_name, owner_password)
     LOG.info('账号库就绪：%s 个账号，owner=%s', len(users.listing()), users.owner()['name'] if users.owner() else '无')
     attempts = []
+    attempt_ips = {}
     settings_lock = asyncio.Lock()
 
     def origin(request):
         supplied = request.headers.get('Origin', '')
         if not supplied or urlsplit(supplied).netloc != request.host:
             raise web.HTTPForbidden(text='Origin mismatch')
+
+    def client_ip(request):
+        forwarded = request.headers.get('X-Forwarded-For', '')
+        if forwarded:
+            return forwarded.split(',')[0].strip()
+        return request.remote or ''
+
+    def public_tunnel_request(request):
+        """Tailscale Funnel/Serve 代理的 HTTPS 入口；直连 tailnet/LAN 不带这些头。
+
+        Funnel 的 X-Forwarded-For 是 100.64/10 映射地址而非真实公网 IP，
+        因此用 X-Forwarded-Proto + X-Forwarded-Host 判定代理入口。
+        """
+        if (request.headers.get('X-Forwarded-Proto', '').lower() == 'https'
+                and request.headers.get('X-Forwarded-Host')):
+            return True
+        forwarded = request.headers.get('X-Forwarded-For', '')
+        if not forwarded:
+            return False
+        try:
+            ip = ipaddress.ip_address(forwarded.split(',')[0].strip())
+        except ValueError:
+            return True
+        return ip.version == TAILNET_NET.version and ip not in TAILNET_NET
+
+    def tunnel_guard(request):
+        """公网入口的共享密钥：即使密码泄露，没有边缘密钥也无法发起登录。"""
+        if not tunnel_key or not public_tunnel_request(request):
+            return
+        supplied = request.headers.get('X-Tunnel-Key', '')
+        if not hmac.compare_digest(supplied, tunnel_key):
+            LOG.warning('公网隧道边缘密钥拒绝：src=%s', client_ip(request))
+            raise web.HTTPUnauthorized(text='隧道访问密钥不正确')
 
     def session_of(request):
         return sessions.get(request.cookies.get('session', ''))
@@ -1331,16 +1378,24 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
 
     async def login(request):
         origin(request)
+        tunnel_guard(request)
         now = time.monotonic()
         attempts[:] = [t for t in attempts if now-t < 60]
-        if len(attempts) >= 20:
+        peer = client_ip(request)
+        attempt_ips[peer] = [t for t in attempt_ips.get(peer, ()) if now-t < 60]
+        if len(attempts) >= 20 or len(attempt_ips[peer]) >= 8:
+            LOG.warning('登录限流：src=%s', peer)
             raise web.HTTPTooManyRequests(text='请稍后重试')
         attempts.append(now)
+        attempt_ips[peer].append(now)
+        if len(attempt_ips) > 512:
+            attempt_ips.clear()
         data = await read_json(request)
         # 旧版 / APK 只有控制密钥：等价于 owner 登录，保持向后兼容。
         if 'token' in data and 'username' not in data and 'password' not in data:
             supplied = str(data.get('token', ''))
             if not hmac.compare_digest(hashlib.sha256(supplied.encode()).digest(), hashlib.sha256(control_token.encode()).digest()):
+                LOG.warning('控制密钥登录失败：src=%s', peer)
                 raise web.HTTPUnauthorized(text='控制密钥不正确')
             owner = users.owner()
             if owner is None:
@@ -1353,12 +1408,14 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                 raise web.HTTPBadRequest(text='请输入用户名和密码')
             user = users.authenticate(name, password)
             if user is None:
+                LOG.warning('用户名密码登录失败：user=%s src=%s', name[:24], peer)
                 raise web.HTTPUnauthorized(text='用户名或密码不正确，或该账号已被停用')
         token = sessions.open(user)
-        LOG.info('登录成功：%s（%s）', user['name'], user.get('role'))
+        LOG.info('登录成功：%s（%s）src=%s', user['name'], user.get('role'), peer)
         response = web.json_response({'ok': True, **identify({'user': user['name'], 'role': user.get('role', 'user'),
                                                              'perms': {k: bool(user.get(k)) for k in PERMISSION_LABELS}})})
-        response.set_cookie('session', token, secure=secure_cookie, httponly=True, samesite='Strict', max_age=SESSION_TTL)
+        secure = secure_cookie or request.headers.get('X-Forwarded-Proto', '').lower() == 'https'
+        response.set_cookie('session', token, secure=secure, httponly=True, samesite='Strict', max_age=SESSION_TTL)
         response.headers['Cache-Control'] = 'no-store'
         return response
 
@@ -2031,6 +2088,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                 # The browser performing this update stays signed in; all older sessions end.
                 sessions.close_others(current_session)
                 attempts.clear()
+                attempt_ips.clear()
         if changed:
             LOG.info('Control token updated from the authenticated console')
         return web.json_response({
@@ -2062,6 +2120,24 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         except Exception as exc:
             raise web.HTTPBadGateway(text=str(exc))
         LOG.info('Tailscale Serve enabled: %s', state.get('serve_url', ''))
+        return web.json_response({'ok': True, 'tailscale': state},
+                                 headers={'Cache-Control': 'no-store'})
+
+    async def tailscale_funnel(request):
+        origin(request)
+        require(request)
+        try:
+            data = await read_json(request)
+            enabled = data.get('enabled')
+            if not isinstance(enabled, bool):
+                raise web.HTTPBadRequest(text='请明确指定 enabled 为 true 或 false')
+            state = await tailscale.set_funnel(enabled)
+        except web.HTTPException:
+            raise
+        except Exception as exc:
+            raise web.HTTPBadGateway(text=str(exc))
+        LOG.info('Tailscale Funnel 开关操作：enabled=%s by=%s', enabled,
+                 (session_of(request) or {}).get('name', '?'))
         return web.json_response({'ok': True, 'tailscale': state},
                                  headers={'Cache-Control': 'no-store'})
 
@@ -2151,6 +2227,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             await radio.start_ptt(ws)
                         elif action == 'ptt_stop':
                             await radio.stop_ptt(ws)
+                        elif action == 'ptt_keepalive':
+                            radio.touch_ptt(ws)
                         elif action == 'ping':
                             await ws.send_json(dict(type='pong',sent=data.get('sent')))
                         elif action in ('tune','select','select_tx_channel','select_rx_channel','set_watch_channel',
@@ -2669,6 +2747,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app.router.add_post('/api/settings/control-token', update_control_token)
     app.router.add_post('/api/tailscale/login', tailscale_login)
     app.router.add_post('/api/tailscale/serve', tailscale_serve)
+    app.router.add_post('/api/tailscale/funnel', tailscale_funnel)
     app.router.add_get('/gateway', gateway)
     app.router.add_get('/control', control)
     app.router.add_get('/audio',audio_stream)
