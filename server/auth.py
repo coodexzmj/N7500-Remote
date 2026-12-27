@@ -8,7 +8,8 @@ N1 是单机设备，账号库就是一个 JSON 文件（默认 ``data/users.jso
 ``ptt``       发射（网页里的 PTT / SSTV 上行）
 ``settings``  电台设置（信道写入、功率、亚音、禁噪、双守候、APRS 守候、诊断）
 
-``owner`` 角色恒有全部权限，并且独占账号管理与密钥管理。
+``owner`` 与 ``admin``（管理员）角色恒有全部权限；owner 额外保留密钥等系统级管理，
+``admin`` 可进入「账号与权限」管理普通账号。
 """
 
 import hashlib
@@ -26,6 +27,7 @@ MIN_PASSWORD = 6
 MAX_PASSWORD = 64
 NAME_RE = re.compile(r'^[A-Za-z0-9_.\-\u4e00-\u9fa5]{2,24}$')
 PERMISSIONS = ('ptt', 'settings')
+ADMIN_ROLES = ('owner', 'admin')
 PERMISSION_LABELS = {'ptt': '发射（PTT）', 'settings': '电台设置'}
 SESSION_TTL = 12 * 3600
 
@@ -180,11 +182,11 @@ class UserStore:
             user = self.find(name)
             if user is None:
                 raise KeyError('用户不存在')
-            if user.get('role') == 'owner':
+            if user.get('role') in ADMIN_ROLES:
                 if disabled:
-                    raise ValueError('不能禁用 owner 账号')
+                    raise ValueError('不能禁用管理员账号')
                 if ptt is False or settings is False:
-                    raise ValueError('owner 账号始终拥有全部权限')
+                    raise ValueError('管理员账号始终拥有全部权限')
             if ptt is not None:
                 user['ptt'] = bool(ptt)
             if settings is not None:
@@ -203,8 +205,8 @@ class UserStore:
             user = self.find(name)
             if user is None:
                 raise KeyError('用户不存在')
-            if user.get('role') == 'owner':
-                raise ValueError('不能删除 owner 账号')
+            if user.get('role') in ADMIN_ROLES:
+                raise ValueError('不能删除管理员账号')
             self.users = [u for u in self.users if u is not user]
             self._save()
             return _public(user)
@@ -261,6 +263,6 @@ def permissions_of(record):
     """Session record -> {'ptt': bool, 'settings': bool}."""
     if not record:
         return {key: False for key in PERMISSIONS}
-    if record.get('role') == 'owner':
+    if record.get('role') in ADMIN_ROLES:
         return {key: True for key in PERMISSIONS}
     return {key: bool(record.get('perms', {}).get(key)) for key in PERMISSIONS}

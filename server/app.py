@@ -681,7 +681,7 @@ class Radio:
         return round(value, 6)
 
     async def tune(self, channel_id, rx, tx, power=UNSET, rx_sub_audio=UNSET,
-                   tx_sub_audio=UNSET, name=UNSET, region=UNSET):
+                   tx_sub_audio=UNSET, name=UNSET, region=UNSET, switch=True):
         async with self.operation_lock:
             if not self.ready or self.owner is not None or self.status.get('is_in_tx'):
                 raise RuntimeError('请等待电台就绪并结束发射')
@@ -724,9 +724,68 @@ class Radio:
                 raise RuntimeError('写入后读回信道名不一致，请检查电台')
             if region is not UNSET:
                 self.set_region(channel_id, region)
-            # Switch the line the operator will actually transmit on, not always A.
-            await self._select_tx_slot(channel_id)
+            if switch:
+                # Switch the line the operator will actually transmit on, not always A.
+                await self._select_tx_slot(channel_id)
             await self.broadcast(self.snapshot())
+
+    async def move_channel(self, source, target):
+        """Exchange two channel blocks (and their region labels) with read-back verification."""
+        async with self.operation_lock:
+            count = int(self.info.get('channel_count', 0))
+            for cid in (source, target):
+                if type(cid) is not int or not 0 <= cid < count:
+                    raise ValueError('信道编号无效')
+            if source == target:
+                raise ValueError('源信道和目标信道不能相同')
+            if not self.ready or self.owner is not None or self.status.get('is_in_tx'):
+                raise RuntimeError('请等待电台就绪并结束发射')
+            _, raw_src = await self.read_channel(source)
+            _, raw_dst = await self.read_channel(target)
+            if len(raw_src) != len(raw_dst):
+                raise RuntimeError('两个信道的数据块长度不一致，不能交换')
+            src_ch, dst_ch = decode_channel(raw_src), decode_channel(raw_dst)
+            if src_ch.fixed_freq or dst_ch.fixed_freq:
+                raise ValueError('锁定频率的信道不能移动或交换')
+            if src_ch.fixed_tx_power or dst_ch.fixed_tx_power:
+                raise ValueError('锁定发射功率的信道不能移动或交换')
+            self.status = status_dict(await self.rpc(20))
+            if self.owner is not None or self.status.get('is_in_tx'):
+                raise RuntimeError('电台正在发射，请松开 PTT 后再移动信道')
+
+            def retag(raw, channel_id):
+                result = bytearray(raw)
+                result[0] = channel_id
+                return bytes(result)
+
+            ts = time.time()
+            for cid, raw in ((source, raw_dst), (target, raw_src)):
+                backup = dict(channel_id=cid, payload_hex=raw.hex(), time=ts,
+                              action='move_channel', source=source, target=target)
+                (self.backups / f'{time.time_ns()}-move-ch{cid}.json').write_text(
+                    json.dumps(backup), encoding='utf-8')
+            try:
+                await self.rpc(14, retag(raw_dst, source))
+                await self.rpc(14, retag(raw_src, target))
+                actual_src, _ = await self.read_channel(source)
+                actual_dst, _ = await self.read_channel(target)
+                for cid, actual, expected in ((source, actual_src, dst_ch), (target, actual_dst, src_ch)):
+                    if (actual.name_str != expected.name_str
+                            or abs(actual.rx_freq - expected.rx_freq) > .000001
+                            or abs(actual.tx_freq - expected.tx_freq) > .000001):
+                        raise RuntimeError(f'移动后第 {cid+1} 信道读回不一致，请检查电台')
+            except Exception:
+                try:
+                    await self.rpc(14, retag(raw_src, source))
+                    await self.read_channel(source)
+                except Exception:
+                    LOG.exception('移动信道失败后恢复源信道失败；原始数据已备份')
+                raise
+            src_region, dst_region = self.regions.get(str(source), ''), self.regions.get(str(target), '')
+            self.set_region(source, dst_region)
+            self.set_region(target, src_region)
+            await self.broadcast(self.snapshot())
+            return dict(source=source, target=target)
 
     async def clear_channel(self, channel_id):
         async with self.operation_lock:
@@ -1354,13 +1413,20 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         return record
 
     def require(request, permission=None):
-        """登录 + 指定权限。permission=None 表示 owner 专用。"""
+        """登录 + 指定权限。permission=None 表示 owner 专用的系统级操作。"""
         record = authenticated(request)
         if permission is None and record.get('role') != 'owner':
             raise web.HTTPForbidden(text='只有 owner 账号可以执行该操作')
         if permission is not None and not permissions_of(record)[permission]:
             label = PERMISSION_LABELS.get(permission, permission)
             raise web.HTTPForbidden(text=f'当前账号没有「{label}」权限')
+        return record
+
+    def require_admin(request):
+        """管理员（owner / admin）专用：账号与权限管理。"""
+        record = authenticated(request)
+        if record.get('role') not in ('owner', 'admin'):
+            raise web.HTTPForbidden(text='只有管理员账号可以执行该操作')
         return record
 
     def identify(record):
@@ -1935,13 +2001,13 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         return ws
 
     async def list_users(request):
-        require(request)
+        require_admin(request)
         return web.json_response({'users': users.listing(), 'me': identify(authenticated(request))},
                                  headers={'Cache-Control': 'no-store'})
 
     async def create_user(request):
         origin(request)
-        require(request)
+        require_admin(request)
         data = await read_json(request)
         try:
             created = users.create(data.get('username', ''), data.get('password', ''),
@@ -1953,7 +2019,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
 
     async def update_user(request):
         origin(request)
-        record = require(request)
+        record = require_admin(request)
         name = request.match_info['name']
         data = await read_json(request)
         password = data.get('password')
@@ -1981,7 +2047,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
 
     async def delete_user(request):
         origin(request)
-        require(request)
+        require_admin(request)
         try:
             removed = users.delete(request.match_info['name'])
         except KeyError:
@@ -2233,11 +2299,18 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             await ws.send_json(dict(type='pong',sent=data.get('sent')))
                         elif action in ('tune','select','select_tx_channel','select_rx_channel','set_watch_channel',
                                         'power','clear_channel','dual_watch','select_tx_vfo','select_single_watch',
-                                        'region','squelch','tail_elim','aprs_watch'):
+                                        'region','squelch','tail_elim','aprs_watch','move_channel'):
                             if not rights['settings']:
                                 raise ValueError('当前账号没有电台设置权限，不能修改信道、功率或守候方式')
-                            channel_id=(data['channel'] if action not in ('dual_watch','select_tx_vfo','select_single_watch','squelch','tail_elim','aprs_watch')
-                                        else radio.active_channel())
+                            if action == 'move_channel':
+                                for key in ('source', 'target'):
+                                    if type(data.get(key)) is not int or not 0 <= data[key] < int(radio.info.get('channel_count', 0)):
+                                        raise ValueError('信道编号无效')
+                                if data['source'] == data['target']:
+                                    raise ValueError('源信道和目标信道不能相同')
+                            channel_id=(data['source'] if action == 'move_channel' else
+                                        (data['channel'] if action not in ('dual_watch','select_tx_vfo','select_single_watch','squelch','tail_elim','aprs_watch')
+                                         else radio.active_channel()))
                             operation=dict(id=secrets.token_hex(8), action=action,
                                            channel=channel_id, state='running', message='正在等待电台确认…')
                             radio.last_operation=operation
@@ -2248,6 +2321,10 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                     raise ValueError('删除设备信道需要明确确认')
                                 await radio.clear_channel(channel_id)
                                 result=f'第 {channel_id+1} 信道已从电台删除并读回确认为空；原始数据已备份'
+                            elif action=='move_channel':
+                                await radio.move_channel(data['source'], data['target'])
+                                result=(f'已将第 {data["source"]+1} 信道移动到第 {data["target"]+1} 信道'
+                                        '（原内容互换，回读验证通过，原始数据已备份）')
                             elif action=='power':
                                 await radio.set_power(channel_id,data['level'])
                                 label={'low':'低','medium':'中','high':'高'}[data['level']]
@@ -2323,8 +2400,12 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                     rx_sub_audio=data.get('rx_sub_audio', UNSET),
                                     tx_sub_audio=data.get('tx_sub_audio', UNSET),
                                     name=data.get('name', UNSET),
-                                    region=data.get('region', UNSET))
-                                result=f'已写入并切换到第 {channel_id+1} 信道（频率、名称、功率与亚音读回验证通过）'
+                                    region=data.get('region', UNSET),
+                                    switch=data.get('switch', True) is not False)
+                                switch_after=data.get('switch', True) is not False
+                                result=(f'已写入并切换到第 {channel_id+1} 信道（频率、名称、功率与亚音读回验证通过）'
+                                        if switch_after else
+                                        f'已修改第 {channel_id+1} 信道（频率、名称、功率与亚音读回验证通过，未切换当前信道）')
                             elif action=='select_tx_channel':
                                 await radio.select_tx_channel(channel_id)
                                 result=f'发射信道已手动切换到第 {channel_id+1} 信道，接收守候不受影响'

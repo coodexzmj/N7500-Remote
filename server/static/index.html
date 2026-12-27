@@ -34,6 +34,21 @@ if (location.pathname === '/demo' || location.pathname === '/simulator.html') {
     --shadow:0 22px 60px rgba(0,0,0,.5);--shadow-soft:0 10px 30px rgba(0,0,0,.35);
   --wx-chat-bg:#0b0b0c;--wx-head-bg:rgba(28,28,30,.94);--wx-bubble:#2c2c2e;--wx-bubble-self:#3eb575;--wx-self-text:#07200f;
 }
+.mic-spec-wrap{position:relative;border:1px solid var(--separator);border-radius:14px;background:var(--surface-2);overflow:hidden;padding:8px 8px 4px}
+#micSpectrum{display:block;width:100%;height:150px;border-radius:8px}
+.mic-spec-axis{position:relative;height:15px;font-size:10px;color:var(--tertiary)}
+.mic-spec-axis span{position:absolute;top:4px;transform:translateX(-50%);white-space:nowrap}
+.mic-spec-axis span:first-child{transform:none}
+.mic-spec-axis span:last-child{transform:translateX(-100%)}
+.mic-level-row{display:flex;align-items:center;gap:8px;margin-top:10px}
+.mic-level-label{font-size:12px;color:var(--secondary);flex:none}
+.mic-level-track{flex:1;height:8px;border-radius:99px;background:var(--surface-3);overflow:hidden}
+.mic-level-track span{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--green),var(--tint) 65%,var(--red));transition:width .06s linear}
+.mic-level-num{font-size:12px;font-variant-numeric:tabular-nums;min-width:78px;text-align:right;color:var(--secondary)}
+.mic-test-meta{display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-size:11.5px;color:var(--secondary)}
+.mic-test-actions{margin-top:10px}
+.mic-test-actions button{width:100%}
+html[data-mob="1"] #micSpectrum{height:170px}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{
@@ -123,7 +138,7 @@ a:hover{text-decoration:underline}
 .meter>div{height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,#30d158,#ffcc00,#ff9f0a);transition:width .24s ease}
 .hero-details{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:18px;font-size:12px;color:var(--tertiary)}
 .radio-error{margin:7px 0 0}
-.ptt-action-grid{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;align-items:stretch}
+.ptt-action-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:stretch}
 .ptt-main{min-width:0}
 .ptt-button{
   width:100%;min-height:94px;border-radius:20px;padding:16px;font-size:19px;font-weight:700;letter-spacing:-.01em;
@@ -301,6 +316,7 @@ a:hover{text-decoration:underline}
   border:1px solid var(--separator);border-radius:16px;background:var(--surface-2);
 }
 .recording-empty-icon{width:48px;height:48px;margin-bottom:12px;display:grid;place-items:center;border-radius:15px;background:var(--tint);color:#fff;font-size:17px;font-weight:800;box-shadow:0 7px 20px rgba(0,122,255,.20)}
+.recording-empty-icon svg{width:24px;height:24px}
 .recording-empty strong{font-size:14px;margin-bottom:5px}
 .recording-empty p{max-width:290px;margin:0;color:var(--secondary);font-size:11.5px;line-height:1.6}
 @media (max-width:620px){
@@ -333,6 +349,7 @@ a:hover{text-decoration:underline}
 .device-status-line>span{flex:0 0 auto;color:var(--secondary)}
 .device-status-line>strong{min-width:0;text-align:right;font-weight:600;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .device-address{margin-top:9px;padding-top:8px;border-top:1px solid var(--separator);font-size:10.5px;line-height:1.45;color:var(--tertiary);overflow-wrap:anywhere}
+.sub-tab[hidden]{display:none!important}
 .manage-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
 .manage-grid>.card{height:100%;padding:18px}
 .apk-manage-note{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid var(--separator);border-radius:15px;background:var(--surface-2)}
@@ -499,29 +516,16 @@ body::before{display:none}
 .live-meter-row.squelch-row{display:flex;align-items:center;gap:8px}
 .live-meter-row.squelch-row input[type=range]{flex:1;min-width:0;accent-color:var(--tint);height:22px}
 .live-meter-row.squelch-row strong{min-width:26px;text-align:right;font-size:11.5px}
-.ptt-mode{min-height:94px;min-width:56px;padding:6px 4px;border-radius:20px;border:1px solid var(--separator);
-  background:var(--surface-2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
-  font-size:11px;font-weight:650;color:var(--secondary)}
-.ptt-mode .ptt-mode-icon{font-size:22px;line-height:1}
-.ptt-send{min-width:64px;font-weight:700}
-.sstv-inline{display:grid;grid-template-columns:88px minmax(0,1fr);grid-template-rows:auto auto;gap:8px 10px;align-items:start}
-.sstv-thumb{grid-row:1/3;aspect-ratio:4/3;border:1px dashed var(--separator);border-radius:12px;background:var(--surface-2);
-  display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;text-align:center}
-.sstv-thumb img{width:100%;height:100%;object-fit:cover}
-.sstv-thumb-empty{font-size:10px;line-height:1.3;color:var(--secondary);padding:4px}
-.sstv-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:6px 8px;align-items:center;min-width:0}
-.sstv-stop{grid-column:1/-1;height:30px;font-size:11px;font-weight:650;border-radius:10px;
-  border:1px solid rgba(215,0,21,.45);background:rgba(215,0,21,.08);color:#d70015}
-.sstv-stop:disabled{border-color:var(--separator);background:var(--surface-2);color:var(--tertiary)}
-.sstv-controls select{min-width:0;font-size:11px;padding:0 8px;height:40px}
-#sstvSend{font-size:12px;min-width:84px;padding:0 10px;height:40px}
-.sstv-hint{margin:0;font-size:10px;line-height:1.35;color:var(--tertiary)}
 .aprs-map{height:240px;border-radius:14px;border:1px solid var(--separator);background:var(--surface-2);z-index:0}
 #igateCard .igate-status{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 4px;font-size:12px}
 #igateCard .igate-status span{white-space:nowrap}
 #igateCard .igate-pass{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-.aprs-switch-label{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:650;white-space:nowrap}
-.aprs-switch-label input{width:20px;height:20px;accent-color:var(--tint)}
+.aprs-switch-label{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:650;white-space:nowrap;cursor:pointer}
+.aprs-switch-label input,#htRemember{appearance:none;-webkit-appearance:none;width:42px;height:25px;border-radius:13px;background:var(--surface-3);position:relative;transition:background .18s;margin:0;cursor:pointer;flex:0 0 auto;vertical-align:middle}
+.aprs-switch-label input::after,#htRemember::after{content:"";position:absolute;top:2px;left:2px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .18s}
+.aprs-switch-label input:checked,#htRemember:checked{background:var(--green)}
+.aprs-switch-label input:checked::after,#htRemember:checked::after{transform:translateX(17px)}
+.aprs-switch-label input:disabled,#htRemember:disabled{opacity:.5}
 #aprsMapCard .leaflet-container{border-radius:13px}
 .app-tab{
   display:flex;align-items:center;justify-content:center;gap:6px;
@@ -577,8 +581,22 @@ body::before{display:none}
   font-weight:680;font-variant-numeric:tabular-nums;font-feature-settings:"tnum";
 }
 .freq small{font-size:13px;line-height:1.2;letter-spacing:0;font-weight:620;color:var(--secondary)}
-.live-toolbar{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
-.live-toolbar .secondary{min-height:38px;padding:8px 13px;font-size:12px}
+.live-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1fr);gap:8px;margin-top:8px}
+.live-toolbar .secondary{min-height:38px;padding:5px 10px;font-size:12px;border-radius:12px}
+.live-switch{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:38px;padding:5px 10px;border:1px solid var(--separator);border-radius:12px;background:var(--surface-2);cursor:pointer;user-select:none}
+.live-switch input{position:absolute;opacity:0;pointer-events:none}
+.live-switch-track{position:relative;width:34px;height:20px;flex:0 0 auto;border-radius:999px;background:var(--separator);transition:background .16s ease}
+.live-switch-track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .16s ease}
+.live-switch input:checked+.live-switch-track{background:var(--green)}
+.live-switch input:checked+.live-switch-track::after{transform:translateX(14px)}
+.live-switch #rxMute:checked+.live-switch-track,
+.live-switch input#rxMute:checked+.live-switch-track{background:var(--red)}
+.live-switch-label{display:block;max-width:100%;font-size:11.5px;font-weight:650;color:var(--label);letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live-switch input:disabled+.live-switch-track{opacity:.45}
+.live-switch input:disabled~.live-switch-label{opacity:.5}
+.live-switch:has(input:disabled){cursor:default}
+#tailElim{min-height:34px;padding:6px 12px;font-size:12px;white-space:nowrap}
+#tailElim.active{color:var(--green);border-color:var(--green)}
 .live-bg-switch{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:6px 10px;border:1px solid var(--separator);border-radius:10px;background:var(--surface-2);font-size:11.5px;font-weight:650;color:var(--label);cursor:pointer;white-space:nowrap}
 .live-bg-switch input{position:absolute;opacity:0;pointer-events:none}
 .live-bg-switch-track{position:relative;width:30px;height:18px;flex:0 0 auto;border-radius:999px;background:var(--separator);transition:background .16s ease}
@@ -604,7 +622,7 @@ body::before{display:none}
 .live-meter-row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:5px;font-size:9.5px;color:var(--secondary)}
 .live-meter-row strong{color:var(--label);font-size:10px;font-variant-numeric:tabular-nums}
 .live-channel .meter{height:5px;margin-top:3px;background:var(--surface-3)}
-.live-channel-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;margin-top:6px}
+.live-channel-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr) auto;gap:5px;margin-top:6px}
 .live-channel-actions select{min-width:0;width:100%;min-height:32px;font-size:10.5px;position:relative;z-index:2;touch-action:manipulation}
 .live-channel-actions .secondary{min-height:32px;padding:5px 8px;font-size:10.5px;white-space:nowrap}
 .live-channel.watch-active,.live-channel.primary-watch{
@@ -637,8 +655,8 @@ body::before{display:none}
 .live-channel.transmitting .live-channel-head span,
 .live-channel.transmitting .live-meter-row strong{color:#d70015}
 .live-channel.transmitting .live-role{font-weight:750}
-.live-pick{display:inline-flex;align-items:center;justify-content:center;min-width:26px;min-height:26px;margin:-5px -5px -5px 0;border-radius:8px;cursor:pointer;position:relative;z-index:2}
-.live-pick input{width:17px;height:17px;margin:0;accent-color:#d70015;cursor:pointer}
+.live-pick{display:inline-flex;align-items:center;justify-content:center;min-width:26px;min-height:26px;margin:-5px -5px -5px 0;border-radius:8px;pointer-events:none}
+.live-pick input{width:17px;height:17px;margin:0;accent-color:#d70015;pointer-events:none}
 .live-pick input:disabled{cursor:not-allowed;opacity:.55}
 .live-ptt-block{margin-top:10px}
 .ptt-states{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
@@ -646,7 +664,7 @@ body::before{display:none}
 @media (max-width:760px){
   .live-channel-grid{grid-template-columns:1fr}
   .live-frequency-grid{grid-template-columns:1fr 1fr}
-  .live-channel-actions{grid-template-columns:minmax(0,1fr) auto}
+  .live-channel-actions{grid-template-columns:minmax(0,1fr) minmax(0,3fr) auto}
   .live-channel-actions .secondary{width:auto}
 }
 .meter{height:7px;background:var(--surface-2)}
@@ -667,6 +685,30 @@ body::before{display:none}
 .secondary:hover:not(:disabled){background:var(--surface-3)}
 button:active:not(:disabled){transform:scale(.975)}
 select,.input,textarea{border-radius:13px;border-color:var(--separator);background:var(--surface-2);min-height:46px;padding:10px 12px;color:var(--label)}
+#channel{padding:20px 12px;min-height:66px;font-size:14px}
+.channel-picker-row{display:grid;grid-template-columns:1fr 3fr;gap:8px;align-items:stretch}
+.channel-move-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(106px,.28fr);gap:8px;align-items:center;margin-top:8px}
+.channel-move-row select{min-width:0;font-size:12px;padding:7px 8px}
+.channel-move-row button{white-space:nowrap;min-height:44px;padding:0 12px;font-size:12px}
+.channel-picker-row select{min-width:0}
+#channelRegionFilter{padding:20px 8px;min-height:66px;font-size:12px}
+#channelsSection .tune-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px!important}
+#channelsSection .tune-row button{min-width:0;width:100%}
+.sstv-tx-block{margin-top:16px;padding-top:14px;border-top:1px solid var(--separator)}
+.sstv-tx-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.sstv-tx-head strong{font-size:14px}
+.sstv-inline{display:grid;grid-template-columns:88px minmax(0,1fr);grid-template-rows:auto auto;gap:8px 10px;align-items:start}
+.sstv-thumb{grid-row:1/3;aspect-ratio:4/3;border:1px dashed var(--separator);border-radius:12px;background:var(--surface-2);
+  display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;text-align:center}
+.sstv-thumb img{width:100%;height:100%;object-fit:cover}
+.sstv-thumb-empty{font-size:10px;line-height:1.3;color:var(--secondary);padding:4px}
+.sstv-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:6px 8px;align-items:center;min-width:0}
+.sstv-stop{grid-column:1/-1;height:30px;font-size:11px;font-weight:650;border-radius:10px;
+  border:1px solid rgba(215,0,21,.45);background:rgba(215,0,21,.08);color:#d70015}
+.sstv-stop:disabled{border-color:var(--separator);background:var(--surface-2);color:var(--tertiary)}
+.sstv-controls select{min-width:0;font-size:11px;padding:0 8px;height:40px}
+#sstvSend{font-size:12px;min-width:84px;padding:0 10px;height:40px}
+.sstv-hint{margin:0;font-size:10px;line-height:1.35;color:var(--tertiary)}
 select:focus,.input:focus{outline:0;border-color:rgba(0,122,255,.5);box-shadow:0 0 0 4px rgba(0,122,255,.12)}
 .audio-controls{gap:14px}
 .audio-diagnostics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -767,13 +809,17 @@ dialog{border-radius:26px}
   .channels-panel .status-pill{min-height:20px;padding:2px 5px;font-size:8.5px}
   .channels-panel .field-label{margin:0;font-size:8.5px}
   .channels-panel select{min-height:31px;font-size:11px;padding:5px 7px}
-  .channels-panel .action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:0}
+  .channels-panel .action-row{display:flex;flex-wrap:wrap;gap:4px;margin:0}
+.channels-panel .action-row button{flex:1 1 0;min-width:0}
   .channels-panel .action-row button{min-height:29px;padding:5px 6px;font-size:10.5px;white-space:nowrap}
   .channels-panel .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:0;align-content:start}
   .channels-panel .field-group{min-width:0}
   .channels-panel .field-group.full-field{grid-column:auto}
   .channels-panel .field-group label{margin-bottom:2px;font-size:8.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .channels-panel .input,.channels-panel select{min-height:31px;font-size:11px;padding:5px 7px}
+  .channel-picker-row{gap:4px}
+  #channel{padding:10px 7px;min-height:48px;font-size:13px}
+  #channelRegionFilter{padding:10px 4px;min-height:48px;font-size:11px}
   .channels-panel .message{min-height:12px;margin:0;font-size:8.5px;line-height:1.25}
   .channels-panel #channelLockNote{margin:0;font-size:8.5px;line-height:1.25}
   .channels-panel #tune{margin-top:0;min-height:31px;padding:5px 8px;font-size:10.5px}
@@ -831,7 +877,7 @@ dialog{border-radius:26px}
 .live-status-line .status-pill>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .live-toolbar{margin-top:8px}
 .live-channel-grid{margin-top:8px}
-.ptt-action-grid{grid-template-columns:52px minmax(0,1fr)}
+.ptt-action-grid{grid-template-columns:minmax(0,1fr)}
 .tool-safety{font-size:9.5px;color:var(--secondary);white-space:nowrap}
 .monitor-controls{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(150px,.7fr) auto;gap:8px;align-items:end;margin:12px 0;padding:10px;border-radius:14px;background:var(--surface-2)}
 .monitor-switch{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
@@ -842,10 +888,8 @@ dialog{border-radius:26px}
 .channels-panel .fields{grid-template-columns:repeat(3,minmax(0,1fr))}
 .channels-panel .field-group.full-field{grid-column:1/-1}
 .channels-panel .field-group label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.channels-panel .action-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,.55fr);gap:8px;margin-top:8px}
-.channels-panel .action-row button{width:100%}
-.channels-panel .action-row #fill{order:2}
-.channels-panel .action-row #channelDelete{order:1}
+.channels-panel .action-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.channels-panel .action-row button{width:100%;min-width:0}
 .channels-panel .channels-summary-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:end}
 .voice-footer{justify-content:flex-start}
 .voice-meta{flex:1}
@@ -875,7 +919,7 @@ dialog{border-radius:26px}
  .live-status-line.status-line-sub{grid-template-columns:repeat(4,minmax(0,1fr))}
  .live-channel-grid{margin-top:4px;gap:4px}
  .live-channel{padding:7px}
- .ptt-action-grid{margin-top:0;grid-template-columns:44px minmax(0,1fr)}
+ .ptt-action-grid{margin-top:0;grid-template-columns:minmax(0,1fr)}
  .ptt-mode{min-height:82px}
  .ptt-button{min-height:82px!important;font-size:15px}
  .monitor-controls{grid-template-columns:1fr auto}
@@ -885,7 +929,7 @@ dialog{border-radius:26px}
  #channelsSection{gap:3px!important;padding:8px!important}
  .channels-panel .fields{grid-template-columns:repeat(3,minmax(0,1fr))!important}
  .channels-panel .field-group.full-field{grid-column:1/-1!important}
- .channels-panel .action-row{grid-template-columns:minmax(0,1fr) minmax(110px,.62fr)!important}
+ .channels-panel .action-row{display:flex!important;flex-wrap:wrap!important;gap:4px!important}
  .recording-panel{max-width:100%}
  .recording-card{padding:12px;min-height:0}
  .recording-chat{max-height:calc(100dvh - 180px - env(safe-area-inset-top));min-height:220px;overflow-y:auto}
@@ -962,7 +1006,7 @@ html,body{overflow-y:auto;overflow-x:hidden}
 .room-empty{margin-top:14px;font-size:12px;color:var(--tertiary)}
 .room-join{margin-top:16px;padding-top:14px;border-top:1px solid var(--separator)}
 .room-join .primary{margin-top:14px}
-.remember-row{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:12px;color:var(--secondary)}
+.remember-row{display:inline-flex;align-items:center;gap:10px;margin-top:12px;font-size:13px;color:var(--label);cursor:pointer}
 .room-members{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .room-member{padding:5px 9px;border-radius:9px;background:var(--surface-2);color:var(--secondary);font-size:11.5px;font-weight:650}
 .room-member.self{background:var(--tint);color:#fff}
@@ -1151,6 +1195,394 @@ html,body{overflow-y:auto;overflow-x:hidden}
 .perm-locked{opacity:.42;pointer-events:none;filter:saturate(.45)}
 .session-chip{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--secondary);padding:5px 11px;border-radius:999px;background:var(--surface-2)}
 @media (max-width:520px){.user-form-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* === VFO tuning mode：旋钮调频（每格提示音）+ 可改步进 === */
+.vfo-panel{
+  margin:14px 0;padding:16px;border-radius:var(--radius-lg);
+  background:var(--surface-solid);border:1px solid var(--separator);
+}
+.vfo-panel[hidden]{display:none!important}
+.vfo-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.vfo-head strong{font-size:13px;letter-spacing:.01em}
+.vfo-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vfo-head-actions select{min-height:30px;padding:4px 8px;font-size:11px;width:auto;min-width:104px}
+.vfo-head-actions button{margin-top:0;min-height:30px;padding:4px 10px;font-size:11px}
+.vfo-step{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--secondary);white-space:nowrap}
+.vfo-knob-wrap{display:flex;flex-direction:column;align-items:center;gap:12px;padding:6px 0 2px}
+.vfo-freq{
+  min-width:0;font-family:"JetBrains Mono","Cascadia Mono","Consolas",monospace;
+  font-size:clamp(34px,8vw,56px);font-weight:700;letter-spacing:-.04em;
+  font-variant-numeric:tabular-nums;color:var(--label);text-align:center;line-height:1;
+}
+.vfo-unit{font-size:.28em;letter-spacing:0;font-weight:600;color:var(--secondary);margin-left:6px}
+.vfo-knob{
+  position:relative;flex:none;width:168px;height:168px;padding:9px;border-radius:50%;
+  background:repeating-conic-gradient(var(--separator) 0deg 5deg,var(--surface-2) 5deg 12deg);
+  box-shadow:0 6px 16px rgba(0,0,0,.16),0 0 0 1px var(--separator);
+  cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;outline:none;
+}
+.vfo-knob.is-turning{cursor:grabbing}
+.vfo-knob:focus-visible{box-shadow:0 0 0 3px var(--tint),0 6px 16px rgba(0,0,0,.16)}
+.vfo-knob-cap{
+  position:relative;width:100%;height:100%;border-radius:50%;
+  background:radial-gradient(circle at 32% 28%,var(--bg-elevated),var(--surface-solid) 48%,var(--surface-2) 100%);
+  box-shadow:0 3px 8px rgba(0,0,0,.22),inset 0 1px 1px rgba(255,255,255,.5);
+  will-change:transform;transform:rotate(0deg);
+}
+.vfo-knob-mark{
+  position:absolute;left:50%;top:11px;width:4px;height:26%;margin-left:-2px;border-radius:2px;
+  background:var(--tint);box-shadow:0 0 6px var(--tint);
+}
+.vfo-knob-hint{font-size:11px;color:var(--secondary);text-align:center;line-height:1.4}
+.vfo-foot{display:flex;align-items:center;justify-content:space-between;gap:8px 10px;flex-wrap:wrap;margin-top:10px}
+.vfo-meta{font-size:11px;color:var(--secondary)}
+.vfo-auto{font-size:11px;color:var(--secondary);min-height:15px}
+.vfo-auto[data-kind="ok"]{color:#69a879}
+.vfo-auto[data-kind="err"]{color:#e06b5a}
+.vfo-auto[data-kind="wait"]{color:var(--tint)}
+.vfo-apply{margin-top:0;min-height:32px;padding:5px 12px;font-size:11px}
+.vfo-active #liveChannelGrid{display:none!important}
+@media (max-width:520px){
+  .vfo-panel{padding:12px}
+  .vfo-freq{font-size:36px}
+  .vfo-knob{width:150px;height:150px}
+}
+
+/* ===== Mobile App Shell（苹果风）：电台 / 信道 / 记录 / 设置 ===== */
+.mob-tabbar,.mob-head,.mob-seg,.mob-unread,.mob-aprs-settings,.mob-set-home,.mob-set-nav{display:none}
+@media (max-width:760px){
+  html[data-mob="1"] .app-tabbar{display:none!important}
+  html[data-mob="1"] .shell{width:calc(100% - 28px);padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:calc(108px + env(safe-area-inset-bottom))}
+  html[data-mob="1"] .mob-tabbar{
+    display:flex;position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);
+    z-index:70;width:min(353px,calc(100vw - 40px));height:62px;padding:4px;gap:4px;
+    border:1px solid var(--separator);border-radius:31px;background:var(--surface-solid);
+    box-shadow:0 12px 32px rgba(0,0,0,.16),0 1px 0 rgba(255,255,255,.5) inset;
+    backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+  }
+  html[data-mob="1"] .mob-tab{
+    position:relative;flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:3px;padding:4px 2px;border:0;border-radius:27px;background:transparent;color:var(--secondary);
+    font-size:10px;font-weight:650;line-height:1.1;letter-spacing:0;box-shadow:none;
+  }
+  html[data-mob="1"] .mob-tab svg{width:22px;height:22px;flex:0 0 auto}
+  html[data-mob="1"] .mob-tab[aria-selected="true"]{background:var(--tint);color:#fff}
+  html[data-mob="1"] .mob-tab:active{transform:scale(.97)}
+  html[data-mob="1"] .mob-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0}
+  html[data-mob="1"] .mob-channels-head{justify-content:flex-end;padding-top:2px}
+  html[data-mob="1"] .mob-records-head{justify-content:center;padding:2px 0 0}
+  html[data-mob="1"] .mob-unread{display:inline-block;position:absolute;top:1px;right:calc(50% - 22px);min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#ff3b30;color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center;pointer-events:none;box-shadow:0 0 0 2px var(--surface-solid)}
+  html[data-mob="1"] .mob-seg{display:flex;align-items:center;gap:2px;width:100%;padding:3px;border-radius:11px;background:var(--surface-3)}
+  html[data-mob="1"] .mob-seg-btn{flex:1 1 0;min-width:0;min-height:32px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--secondary);font-size:13px;font-weight:650;line-height:1;box-shadow:none}
+  html[data-mob="1"] .mob-seg-btn[aria-selected="true"]{background:var(--bg-elevated);color:var(--label);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  html[data-mob="1"] #mobModeSeg{margin-top:6px}
+  html[data-mob="1"] #mobRecSeg{width:190px;flex:0 0 auto}
+  /* 页面与卡片 */
+  html[data-mob="1"] .tab-panel{gap:12px}
+  html[data-mob="1"] .card{padding:16px;border-radius:22px;border-color:transparent;background:var(--bg-elevated);box-shadow:0 1px 3px rgba(0,0,0,.05);backdrop-filter:none;-webkit-backdrop-filter:none}
+  html[data-mob="1"] .card::after{display:none}
+  html[data-mob="1"] .card-head{margin-bottom:12px}
+  html[data-mob="1"] .card-kicker{display:none}
+  html[data-mob="1"] .card-title{font-size:19px;letter-spacing:-.02em}
+  /* 电台页 */
+  html[data-mob="1"] .control-panel{gap:12px}
+  html[data-mob="1"] .control-panel .hero-grid{gap:0}
+  html[data-mob="1"] .channel-move-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  html[data-mob="1"] .channel-move-row button{grid-column:1/-1}
+  html[data-mob="1"] .control-panel .status-hero{padding:14px;min-height:0;border-radius:26px;background:var(--bg-elevated)}
+  html[data-mob="1"] .control-panel .status-hero::before{display:none}
+  html[data-mob="1"] .live-status-pills{gap:5px}
+  html[data-mob="1"] .live-status-line .status-pill{min-height:26px;padding:3px 7px;border-radius:13px;font-size:10.5px}
+  html[data-mob="1"] .live-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:6px}
+  html[data-mob="1"] .live-toolbar .live-switch{min-height:34px;padding:4px 6px;border:0;border-radius:10px;background:var(--bg-elevated);box-shadow:0 1px 3px rgba(0,0,0,.05);gap:5px}
+  html[data-mob="1"] .live-toolbar .live-switch-track{width:26px;height:16px}
+  html[data-mob="1"] .live-toolbar .live-switch-track::after{top:2px;left:2px;width:12px;height:12px}
+  html[data-mob="1"] .live-toolbar .live-switch input:checked+.live-switch-track::after{transform:translateX(10px)}
+  html[data-mob="1"] .live-toolbar .live-switch-label{font-size:10px;letter-spacing:-.02em}
+  html[data-mob="1"] .live-toolbar #vfoToggle{display:none}
+  html[data-mob="1"] .vfo-panel{margin:12px 0 0;padding:12px;border-radius:20px;border-color:transparent;background:var(--surface-2)}
+  html[data-mob="1"] .vfo-head{margin-bottom:8px}
+  html[data-mob="1"] #vfoTarget,html[data-mob="1"] .vfo-meta{display:none}
+  html[data-mob="1"] .vfo-foot{justify-content:center}
+  html[data-mob="1"] .live-channel-grid{gap:10px;margin-top:12px}
+  html[data-mob="1"] .live-channel{padding:11px;border-radius:18px}
+  html[data-mob="1"] .live-ptt-block{margin-top:12px}
+  html[data-mob="1"] .ptt-action-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+  html[data-mob="1"] .ptt-button{min-height:62px!important;border-radius:20px;font-size:18px}
+  /* 首页：固定一屏不滚动，进一步压缩上下留白 */
+  html[data-mob="1"] .control-panel{height:calc(100dvh - 94px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:0;overflow:hidden}
+  html[data-mob="1"] .control-panel:has(#vfoPanel:not([hidden])){height:auto;overflow:visible}
+  html[data-mob="1"] .live-status-pills{gap:4px}
+  html[data-mob="1"] .live-status-line .status-pill{min-height:22px;padding:1px 7px;border-radius:11px;font-size:10px}
+  html[data-mob="1"] .live-toolbar{gap:4px;margin-top:3px}
+  html[data-mob="1"] .live-toolbar .live-switch{min-height:28px;padding:2px 6px;border-radius:9px}
+  html[data-mob="1"] #mobModeSeg{margin-top:3px}
+  html[data-mob="1"] .mob-seg-btn{min-height:27px}
+  html[data-mob="1"] .live-channel-grid{gap:6px;margin-top:6px}
+  html[data-mob="1"] .live-channel{padding:7px}
+  html[data-mob="1"] .live-channel-top{min-height:12px}
+  html[data-mob="1"] .live-channel-head{min-height:15px;margin-top:2px}
+  html[data-mob="1"] .live-frequency-grid{margin-top:3px}
+  html[data-mob="1"] .live-meter-row{margin-top:3px}
+  html[data-mob="1"] .live-channel .meter{margin-top:2px}
+  html[data-mob="1"] .live-channel-actions{margin-top:3px;gap:4px}
+  html[data-mob="1"] .live-channel-actions select,html[data-mob="1"] .live-channel-actions .secondary{min-height:24px;font-size:10px}
+  html[data-mob="1"] .live-ptt-block{margin-top:6px}
+  html[data-mob="1"] .ptt-button{min-height:50px!important;border-radius:16px;font-size:17px}
+  html[data-mob="1"] .ptt-hint{display:none}
+  @media (max-height:800px){html[data-mob="1"] .ptt-states{display:none}}
+  html[data-mob="1"] .ptt-message{margin-top:4px}
+  html[data-mob="1"] .volume-row{margin-top:4px;padding:4px 10px;border-radius:12px}
+  /* 首页固定：radio 视图锁死页面滚动（VFO 激活时恢复滚动） */
+  html[data-mob="1"][data-mob-view="radio"]:not(:has(#panel.vfo-active)){height:100%;overflow:hidden;overscroll-behavior:none}
+  html[data-mob="1"][data-mob-view="radio"]:not(:has(#panel.vfo-active)) body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+  html[data-mob="1"][data-mob-view="radio"]:not(:has(#panel.vfo-active)) .shell{height:100dvh;overflow:hidden;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  html[data-mob="1"][data-mob-view="radio"]:not(:has(#panel.vfo-active)) .control-panel{height:calc(100dvh - 94px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:hidden}
+  /* 信道页 */
+  html[data-mob="1"] .channels-panel{min-height:0}
+  html[data-mob="1"] #channelsSection>.card-head{display:none}
+  /* 录音页 */
+  html[data-mob="1"] .recording-chat{max-height:calc(100dvh - 260px - env(safe-area-inset-top))}
+  /* 设置页：iOS 风格分组列表 → 点进详情（返回「设置」） */
+  html[data-mob="1"] .status-panel{gap:10px}
+  html[data-mob="1"] .status-panel>.sub-tabbar{display:none}
+  html[data-mob="1"] .mob-set-home{display:grid;gap:20px}
+  html[data-mob="1"] .mob-set-home[hidden]{display:none!important}
+  html[data-mob="1"] .mob-set-profile{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:18px;background:var(--bg-elevated);box-shadow:0 1px 3px rgba(0,0,0,.05)}
+  html[data-mob="1"] .mob-set-avatar{flex:none;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#5ac8fa,#007aff);color:#fff}
+  html[data-mob="1"] .mob-set-avatar svg{width:24px;height:24px}
+  html[data-mob="1"] .mob-set-profile strong{display:block;font-size:18px;font-weight:650;letter-spacing:-.01em;color:var(--label)}
+  html[data-mob="1"] .mob-set-profile span{display:block;margin-top:1px;font-size:13px;color:var(--secondary)}
+  html[data-mob="1"] .mob-set-group{display:grid;gap:7px}
+  html[data-mob="1"] .mob-set-group-title{padding:0 14px;font-size:12.5px;font-weight:500;color:var(--secondary)}
+  html[data-mob="1"] .mob-set-list{border-radius:16px;background:var(--bg-elevated);overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+  html[data-mob="1"] .mob-set-row{
+    width:100%;display:flex;align-items:center;gap:12px;min-height:50px;padding:8px 12px 8px 14px;margin:0;
+    border:0;border-radius:0;background:transparent;color:var(--label);text-align:left;
+    font-size:16px;font-weight:500;letter-spacing:-.01em;line-height:1.25;box-shadow:none;
+  }
+  html[data-mob="1"] .mob-set-row[hidden]{display:none}
+  html[data-mob="1"] .mob-set-row+.mob-set-row{box-shadow:inset 0 .5px 0 var(--separator)}
+  html[data-mob="1"] .mob-set-row:active{background:var(--surface-2)}
+  html[data-mob="1"] .mob-set-ico{flex:none;width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--set-ico,#007aff);color:#fff}
+  html[data-mob="1"] .mob-set-ico svg{width:18px;height:18px}
+  html[data-mob="1"] .mob-set-label{flex:1;min-width:0}
+  html[data-mob="1"] .mob-set-val{font-size:13.5px;font-weight:400;color:var(--secondary);max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  html[data-mob="1"] .mob-set-chev{flex:none;width:13px;height:13px;color:var(--secondary);opacity:.55}
+  html[data-mob="1"] .mob-set-nav{display:grid;grid-template-columns:74px minmax(0,1fr) 74px;align-items:center;min-height:38px;position:sticky;top:0;z-index:6;margin:0 -2px;padding:2px 2px 6px;background:var(--bg)}
+  html[data-mob="1"] .mob-set-nav[hidden]{display:none!important}
+  html[data-mob="1"] .mob-set-back{display:inline-flex;align-items:center;gap:1px;min-height:34px;padding:0 6px 0 0;border:0;background:transparent;color:var(--tint);font-size:16px;font-weight:400;box-shadow:none}
+  html[data-mob="1"] .mob-set-back svg{width:18px;height:18px}
+  html[data-mob="1"] .mob-set-title{font-size:17px;font-weight:650;text-align:center;color:var(--label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  html[data-mob="1"] #panel-status .sub-panel{display:grid;gap:12px}
+  html[data-mob="1"] #panel-status .sub-panel[hidden]{display:none}
+  html[data-mob="1"] #panel-status .sub-panel::before{display:none}
+  html[data-mob="1"] #panel-status .card{border-radius:16px;padding:14px}
+  html[data-mob="1"] #panel-status .card-title{font-size:17px}
+  html[data-mob="1"] #mobSetMic{display:grid;gap:12px}
+  html[data-mob="1"] #mobSetMic[hidden]{display:none!important}
+  /* 房间：底部页签直达（内嵌页面，不再全屏推入） */
+  html[data-mob="1"] #panel-room:not([hidden]){display:flex;flex-direction:column;gap:12px}
+  html[data-mob="1"] #panel-room .wx-card{height:calc(100dvh - 146px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:360px;max-width:none;border-radius:20px}
+  html[data-mob="1"] #panel-room #htLoginCard,html[data-mob="1"] #panel-room #htRoomsCard{width:100%;max-width:none;margin:0;border-radius:20px}
+  /* APRS：设置进设置页统一区域，记录页只留记录与总开关 */
+  html[data-mob="1"] #mobAprsSettings{display:grid;gap:12px}
+  html[data-mob="1"] #mobAprsSettings[hidden]{display:none}
+  html[data-mob="1"] #aprsWatchCard{padding:14px 16px;border-radius:20px}
+  html[data-mob="1"] #aprsWatchCard .card-head{margin-bottom:0;align-items:center;gap:10px}
+  html[data-mob="1"] #aprsWatchCard .card-title{font-size:17px}
+  html[data-mob="1"] #aprsWatchCard #aprsWatchHint{display:none}
+  html[data-mob="1"] #aprsWatchCard .aprs-switch-label{font-size:12.5px;white-space:normal;justify-content:flex-end;text-align:right}
+  html[data-mob="1"] .monitor-panel .monitor-summary-grid{grid-template-columns:minmax(0,1fr)}
+  html[data-mob="1"] .monitor-panel .monitor-summary-grid .monitor-summary:not(:first-child){display:none}
+
+  /* ===== iOS 审美统一（261227）：字号下限 / 首页填满 / 设置详情 / 记录 / 房间 ===== */
+  html[data-mob="1"] .field-label{margin:14px 0 6px;font-size:11.5px;letter-spacing:.01em}
+  html[data-mob="1"] .tool-safety{font-size:11px}
+  html[data-mob="1"] .fine,html[data-mob="1"] .field-hint{font-size:11px;line-height:1.45}
+  html[data-mob="1"] .muted{font-size:13px;line-height:1.55}
+  html[data-mob="1"] .monitor-kind{min-height:24px;padding:2px 9px;font-size:11px;letter-spacing:.02em}
+  html[data-mob="1"] .settings-note{border-radius:14px;padding:10px 12px;font-size:12px;line-height:1.5}
+  html[data-mob="1"] .message{font-size:12.5px}
+  html[data-mob="1"] .status-pill{min-height:26px;padding:3px 9px;font-size:11px}
+  /* 首页：放大微缩文字与触控目标，用掉卡片底部留白但锁死一屏 */
+  html[data-mob="1"] .control-panel .status-hero{padding:16px 16px 14px}
+  html[data-mob="1"] #mobModeSeg{margin-top:8px}
+  html[data-mob="1"] .mob-seg-btn{min-height:31px}
+  html[data-mob="1"] .live-status-line .status-pill{min-height:24px;padding:2px 8px;border-radius:12px;font-size:10.5px}
+  html[data-mob="1"] .live-toolbar{gap:5px;margin-top:6px}
+  html[data-mob="1"] .live-toolbar .live-switch{min-height:30px;padding:4px 6px;border-radius:10px}
+  html[data-mob="1"] .live-toolbar .live-switch-label{font-size:10.5px}
+  html[data-mob="1"] .live-channel-grid{gap:8px;margin-top:8px}
+  html[data-mob="1"] .live-channel{padding:9px}
+  html[data-mob="1"] .live-role{font-size:10.5px}
+  html[data-mob="1"] .live-channel-top{min-height:16px}
+  html[data-mob="1"] .live-channel-head{min-height:18px;margin-top:3px}
+  html[data-mob="1"] .live-channel-head strong{font-size:13.5px}
+  html[data-mob="1"] .live-channel-head span{font-size:11px}
+  html[data-mob="1"] .live-frequency-grid{gap:6px;margin-top:5px}
+  html[data-mob="1"] .live-frequency-grid>div{padding:5px 7px;border-radius:10px}
+  html[data-mob="1"] .live-frequency-grid span{font-size:10px}
+  html[data-mob="1"] .live-frequency-grid strong{font-size:12px}
+  html[data-mob="1"] .live-meter-row{margin-top:5px;font-size:11px}
+  html[data-mob="1"] .live-meter-row strong{font-size:11.5px}
+  html[data-mob="1"] .live-channel .meter{margin-top:3px}
+  html[data-mob="1"] .live-channel-actions{margin-top:6px;gap:5px}
+  html[data-mob="1"] .live-channel-actions select,html[data-mob="1"] .live-channel-actions .secondary{min-height:30px;font-size:11.5px}
+  html[data-mob="1"] .live-ptt-block{margin-top:10px}
+  html[data-mob="1"] .ptt-button{min-height:54px!important;border-radius:17px;font-size:18px}
+  html[data-mob="1"] .ptt-message{margin-top:6px;font-size:12px}
+  html[data-mob="1"] .volume-row{margin-top:8px;padding:7px 12px;border-radius:13px}
+  html[data-mob="1"] .volume-label,html[data-mob="1"] .volume-value{font-size:12px}
+  /* 信道页 */
+  html[data-mob="1"] #channelsSection{padding:16px}
+  html[data-mob="1"] #channelsSection .action-row button{min-height:40px;font-size:12.5px;border-radius:12px}
+  html[data-mob="1"] .channel-move-row button{min-height:40px;font-size:12.5px;border-radius:12px}
+  html[data-mob="1"] #channelsSection .tune-row button{min-height:46px;font-size:14px;border-radius:13px}
+  /* 记录页 */
+  html[data-mob="1"] .recording-tabs{display:flex;width:100%;max-width:none;gap:2px;padding:3px;border:0;border-radius:11px;background:var(--surface-3);overflow:visible}
+  html[data-mob="1"] .recording-tab{flex:1 1 0;min-height:31px;padding:0 10px;border-radius:8px;font-size:13px;font-weight:650;letter-spacing:0;color:var(--secondary)}
+  html[data-mob="1"] .recording-tab[aria-selected="true"]{background:var(--bg-elevated);color:var(--label);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  html[data-mob="1"] .recording-summary{font-size:12px}
+  html[data-mob="1"] .recording-empty{min-height:200px;border:0;border-radius:16px;background:var(--surface-2);padding:24px 18px}
+  html[data-mob="1"] .recording-empty-icon{width:56px;height:56px;border-radius:17px;box-shadow:0 8px 18px rgba(0,122,255,.22)}
+  html[data-mob="1"] .recording-empty-icon svg{width:28px;height:28px}
+  html[data-mob="1"] .recording-empty strong{font-size:15px;margin-bottom:4px}
+  html[data-mob="1"] .recording-empty p{font-size:12px}
+  html[data-mob="1"] .monitor-empty{border:0;border-radius:14px;background:var(--surface-2);padding:22px 16px;font-size:12px}
+  html[data-mob="1"] .monitor-empty strong{font-size:14px}
+  html[data-mob="1"] .monitor-event strong{font-size:12.5px}
+  html[data-mob="1"] .monitor-event p{font-size:11.5px}
+  html[data-mob="1"] .monitor-event-meta{font-size:10.5px}
+  html[data-mob="1"] .sstv-rx-card{padding:16px}
+  html[data-mob="1"] #sstvRxClear{min-height:32px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:var(--tint);font-size:14px;font-weight:600;box-shadow:none}
+  html[data-mob="1"] .sstv-canvas{display:block;width:100%;height:auto;aspect-ratio:4/3;border:1px solid var(--separator);border-radius:14px;background:var(--surface-2)}
+  html[data-mob="1"] .sstv-tx-block{margin-top:14px;padding-top:12px}
+  html[data-mob="1"] .sstv-inline{grid-template-columns:76px minmax(0,1fr);gap:8px 10px}
+  html[data-mob="1"] .sstv-thumb{border-radius:14px;background:var(--surface-2);border:1.5px dashed var(--separator)}
+  html[data-mob="1"] .sstv-thumb-empty{font-size:11px;padding:6px}
+  html[data-mob="1"] .sstv-controls{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  html[data-mob="1"] .sstv-controls select{height:38px;border-radius:11px;font-size:12.5px;padding:0 8px}
+  html[data-mob="1"] #sstvSend{height:38px;min-width:86px;border-radius:11px;font-size:13px}
+  html[data-mob="1"] .sstv-stop{height:36px;border-radius:11px;font-size:12.5px}
+  html[data-mob="1"] .sstv-hint{grid-column:2;font-size:11px;line-height:1.4}
+  /* 设置首页 & 详情 */
+  html[data-mob="1"] #panel-status .section-heading{display:block;margin:0;padding:2px 6px 0}
+  html[data-mob="1"] #panel-status .section-heading h2{display:none}
+  html[data-mob="1"] #panel-status .section-heading p{margin:0;font-size:12.5px;line-height:1.5;color:var(--secondary)}
+  html[data-mob="1"] #panel-status .section-heading .section-actions{display:flex;justify-content:flex-start;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+  html[data-mob="1"] #panel-status .section-heading .section-actions .secondary{min-height:34px;padding:0 14px;border-radius:11px;font-size:13px}
+  html[data-mob="1"] #panel-status .section-heading .section-actions .status-pill{min-height:26px}
+  html[data-mob="1"] #panel-status .sub-panel>.card,html[data-mob="1"] #mobSetMic>.card{border-radius:18px;padding:16px}
+  html[data-mob="1"] #panel-status .sub-panel>.card .card-head,html[data-mob="1"] #mobSetMic>.card .card-head{margin-bottom:10px}
+  html[data-mob="1"] #panel-status .sub-panel>.card .card-title,html[data-mob="1"] #mobSetMic>.card .card-title{font-size:18px}
+  html[data-mob="1"] #panel-status .sub-panel>.card>.primary,html[data-mob="1"] #panel-status .sub-panel .account-form>.primary,html[data-mob="1"] #panel-status .sub-panel form>.primary{width:100%;min-height:46px;border-radius:13px;margin-top:14px;font-size:15px}
+  html[data-mob="1"] #panel-status .switch-row{padding:10px 0;border-radius:0;background:transparent;min-height:0;gap:14px}
+  html[data-mob="1"] #panel-status .switch-row:first-of-type{padding-top:2px}
+  html[data-mob="1"] #panel-status .switch-row+.switch-row{box-shadow:inset 0 .5px 0 var(--separator)}
+  html[data-mob="1"] #panel-status .switch-title{font-size:14px}
+  html[data-mob="1"] #panel-status .switch-copy p{font-size:11.5px;line-height:1.45}
+  html[data-mob="1"] #panel-status .switch{width:48px;height:29px}
+  html[data-mob="1"] #panel-status .switch-track::after{width:25px;height:25px}
+  html[data-mob="1"] #panel-status .switch input:checked+.switch-track::after{transform:translateX(19px)}
+  html[data-mob="1"] .account-actions{gap:10px;margin-top:14px}
+  html[data-mob="1"] .account-actions button{min-height:42px;font-size:14px;border-radius:12px}
+  html[data-mob="1"] #htLoginBtn{width:100%;min-height:46px;border-radius:13px;font-size:15px}
+  html[data-mob="1"] .user-perms{display:grid;gap:8px;margin-top:12px}
+  html[data-mob="1"] .perm-chip{flex-direction:row-reverse;justify-content:space-between;width:100%;min-height:42px;padding:0 2px;font-size:13.5px;color:var(--label)}
+  html[data-mob="1"] .perm-chip input{width:42px;height:25px;border-radius:13px}
+  html[data-mob="1"] .perm-chip input::after{width:21px;height:21px}
+  html[data-mob="1"] .perm-chip input:checked::after{transform:translateX(17px)}
+  /* 设备状态 / 网络与远程 / 信令设置：iOS 分组列表 */
+  html[data-mob="1"] .n1-local-note{padding:12px 14px;margin-bottom:0;border:0;border-radius:16px;background:var(--bg-elevated);box-shadow:0 1px 3px rgba(0,0,0,.05);gap:10px}
+  html[data-mob="1"] .n1-local-note strong{font-size:13.5px;line-height:1.35}
+  html[data-mob="1"] .n1-local-note p{font-size:11.5px;line-height:1.5}
+  html[data-mob="1"] .n1-local-icon{width:34px;height:34px;border-radius:10px;font-size:10.5px}
+  html[data-mob="1"] .device-grid{grid-template-columns:1fr!important;gap:10px;margin-bottom:0}
+  html[data-mob="1"] .device-card{padding:0;border-radius:16px;overflow:hidden}
+  html[data-mob="1"] .device-card .card-head{display:flex;align-items:center;justify-content:space-between;margin:0;padding:13px 14px 6px}
+  html[data-mob="1"] .device-card .card-title{font-size:15px}
+  html[data-mob="1"] .device-card .status{padding:3px 8px;font-size:10.5px}
+  html[data-mob="1"] .device-status-lines{display:block;margin:0;font-size:13px}
+  html[data-mob="1"] .device-card .device-status-lines{padding:0 14px 6px}
+  html[data-mob="1"] .device-status-line{align-items:center;min-height:38px;padding:0;font-size:13px;line-height:1.35}
+  html[data-mob="1"] .device-status-line+.device-status-line{box-shadow:inset 0 .5px 0 var(--separator)}
+  html[data-mob="1"] .device-status-line>span{font-size:13px;color:var(--secondary)}
+  html[data-mob="1"] .device-status-line>strong{max-width:68%;font-size:13px;font-weight:600;color:var(--label)}
+  html[data-mob="1"] .device-address{margin:0 14px 12px;padding:7px 9px;border:0;border-radius:9px;background:var(--surface-2);font-size:11px;line-height:1.4;color:var(--secondary)}
+  html[data-mob="1"] .manage-grid{grid-template-columns:1fr!important;gap:10px;margin-bottom:0}
+  html[data-mob="1"] .manage-grid>.card{height:auto;padding:16px;border-radius:18px}
+  html[data-mob="1"] .apk-manage-note{padding:11px 12px;border:0;border-radius:12px;gap:10px;background:var(--surface-2)}
+  html[data-mob="1"] .apk-manage-icon{width:30px;height:30px;border-radius:9px;font-size:10px}
+  html[data-mob="1"] .apk-manage-note strong{font-size:13px}
+  html[data-mob="1"] .apk-manage-note p{font-size:11.5px;line-height:1.45}
+  html[data-mob="1"] .manage-location{margin-top:8px;padding:4px 8px;font-size:11px}
+  html[data-mob="1"] .tx-state-row{margin-top:8px;font-size:12px}
+  html[data-mob="1"] #panel-status .tailscale-card{padding:14px 16px}
+  html[data-mob="1"] .tailscale-layout{grid-template-columns:1fr;gap:12px}
+  html[data-mob="1"] .tailscale-meta{grid-template-columns:1fr!important;gap:0;margin:0;border-radius:12px;background:var(--surface-2);overflow:hidden}
+  html[data-mob="1"] .meta-box{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px;padding:8px 12px;border-radius:0;background:transparent}
+  html[data-mob="1"] .meta-box+.meta-box{box-shadow:inset 0 .5px 0 var(--separator)}
+  html[data-mob="1"] .meta-label{display:block;flex:none;margin:0;font-size:12.5px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--secondary)}
+  html[data-mob="1"] .meta-value{min-width:0;font-size:12.5px;font-weight:600;color:var(--label);text-align:right}
+  html[data-mob="1"] .ts-address{margin-top:8px;padding:8px 11px;border-radius:10px;font-size:11.5px;line-height:1.45}
+  html[data-mob="1"] .tailscale-actions{gap:8px}
+  html[data-mob="1"] .tailscale-actions .primary,html[data-mob="1"] .tailscale-actions .secondary{min-height:44px;border-radius:12px;font-size:14px}
+  html[data-mob="1"] .tailscale-actions .fine{font-size:11px;line-height:1.45}
+  /* APRS 设置里的监听控件：竖排、整行按钮 */
+  html[data-mob="1"] .monitor-controls{grid-template-columns:1fr!important;gap:10px;padding:12px;border-radius:14px}
+  html[data-mob="1"] .monitor-switch{grid-column:auto}
+  html[data-mob="1"] .monitor-switch strong,html[data-mob="1"] .monitor-frequency span{font-size:13px}
+  html[data-mob="1"] .monitor-switch small{font-size:11px;line-height:1.4}
+  html[data-mob="1"] .monitor-frequency{width:100%}
+  html[data-mob="1"] .monitor-frequency .input{min-height:44px;margin-top:5px;font-size:15px}
+  html[data-mob="1"] .monitor-controls button{width:100%;min-height:44px;border-radius:12px;font-size:14px}
+  html[data-mob="1"] .monitor-capability{min-height:26px;font-size:11px}
+  html[data-mob="1"] .monitor-meta{font-size:11px;line-height:1.45}
+  /* 房间：记住账号变开关行 */
+  html[data-mob="1"] .remember-row{display:flex;justify-content:space-between;width:100%;margin-top:12px;padding:2px 0;font-size:14px}
+  html[data-mob="1"] .remember-row input{width:42px;height:25px;border-radius:13px}
+  /* 细节修正 */
+  html[data-mob="1"] .channels-panel .field-group label{font-size:11.5px;margin-bottom:5px}
+  html[data-mob="1"] .channels-panel .field-hint{margin-top:3px}
+  html[data-mob="1"] .live-channel-actions select{padding:4px 6px}
+  html[data-mob="1"] .live-channel-actions{grid-template-columns:64px minmax(0,1fr) auto}
+  html[data-mob="1"] .volume-row input[type=range],html[data-mob="1"] .live-meter-row.squelch-row input[type=range]{height:26px;min-height:26px}
+  html[data-mob="1"] .sstv-thumb-empty{font-size:11px;white-space:nowrap;padding:4px}
+  html[data-mob="1"] .sstv-canvas{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aeaeb2' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='3'/%3E%3Ccircle cx='8.5' cy='10' r='1.6'/%3E%3Cpath d='M4 17l5-4 4 3 3-2 4 3'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:44px 44px}
+  html[data-mob="1"] .mob-set-nav{box-shadow:0 .5px 0 var(--separator);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+  html[data-mob="1"] .perm-chip+.perm-chip{box-shadow:inset 0 .5px 0 var(--separator)}
+  html[data-mob="1"] #micTestCard .card-head>div{display:none}
+  html[data-mob="1"] #micTestCard .card-head{justify-content:flex-end}
+  html[data-mob="1"] .sstv-rx-card .card-head{min-height:32px}
+  /* 状态胶囊按内容排布，375 宽不断字 */
+  html[data-mob="1"] .live-status-pills{display:flex!important;flex-wrap:wrap;grid-template-columns:none;gap:5px;width:100%;justify-content:flex-start}
+  html[data-mob="1"] .live-status-line{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+  html[data-mob="1"] .live-status-line .status-pill{width:auto;max-width:100%;flex:0 1 auto}
+  html[data-mob="1"] .status-hero .live-status-pills .status-pill span:last-child{overflow:visible;text-overflow:clip}
+  html[data-mob="1"] .live-toolbar .live-switch{padding:4px 4px;gap:4px}
+  html[data-mob="1"] .live-toolbar .live-switch-track{width:24px;height:15px}
+  html[data-mob="1"] .live-toolbar .live-switch-track::after{width:11px;height:11px}
+  html[data-mob="1"] .live-toolbar .live-switch input:checked+.live-switch-track::after{transform:translateX(9px)}
+  /* 矮屏（≤820 高）：首页再收紧一档，保证 800/812 高也完整一屏不裁切 */
+  @media (max-height:820px){
+    html[data-mob="1"] .control-panel .status-hero{padding:13px 14px 12px}
+    html[data-mob="1"] .live-status-line .status-pill{min-height:22px;padding:1px 7px}
+    html[data-mob="1"] .live-toolbar{margin-top:4px}
+    html[data-mob="1"] .live-toolbar .live-switch{min-height:28px;padding:3px 4px}
+    html[data-mob="1"] #mobModeSeg{margin-top:5px}
+    html[data-mob="1"] .live-channel-grid{gap:6px;margin-top:6px}
+    html[data-mob="1"] .live-channel{padding:7px}
+    html[data-mob="1"] .live-ptt-block{margin-top:8px}
+    html[data-mob="1"] .ptt-button{min-height:48px!important}
+    html[data-mob="1"] .volume-row{margin-top:6px;padding:5px 12px}
+  }
+  /* 窄屏（≤370）：三开关标签完整不截断 */
+  @media (max-width:370px){
+    html[data-mob="1"] .live-toolbar .live-switch{padding:4px 3px;gap:3px}
+    html[data-mob="1"] .live-toolbar .live-switch-label{font-size:10px}
+  }
+}
 </style>
 <link rel="stylesheet" href="/leaflet.css">
 <script src="/leaflet.js"></script>
@@ -1167,8 +1599,6 @@ html,body{overflow-y:auto;overflow-x:hidden}
       <input class="input" id="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="24" required>
       <label class="field-label" for="password">密码</label>
       <input class="input" id="password" type="password" autocomplete="current-password" minlength="6" maxlength="64" required>
-      <label class="field-label" for="tunnelKey">隧道密钥（可选）</label>
-      <input class="input" id="tunnelKey" type="password" autocomplete="off" spellcheck="false" placeholder="默认留空，直接输入用户名密码即可">
       <button class="primary wide" type="submit">登录</button>
     </form>
     <p id="loginerror" class="error" role="alert"></p>
@@ -1206,6 +1636,30 @@ html,body{overflow-y:auto;overflow-x:hidden}
     </button>
   </nav>
 
+  <nav class="mob-tabbar" id="mobTabbar" role="tablist" aria-label="移动端页签" hidden>
+    <button class="mob-tab" type="button" role="tab" data-mob="radio" aria-selected="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><path d="M8.2 8.2a5.4 5.4 0 0 0 0 7.6"/><path d="M15.8 8.2a5.4 5.4 0 0 1 0 7.6"/><path d="M5.5 5.5a9.2 9.2 0 0 0 0 13"/><path d="M18.5 5.5a9.2 9.2 0 0 1 0 13"/></svg>
+      <span>电台</span>
+    </button>
+    <button class="mob-tab" type="button" role="tab" data-mob="channels" data-mob-perm="settings" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="7" r="1.1" fill="currentColor"/><circle cx="5" cy="12" r="1.1" fill="currentColor"/><circle cx="5" cy="17" r="1.1" fill="currentColor"/><path d="M9 7h11"/><path d="M9 12h11"/><path d="M9 17h11"/></svg>
+      <span>信道</span>
+    </button>
+    <button class="mob-tab" type="button" role="tab" data-mob="records" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.4V12l3.1 1.9"/></svg>
+      <span>记录</span>
+    </button>
+    <button class="mob-tab" type="button" role="tab" data-mob="room" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 6.5a2.8 2.8 0 0 1 0 5.4"/><path d="M18 19a4.4 4.4 0 0 0-2.2-3.8"/></svg>
+      <span>房间</span>
+      <span class="mob-unread" id="mobRoomBadge" hidden></span>
+    </button>
+    <button class="mob-tab" type="button" role="tab" data-mob="settings" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      <span>设置</span>
+    </button>
+  </nav>
+
   <section class="tab-panel control-panel" id="panel-control" role="tabpanel" aria-labelledby="tab-control">
   <div class="hero-grid">
     <article class="card status-hero">
@@ -1217,30 +1671,71 @@ html,body{overflow-y:auto;overflow-x:hidden}
             <span class="status-pill plain" id="headerServer"><span class="dot"></span><span>服务检测中</span></span>
           </div>
           <div class="live-status-line status-line-sub">
-            <span class="status-pill plain" id="headerListen"><span class="dot"></span><span>接收准备中</span></span>
             <span class="status-pill plain" id="headerTx"><span class="dot"></span><span>发射状态</span></span>
             <span class="status-pill plain" id="liveRecording"><span class="dot"></span><span>录音状态</span></span>
-            <span class="status-pill plain" id="liveRxSide"><span class="dot"></span><span>接收侧待机</span></span>
+            <span class="status-pill plain" id="liveRxSide" hidden><span class="dot"></span><span></span></span>
           </div>
         </div>
-        <div class="live-toolbar">
-          <button class="secondary" id="dualWatch" type="button" data-perm="settings">开启双守候</button>
-          <button class="secondary" id="tailElim" type="button" data-perm="settings" aria-pressed="false" title="让电台在松开 PTT 后消除 FM 静噪尾音（蛙叫）">尾音消除：—</button>
-          <button class="secondary" id="rxMute" type="button">静音接收</button>
-          <label class="live-bg-switch" for="bgRelease" title="只控制扬声器：切到后台时停止播放，回到页面自动恢复。麦克风在切到后台时始终释放，回到页面时自动重新加载">
-            <input type="checkbox" id="bgRelease" checked>
-            <span class="live-bg-switch-track"></span>
-            <span>后台释放音频</span>
+        <div class="live-toolbar" role="group" aria-label="快捷开关">
+          <label class="live-switch" for="rxMute" title="当前有声（绿色）：点击静音接收">
+            <input type="checkbox" id="rxMute" aria-pressed="false">
+            <span class="live-switch-track"></span>
+            <span class="live-switch-label">静音接收</span>
           </label>
+          <label class="live-switch" for="dualWatch" title="开启后 A/B 两路同时守候；点击 A/B 路卡片可切换 PTT 发射线路">
+            <input type="checkbox" id="dualWatch" data-perm="settings">
+            <span class="live-switch-track"></span>
+            <span class="live-switch-label">双守候</span>
+          </label>
+          <label class="live-switch" for="bgRelease" title="只控制扬声器：切到后台时停止播放，回到页面自动恢复。麦克风在切到后台时始终释放，回到页面时自动重新加载">
+            <input type="checkbox" id="bgRelease" checked>
+            <span class="live-switch-track"></span>
+            <span class="live-switch-label">后台释放音频</span>
+          </label>
+          <button class="secondary" id="vfoToggle" type="button" aria-pressed="false" title="VFO 模式：进入后自动切换到第 32 信道，只修改第 32 信道；旋转旋钮调频（每格提示音），步进可修改，停手自动写入，中心 145.000 MHz">VFO 模式</button>
         </div>
+        <div class="mob-seg" id="mobModeSeg" role="tablist" aria-label="调频模式" hidden>
+          <button class="mob-seg-btn" type="button" role="tab" data-mode="channel" aria-selected="true">信道</button>
+          <button class="mob-seg-btn" type="button" role="tab" data-mode="vfo" aria-selected="false">VFO 模式</button>
+        </div>
+        <section class="vfo-panel" id="vfoPanel" aria-label="VFO 调谐" hidden>
+          <div class="vfo-head">
+            <strong>VFO 调谐</strong>
+            <div class="vfo-head-actions">
+              <span class="fine" id="vfoTarget">写入目标：第 32 信道（固定，只修改此信道）</span>
+              <label class="vfo-step" for="vfoStep">步进
+                <select id="vfoStep" aria-label="VFO 步进">
+                  <option value="5">0.005 MHz</option>
+                  <option value="10">0.010 MHz</option>
+                  <option value="25" selected>0.025 MHz</option>
+                  <option value="50">0.050 MHz</option>
+                  <option value="100">0.100 MHz</option>
+                </select>
+              </label>
+              <button class="secondary" id="vfoReset" type="button">回到 145.000</button>
+            </div>
+          </div>
+          <div class="vfo-knob-wrap">
+            <div class="vfo-freq" id="vfoFreq" role="status" aria-live="polite">145.000<span class="vfo-unit">MHz</span></div>
+            <div class="vfo-knob" id="vfoKnob" tabindex="0" role="slider" aria-label="VFO 旋钮：按住旋转调频，每格一声提示音" aria-valuemin="136.000" aria-valuemax="174.000" aria-valuenow="145.000">
+              <div class="vfo-knob-cap" id="vfoKnobCap"><span class="vfo-knob-mark"></span></div>
+            </div>
+            <div class="vfo-knob-hint">按住旋钮旋转调频 · 每格「嗒」一声 · 停手自动写入</div>
+          </div>
+          <div class="vfo-foot">
+            <span class="vfo-meta" id="vfoMeta">自动切换到第 32 信道 · 只写入第 32 信道 · 步进 0.025 MHz（136–174 MHz）</span>
+            <span class="vfo-auto" id="vfoAutoState" role="status"></span>
+            <button class="primary vfo-apply" id="vfoApply" type="button" data-perm="settings">立即写入</button>
+          </div>
+        </section>
         <p class="channel-lock-note" id="dualWatchNote" role="status" hidden></p>
         <div class="live-channel-grid" id="liveChannelGrid">
-          <article class="live-channel" id="liveTxCard" role="button" tabindex="0" aria-label="A 路守候信道，双守候关闭时可切换为当前单守线路">
+          <article class="live-channel" id="liveTxCard" role="button" tabindex="0" aria-label="A 路守候信道；点击卡片切换 PTT 发射线路或单守线路">
             <div class="live-channel-top">
               <span class="live-role">A 路</span>
-              <label class="live-pick" for="liveTxRadio0" title="设为 PTT 发射线路">
-                <input type="radio" id="liveTxRadio0" name="liveTxChannel" value="A" data-perm="settings">
-              </label>
+              <span class="live-pick" title="当前 PTT 发射线路指示">
+                <input type="radio" id="liveTxRadio0" name="liveTxChannel" value="A" tabindex="-1" aria-hidden="true">
+              </span>
             </div>
             <div class="live-channel-head">
               <strong id="liveTxName">等待电台</strong>
@@ -1260,16 +1755,17 @@ html,body{overflow-y:auto;overflow-x:hidden}
               <strong id="liveTxSquelchValue">—</strong>
             </div>
             <div class="live-channel-actions">
+              <select id="liveTxRegionFilter" aria-label="A 路按地区筛选信道" data-perm="settings"></select>
               <select id="liveTxChannelSelect" aria-label="选择 A 路信道" data-perm="settings"></select>
               <button class="secondary" id="liveTxChannelApply" type="button" data-perm="settings">写入 A 路</button>
             </div>
           </article>
-          <article class="live-channel" id="liveRxCard" role="button" tabindex="0" aria-label="B 路守候信道，双守候关闭时可切换为当前单守线路">
+          <article class="live-channel" id="liveRxCard" role="button" tabindex="0" aria-label="B 路守候信道；点击卡片切换 PTT 发射线路或单守线路">
             <div class="live-channel-top">
               <span class="live-role">B 路</span>
-              <label class="live-pick" for="liveTxRadio1" title="设为 PTT 发射线路">
-                <input type="radio" id="liveTxRadio1" name="liveTxChannel" value="B" data-perm="settings">
-              </label>
+              <span class="live-pick" title="当前 PTT 发射线路指示">
+                <input type="radio" id="liveTxRadio1" name="liveTxChannel" value="B" tabindex="-1" aria-hidden="true">
+              </span>
             </div>
             <div class="live-channel-head">
               <strong id="liveRxName">等待电台</strong>
@@ -1289,6 +1785,7 @@ html,body{overflow-y:auto;overflow-x:hidden}
               <strong id="liveRxSquelchValue">—</strong>
             </div>
             <div class="live-channel-actions">
+              <select id="liveRxRegionFilter" aria-label="B 路按地区筛选信道" data-perm="settings"></select>
               <select id="liveRxChannelSelect" aria-label="选择 B 路信道" data-perm="settings"></select>
               <button class="secondary" id="liveRxChannelApply" type="button" data-perm="settings">写入 B 路</button>
             </div>
@@ -1296,28 +1793,7 @@ html,body{overflow-y:auto;overflow-x:hidden}
         </div>
         <div class="live-ptt-block">
           <div class="ptt-action-grid">
-            <button class="ptt-mode" id="pttMode" type="button" aria-label="切换发射模式：语音直出、图像">
-              <span class="ptt-mode-icon">🎤</span><small id="pttModeLabel">语音</small>
-            </button>
             <button class="ptt-button" id="ptt" type="button" disabled>按住讲话 · PTT</button>
-            <div class="sstv-inline" id="sstvInline" hidden>
-              <input type="file" id="sstvFile" accept="image/*" hidden>
-              <label class="sstv-thumb" for="sstvFile" id="sstvThumb">
-                <span class="sstv-thumb-empty">＋ 选择相册图片</span>
-              </label>
-              <div class="sstv-controls">
-                <select id="sstvMode" aria-label="SSTV 模式">
-                  <option value="robot36">Robot36 · 36s</option>
-                  <option value="martinM1">Martin M1 · 114s</option>
-                  <option value="martinM2">Martin M2 · 58s</option>
-                  <option value="scottie1">Scottie 1 · 110s</option>
-                  <option value="scottie2">Scottie 2 · 71s</option>
-                </select>
-                <button class="secondary ptt-send" id="sstvSend" type="button">发射图像</button>
-                <button class="sstv-stop" id="sstvStop" type="button" disabled>停止发射</button>
-              </div>
-              <p class="sstv-hint" id="sstvHint">选图后按所选模式生成 SSTV 音频；发射期间请保持页面在前台。</p>
-            </div>
           </div>
           <p class="ptt-hint" id="txhint">等待服务器与电台就绪</p>
           <div class="ptt-states">
@@ -1338,6 +1814,9 @@ html,body{overflow-y:auto;overflow-x:hidden}
   </section>
 
   <section class="tab-panel channels-panel" id="panel-channels" role="tabpanel" aria-labelledby="tab-channels" data-perm="settings" hidden>
+  <header class="mob-head mob-channels-head" id="mobChannelsHead" hidden>
+    <span class="status-pill plain" id="mobChannelsBadge"><span class="dot"></span><span>等待载入</span></span>
+  </header>
   <div class="control-grid control-grid-single">
     <div class="stack">
       <article class="card" id="channelsSection">
@@ -1346,12 +1825,21 @@ html,body{overflow-y:auto;overflow-x:hidden}
           <span class="status-pill plain" id="channelBadge"><span class="dot"></span>等待载入</span>
         </div>
         <label class="field-label" for="channel">选择编辑 / 删除的信道（从 1 开始）</label>
-        <select id="channel"></select>
+        <div class="channel-picker-row">
+          <select id="channelRegionFilter" aria-label="按地区筛选信道"></select>
+          <select id="channel"></select>
+        </div>
         <div class="action-row">
+          <button class="primary" id="channelAdd" type="button">新增信道</button>
           <button class="secondary" id="fill" type="button">重新载入频率</button>
           <button class="destructive-soft" id="channelDelete" type="button" disabled>删除设备信道</button>
         </div>
         <div id="channelmessage" class="message" role="status"></div>
+        <div class="channel-move-row" role="group" aria-label="移动或交换信道">
+          <select id="moveChannelFrom" aria-label="选择要移动的源信道"></select>
+          <select id="moveChannelTo" aria-label="选择目标信道"></select>
+          <button class="secondary" id="channelMove" type="button" title="把源信道内容移动到目标信道；两者内容互换，目标为空信道时即完成搬运">移动信道</button>
+        </div>
         <div class="fields" style="margin-top:14px">
           <div class="field-group full-field">
             <label for="channelname">信道名称 / 最多 10 字节</label>
@@ -1388,18 +1876,29 @@ html,body{overflow-y:auto;overflow-x:hidden}
           </div>
         </div>
         <div class="channel-lock-note" id="channelLockNote" role="status" hidden></div>
-        <button class="secondary" id="tune" type="button" style="margin-top:12px">修改信道并切换</button>
+        <div class="action-row tune-row">
+          <button class="secondary" id="tuneOnly" type="button">修改信道</button>
+          <button class="primary" id="tune" type="button">修改信道并切换</button>
+        </div>
         <div id="writemessage" class="message" role="status"></div>
       </article>
     </div>
   </div>
   </section>
 
+  <header class="mob-head mob-records-head" id="mobRecordsHead" hidden>
+    <div class="mob-seg" id="mobRecSeg" role="tablist" aria-label="记录分类">
+      <button class="mob-seg-btn" type="button" role="tab" data-rec="aprs" aria-selected="true">APRS</button>
+      <button class="mob-seg-btn" type="button" role="tab" data-rec="recording" aria-selected="false">录音</button>
+      <button class="mob-seg-btn" type="button" role="tab" data-rec="sstv" aria-selected="false">SSTV</button>
+    </div>
+  </header>
+
   <section class="tab-panel monitor-panel" id="panel-monitor" role="tabpanel" aria-labelledby="tab-monitor" hidden>
   <article class="card" id="aprsWatchCard">
         <div class="card-head">
           <div><div class="card-kicker">APRS watch</div><h2 class="card-title">APRS 守候</h2></div>
-          <label class="aprs-switch-label"><input type="checkbox" id="aprsWatchSwitch"> 开启 B 路 144.640 守候</label>
+          <label class="aprs-switch-label"><span>开启 B 路 144.640 守候</span><input type="checkbox" id="aprsWatchSwitch" role="switch" aria-label="开启 B 路 144.640 守候"></label>
         </div>
         <p class="message" id="aprsWatchHint">开启后 B 路守候 144.640，原守候信道会被记住；关闭时自动恢复。PTT、改频不会打断守候；手动改 B 路会自动关闭守候。</p>
       </article>
@@ -1448,7 +1947,7 @@ html,body{overflow-y:auto;overflow-x:hidden}
         <div class="aprs-map" id="aprsMap"></div>
         <p class="message" id="aprsMapHint">识别到带位置的 APRS 报文后会标注在这里。</p>
       </article>
-    <article class="card monitor-hero">
+    <article class="card monitor-hero" id="monitorSettingsCard">
       <div class="card-head">
         <div>
           <div class="card-kicker">Receive analysis</div>
@@ -1510,14 +2009,6 @@ html,body{overflow-y:auto;overflow-x:hidden}
       </div>
       <p class="message monitor-message" id="monitorMessage" role="status"></p>
     </article>
-  <article class="card sstv-rx-card" id="sstvRxCard">
-        <div class="card-head">
-          <div><div class="card-kicker">SSTV RX</div><h2 class="card-title">SSTV 接收</h2></div>
-          <button class="secondary" id="sstvRxClear" type="button">清空</button>
-        </div>
-        <canvas class="sstv-canvas" id="sstvCanvas" width="320" height="240"></canvas>
-        <p class="message" id="sstvRxHint">监听接收音频中的 SSTV 信号，检测到 VIS 头后自动按模式解码并显示。</p>
-      </article>
   </section>
 
   <section class="tab-panel recording-panel" id="panel-recording" role="tabpanel" aria-labelledby="tab-recording" hidden>
@@ -1535,11 +2026,40 @@ html,body{overflow-y:auto;overflow-x:hidden}
           <div class="recording-timeline" id="recordingTimeline" role="log" aria-live="polite" aria-relevant="additions"></div>
         </div>
         <div class="recording-empty" id="recordingEmpty" role="status">
-          <div class="recording-empty-icon" aria-hidden="true">⌁</div>
+          <div class="recording-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12h.01M8 8v8M12 4v16M16 8v8M20 12h.01"/></svg></div>
           <strong id="recordingEmptyTitle">暂无已完成录音</strong>
           <p id="recordingEmptyText">暂无录音。完成一次接收或发射后，这里会自动更新。</p>
         </div>
   </article>
+  <article class="card sstv-rx-card" id="sstvRxCard">
+        <div class="card-head">
+          <div><div class="card-kicker">SSTV RX</div><h2 class="card-title">SSTV 接收</h2></div>
+          <button class="secondary" id="sstvRxClear" type="button">清空</button>
+        </div>
+        <canvas class="sstv-canvas" id="sstvCanvas" width="320" height="240"></canvas>
+        <p class="message" id="sstvRxHint">监听接收音频中的 SSTV 信号，检测到 VIS 头后自动按模式解码并显示。</p>
+        <div class="sstv-tx-block" id="sstvTxBlock">
+          <div class="sstv-tx-head"><strong>SSTV 发射</strong><span class="fine">Robot36 / Martin / Scottie · 最长约 2 分钟</span></div>
+          <div class="sstv-inline" id="sstvInline">
+            <input type="file" id="sstvFile" accept="image/*" hidden>
+            <label class="sstv-thumb" for="sstvFile" id="sstvThumb">
+              <span class="sstv-thumb-empty">＋ 选择图片</span>
+            </label>
+            <div class="sstv-controls">
+              <select id="sstvMode" aria-label="SSTV 模式">
+                <option value="robot36">Robot36 · 36s</option>
+                <option value="martinM1">Martin M1 · 114s</option>
+                <option value="martinM2">Martin M2 · 58s</option>
+                <option value="scottie1">Scottie 1 · 110s</option>
+                <option value="scottie2">Scottie 2 · 71s</option>
+              </select>
+              <button class="secondary ptt-send" id="sstvSend" type="button">发射图像</button>
+              <button class="sstv-stop" id="sstvStop" type="button" disabled>停止发射</button>
+            </div>
+            <p class="sstv-hint" id="sstvHint">选图后按所选模式生成 SSTV 音频；发射期间请保持页面在前台。</p>
+          </div>
+        </div>
+      </article>
   </section>
 
   <section class="tab-panel room-panel" id="panel-room" role="tabpanel" aria-labelledby="tab-room" hidden>
@@ -1553,7 +2073,7 @@ html,body{overflow-y:auto;overflow-x:hidden}
       <div class="field-group"><label for="htUser">HT 用户名 / 邮箱</label><input class="input" id="htUser" type="text" autocomplete="username" autocapitalize="off" spellcheck="false"></div>
       <div class="field-group"><label for="htPass">HT 密码</label><input class="input" id="htPass" type="password" autocomplete="current-password"></div>
     </div>
-    <label class="remember-row" for="htRemember"><input type="checkbox" id="htRemember"> 记住账号</label>
+    <label class="remember-row" for="htRemember"><span>记住账号</span><input type="checkbox" id="htRemember" role="switch" aria-label="记住账号"></label>
     <div class="account-actions">
       <button class="primary" type="button" id="htLoginBtn">登录 HT</button>
     </div>
@@ -1613,6 +2133,60 @@ html,body{overflow-y:auto;overflow-x:hidden}
     <button class="sub-tab" id="subtab-device" type="button" role="tab" data-subtab="device" aria-selected="false" aria-controls="subpanel-device" tabindex="-1">设备状态</button>
     <button class="sub-tab" id="subtab-network" type="button" role="tab" data-subtab="network" aria-selected="false" aria-controls="subpanel-network" tabindex="-1">网络与远程</button>
   </div>
+  <div class="mob-set-home" id="mobSetHome" hidden>
+  <div class="mob-set-profile">
+    <span class="mob-set-avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg></span>
+    <div><strong id="mobSetProfileName">未登录</strong><span id="mobSetProfileSub">N7500 远程电台</span></div>
+  </div>
+  <div class="mob-set-group">
+    <div class="mob-set-group-title">账号</div>
+    <div class="mob-set-list">
+    <button class="mob-set-row" type="button" data-set-go="account">
+      <span class="mob-set-ico" style="--set-ico:#007aff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>
+      <span class="mob-set-label">账号与安全</span><span class="mob-set-val" id="mobSetAccountVal"></span><svg class="mob-set-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+    </div>
+  </div>
+  <div class="mob-set-group">
+    <div class="mob-set-group-title">电台</div>
+    <div class="mob-set-list">
+    <button class="mob-set-row" type="button" data-set-go="prefs">
+      <span class="mob-set-ico" style="--set-ico:#ff9500"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></svg></span>
+      <span class="mob-set-label">界面与收听</span><span class="mob-set-val" id="mobSetAppearanceVal"></span><svg class="mob-set-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+    <button class="mob-set-row" type="button" data-set-go="signaling">
+      <span class="mob-set-ico" style="--set-ico:#34c759"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h2.5l2-6 3.5 12 2.5-8 1.6 2H20"/></svg></span>
+      <span class="mob-set-label">信令与识别</span><svg class="mob-set-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+    <button class="mob-set-row" type="button" data-set-go="aprs">
+      <span class="mob-set-ico" style="--set-ico:#af52de"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s6.5-5.6 6.5-11a6.5 6.5 0 1 0-13 0C5.5 15.4 12 21 12 21Z"/><circle cx="12" cy="10" r="2.2"/></svg></span>
+      <span class="mob-set-label">APRS</span><span class="mob-set-val" id="mobSetAprsVal"></span><svg class="mob-set-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+    </div>
+  </div>
+  <div class="mob-set-group">
+    <div class="mob-set-group-title">设备与网络</div>
+    <div class="mob-set-list">
+    <button class="mob-set-row" type="button" data-set-go="device">
+      <span class="mob-set-ico" style="--set-ico:#8e8e93"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3.5" width="10" height="17" rx="2.4"/><path d="M10.5 17.5h3"/></svg></span>
+      <span class="mob-set-label">设备状态</span><svg class="mob-set-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+    <button class="mob-set-row" type="button" data-set-go="network">
+      <span class="mob-set-ico" style="--set-ico:#5856d6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.9 5.3 3.9 8.5S14.6 18.1 12 20.5M12 3.5C9.4 5.9 8.1 8.8 8.1 12s1.3 6.1 3.9 8.5"/></svg></span>
+      <span class="mob-set-label">网络与远程</span><svg class="mob-set-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+    <button class="mob-set-row" type="button" data-set-go="mic">
+      <span class="mob-set-ico" style="--set-ico:#ff3b30"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg></span>
+      <span class="mob-set-label">麦克风测试</span><span class="mob-set-val" id="mobSetMicVal"></span><svg class="mob-set-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+    </div>
+  </div>
+  </div>
+  <div class="mob-set-nav" id="mobSetNav" hidden>
+    <button class="mob-set-back" id="mobSetBack" type="button" aria-label="返回设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>设置</button>
+    <span class="mob-set-title" id="mobSetTitle">设置</span>
+    <span aria-hidden="true"></span>
+  </div>
   <div class="sub-panel" id="subpanel-account" role="tabpanel" aria-labelledby="subtab-account" data-subtab-panel="account" hidden>
   <article class="card" id="accountCard">
     <div class="card-head">
@@ -1624,7 +2198,7 @@ html,body{overflow-y:auto;overflow-x:hidden}
       <div class="device-status-line"><span>权限</span><strong id="accountPerms">—</strong></div>
       <div class="device-status-line"><span>登录状态</span><strong id="accountState">—</strong></div>
     </div>
-    <div class="settings-note" id="accountNote">登录后即可收听；发射与电台设置由 owner 按账号分别开关。</div>
+    <div class="settings-note" id="accountNote">登录后即可收听；发射与电台设置由管理员按账号分别开关。</div>
     <div class="account-actions">
       <button class="secondary" id="accountPasswordToggle" type="button">修改我的密码</button>
       <button class="secondary" id="accountLogout" type="button">退出登录</button>
@@ -1642,7 +2216,7 @@ html,body{overflow-y:auto;overflow-x:hidden}
   <article class="card" id="usersCard" hidden>
     <div class="card-head">
       <div><div class="card-kicker">Shared access</div><h2 class="card-title">账号与权限</h2></div>
-      <span class="status-pill plain"><span class="dot"></span>仅 owner 可见</span>
+      <span class="status-pill plain"><span class="dot"></span>仅管理员可见</span>
     </div>
     <p class="fine">把内网或 Tailnet 链接发给别人后，对方用这里建的账号登录。关掉「发射」只能收听；关掉「电台设置」看不到信道页，也不能改功率、亚音、禁噪、双守候和 APRS 监听。</p>
     <div class="user-list" id="userList"></div>
@@ -1727,6 +2301,20 @@ html,body{overflow-y:auto;overflow-x:hidden}
       <div class="settings-note">音质选择只影响网页收听，录音保留原始格式。网页所在手机或电脑才是麦克风来源。</div>
     </article>
 
+    <article class="card" id="tailElimCard">
+      <div class="card-head">
+        <div><div class="card-kicker">Radio</div><h2 class="card-title">尾音消除</h2></div>
+        <span class="tool-safety" id="tailElimBadge">—</span>
+      </div>
+      <div class="switch-row">
+        <div class="switch-copy">
+          <div class="switch-title">松开 PTT 后消除 FM 静噪尾音</div>
+          <p>避免松开 PTT 时的“蛙叫”尾音，直接写入电台设置</p>
+        </div>
+        <button class="secondary" id="tailElim" type="button" data-perm="settings" aria-pressed="false" title="让电台在松开 PTT 后消除 FM 静噪尾音（蛙叫）">尾音消除：—</button>
+      </div>
+    </article>
+
     <article class="card">
       <div class="card-head">
         <div><div class="card-kicker">Memory</div><h2 class="card-title">设置记忆</h2></div>
@@ -1761,7 +2349,7 @@ html,body{overflow-y:auto;overflow-x:hidden}
 
   <article class="card" id="bssPttCard">
     <div class="card-head">
-      <div><div class="card-kicker">PTT Release</div><h2 class="card-title">PTT 松开时发送（尾音信令）</h2></div>
+      <div><div class="card-kicker">PTT Release</div><h2 class="card-title">PTT 释放信令</h2></div>
       <span class="tool-safety">保存后自动回读验证</span>
     </div>
     <div class="switch-row">
@@ -1874,7 +2462,28 @@ html,body{overflow-y:auto;overflow-x:hidden}
   </article>
   </div>
 
+  <div class="mob-aprs-settings" id="mobAprsSettings" hidden></div>
+  <div id="mobSetMic" hidden></div>
+
   <div class="sub-panel" id="subpanel-device" role="tabpanel" aria-labelledby="subtab-device" data-subtab-panel="device" hidden>
+  <article class="card" id="micTestCard">
+    <div class="card-head">
+      <div><div class="card-kicker">Microphone Test</div><h2 class="card-title">麦克风测试</h2></div>
+      <span class="status-pill plain" id="micTestPill"><span class="dot"></span>未开始</span>
+    </div>
+    <div class="mic-spec-wrap">
+      <canvas id="micSpectrum" width="640" height="220" aria-label="麦克风实时频谱"></canvas>
+      <div class="mic-spec-axis"><span>80 Hz</span><span style="left:47.8%">1 kHz</span><span style="left:74.3%">4 kHz</span><span style="left:100%">12 kHz</span></div>
+    </div>
+    <div class="mic-level-row">
+      <span class="mic-level-label">输入电平</span>
+      <div class="mic-level-track"><span id="micLevelFill"></span></div>
+      <span class="mic-level-num" id="micLevelNum">— dBFS</span>
+    </div>
+    <div class="mic-test-meta"><span id="micTestDetail">点击开始，采集本机麦克风并实时显示频谱</span><span id="micTestRate"></span></div>
+    <div class="mic-test-actions"><button class="primary" id="micTestStart" type="button">开始测试</button></div>
+    <div class="settings-note">频谱仅在本机浏览器内计算，不上传、不进入电台发射；测试期间请松开 PTT 并退出房间发射。</div>
+  </article>
   <div class="section-heading" id="n1Settings">
     <div>
       <div class="card-kicker">N1 Gateway System</div>
@@ -2087,7 +2696,7 @@ $('themeSwitch').onchange=event=>{
 };
 let ws,radioState,context,node,mic,source,filter,keepAlive,playbackGain,iosWarmup,held=false,active=false,listening=false,rxMuted=false,txDuck=false,starting=false,awaitingCapture=false,retry,pttPrepared=false,preparingPTT=false,pttPrepareError='',pttPreparePromise=null,pttAutoTried=false,audioSetupPromise=null;
 let voiceNodes=[];
-let pttModeState='voice',squelchLocalAt=-9999,aprsMapInstance=null,aprsMapMarkers=[];
+let squelchLocalAt=-9999,aprsMapInstance=null,aprsMapMarkers=[];
 let igateEditing=false;
 let directGain=null;
 let limiter=null;
@@ -2132,6 +2741,7 @@ let recordingInitialized=false,recordingLoadBusy=false,recordingFileSignature=''
 let recordingTab='all';
 let recordingRefreshTimer=null,recordingRefreshPending=false,recordingActivityInitialized=false,recordingWasReceiving=false,recordingWasTransmitting=false;
 let liveDualWatch=false,liveSingleWatchSide='A';
+let pendingNewChannelId=null,channelRegionFilter='';
 const liveSlotSelections={A:'',B:''},liveSlotServerValues={A:'',B:''};
 function clearLiveSlotSelections(){for(const side of ['A','B'])liveSlotSelections[side]='';}
 
@@ -2159,22 +2769,22 @@ function commandBusy(value){
   commandPending=value;
   const s=radioState||{},r=s.radio||{};
   const disabled=ws?.readyState!==1||!s.ready||s.remote_ptt||!!r.is_in_tx||value;
-  const selectedValue=$('channel').value,selected=selectedValue===''?null:Number(selectedValue);
+  const selectedValue=$('channel').value,selected=pendingNewChannelId!==null?pendingNewChannelId:(selectedValue===''?null:Number(selectedValue));
   const target=(s.channels||[]).find(c=>c.id===selected);
   const tuneButton=$('tune');if(tuneButton)tuneButton.disabled=disabled||!target||!!target.frequency_locked;
-  const dualWatchButton=$('dualWatch');if(dualWatchButton)dualWatchButton.disabled=disabled;
+  const tuneOnlyButton=$('tuneOnly');if(tuneOnlyButton)tuneOnlyButton.disabled=disabled||!target||!!target.frequency_locked;
+  const dualWatchButton=$('dualWatch');if(dualWatchButton)dualWatchButton.disabled=disabled||!canSettings();
   const tailElimButton=$('tailElim');if(tailElimButton)tailElimButton.disabled=disabled;
   for(const id of ['bssRefresh','bssSavePtt','bssSaveAprs']){
     const el=$(id);if(el)el.disabled=disabled||!canSettings();
   }
-  for(const id of ['liveTxChannelSelect','liveTxChannelApply']){
+  for(const id of ['liveTxRegionFilter','liveTxChannelSelect','liveTxChannelApply']){
     const el=$(id);if(el)el.disabled=disabled||!((s.channels||[]).length);
   }
-  for(const id of ['liveTxRadio0','liveTxRadio1']){
-    const el=$(id);if(el)el.disabled=disabled;
-  }
   const channelControlsDisabled=disabled||!((s.channels||[]).length);
-  for(const id of ['liveRxChannelSelect','liveRxChannelApply'])$(id).disabled=channelControlsDisabled;
+  for(const id of ['liveRxRegionFilter','liveRxChannelSelect','liveRxChannelApply'])$(id).disabled=channelControlsDisabled;
+  const moveButton=$('channelMove');
+  if(moveButton)moveButton.disabled=disabled||!((s.channels||[]).length);
   const deleteButton=$('channelDelete');
   if(deleteButton)deleteButton.disabled=disabled||!target||!Number.isFinite(target.rx)||target.rx<=0;
   syncChannelFormLocks(target,disabled);
@@ -2215,20 +2825,7 @@ function setHeaderTx(enabled,pttActive=false){
   else if(enabled)setPill('headerTx','发射已授权','good');
   else setPill('headerTx','发射关闭','plain');
 }
-function setHeaderListen(enabled=listening){
-  if(!enabled)setPill('headerListen','接收准备中','plain');
-  else setPill('headerListen',rxMuted?'接收中 · 静音':'接收中 · 有声',rxMuted?'good':'good');
-}
-const PTT_MODES=[['voice','🎤','语音'],['sstv','🖼️','图像']];
-function applyPttMode(){
-  const mode=PTT_MODES.find(item=>item[0]===pttModeState)||PTT_MODES[0];
-  const modeIcon=$('pttModeIcon'),modeLabel=$('pttModeLabel');
-  if(modeIcon)modeIcon.textContent=mode[1];
-  if(modeLabel)modeLabel.textContent=mode[2];
-  const textMode=pttModeState!=='voice';
-  if($('ptt'))$('ptt').hidden=textMode;
-  if($('sstvInline'))$('sstvInline').hidden=pttModeState!=='sstv';
-}
+function setHeaderListen(){/* 接收状态标签已移除，保留空函数兼容旧调用 */}
 function updateSquelchControls(level,force){
   // The firmware keeps one squelch level for the whole radio; show the same value on both lines.
   if(!force&&performance.now()-squelchLocalAt<1500)return;
@@ -2626,7 +3223,13 @@ function feedSstvAudio(payload){
 }
 function updateRxMute(){
   applyRxVolume();
-  const button=$('rxMute');if(button)button.textContent=rxMuted?'取消静音':'静音接收';
+  const input=$('rxMute');
+  if(input){
+    input.checked=rxMuted;
+    input.setAttribute('aria-pressed',rxMuted?'true':'false');
+    const label=input.closest('.live-switch');
+    if(label)label.title=rxMuted?'当前静音（红色）：点击恢复声音':'当前有声（绿色）：点击静音接收';
+  }
   setHeaderListen(listening);drawAudioInfo();
 }
 function visibleChannels(){return radioState?.channels||[];}
@@ -2670,7 +3273,27 @@ for(const id of ['channelname','channelregion','rx','tx','rxsubaudio','txsubaudi
   el.addEventListener('input',()=>{channelFormDirty=true;});
   el.addEventListener('change',()=>{channelFormDirty=true;});
 }
+function firstEmptyChannel(){return visibleChannels().filter(c=>c.empty).sort((a,b)=>a.id-b.id)[0]||null;}
+function fillNewChannelForm(c){
+  for(const id of ['channelname','channelregion','rx','tx','txsubaudio','rxsubaudio'])$(id).value='';
+  $('powerlevel').value='low';
+  channelFormDirty=true;channelFormKey='new:'+c.id;
+  commandBusy(commandPending);
+}
+$('channelAdd').onclick=()=>{
+  const c=firstEmptyChannel();
+  if(!c){$('channelmessage').textContent='没有可用的空信道。';return;}
+  pendingNewChannelId=c.id;
+  $('channel').value='';
+  fillNewChannelForm(c);
+  $('channelmessage').textContent='已载入第 '+(c.id+1)+' 信道（空信道），填好频率和名称后点「修改信道并切换」。';
+};
 function fillChannel(){
+  if(pendingNewChannelId!==null){
+    const c=visibleChannels().find(c=>c.id===pendingNewChannelId&&c.empty);
+    if(c){fillNewChannelForm(c);return;}
+    pendingNewChannelId=null;
+  }
   const c=visibleChannels().find(c=>c.id===Number($('channel').value));
   if(!c){
     for(const id of ['channelname','rx','tx','txsubaudio','rxsubaudio'])$(id).value='';
@@ -2693,7 +3316,14 @@ function fillChannel(){
   channelFormDirty=false;channelFormKey=channelFormKeyFor(c);commandBusy(commandPending);
 }
 $('channel').addEventListener('change',()=>{
+  pendingNewChannelId=null;
   channelFormDirty=false;channelFormKey='';fillChannel();
+});
+$('channelRegionFilter').addEventListener('change',event=>{
+  channelRegionFilter=event.target.value||'';
+  pendingNewChannelId=null;
+  try{render(radioState);}
+  catch(error){/* 无状态时不强制刷新 */}
 });
 function audioEngineLabel(){
   const state=context?.state;
@@ -3278,16 +3908,31 @@ function liveChannelFrequency(channel,field){
   if(!channel||channel.empty)return '— MHz';
   return (field==='tx'?channel.tx:channel.rx).toFixed(3)+' MHz';
 }
-function syncLiveChannelSelect(id,channels,preferred,side){
+function syncLiveRegionFilter(id,regionMap){
+  const host=$(id);if(!host)return '';
+  const names=[...new Set(Object.values(regionMap||{}))].sort((a,b)=>a.localeCompare(b,'zh'));
+  const key=names.join('|');
+  if(host.dataset.key!==key){
+    host.replaceChildren();
+    const all=document.createElement('option');all.value='';all.textContent='全部';host.append(all);
+    for(const name of names){const o=document.createElement('option');o.value=name;o.textContent=name;host.append(o);}
+    host.dataset.key=key;
+  }
+  if(![...host.options].some(o=>o.value===host.value))host.value='';
+  return host.value;
+}
+function syncLiveChannelSelect(id,channels,preferred,side,regionFilter,regionMap){
   const select=$(id);if(!select)return;
+  const region=regionFilter||'';
   const editing=select.dataset.editing==='1'||document.activeElement===select;
-  const signature=[...channels].sort((a,b)=>a.id-b.id).map(c=>c.id+':'+c.name+':'+c.empty+':'+c.rx+':'+c.tx).join('|');
+  const filtered=[...channels].filter(c=>!c.empty&&(!region||(regionMap?.[String(c.id)]||'')===region)).sort((a,b)=>a.id-b.id);
+  const signature=region+'#'+filtered.map(c=>c.id+':'+c.name+':'+c.empty+':'+c.rx+':'+c.tx).join('|');
   if(editing)return;
   if(select.dataset.signature!==signature){
     select.replaceChildren();
-    for(const c of [...channels].sort((a,b)=>a.id-b.id)){
+    for(const c of filtered){
       const option=document.createElement('option');option.value=c.id;
-      option.textContent=c.empty?(c.id+1)+' · 空信道':(c.id+1)+' · '+(c.name||'未命名')+' · '+c.rx.toFixed(3);
+      option.textContent=(c.id+1)+' · '+(c.name||'未命名')+' · '+c.rx.toFixed(3);
       select.append(option);
     }
     select.dataset.signature=signature;
@@ -3299,9 +3944,9 @@ function syncLiveChannelSelect(id,channels,preferred,side){
   }
   let value=preferredValue;
   const manual=liveSlotSelections[side];
-  if(manual&&channels.some(c=>String(c.id)===manual))value=manual;
-  const fallback=channels.find(c=>c.id===preferred)||channels[0];
-  select.value=value||(fallback?String(fallback.id):'');
+  if(manual&&filtered.some(c=>String(c.id)===manual))value=manual;
+  const fallback=filtered.find(c=>c.id===preferred)||filtered[0];
+  select.value=filtered.some(c=>String(c.id)===value)?value:(fallback?String(fallback.id):'');
 }
 function setLiveChannelCard(prefix,channel,role){
   $(prefix+'Name').textContent=liveChannelLabel(channel);
@@ -3371,11 +4016,13 @@ function renderMonitorLatest(monitor){
 }
 function renderMonitorEvents(monitor){
   const list=$('monitorEventList');if(!list)return;
-  const events=monitor?.events||[];
+  const mobileOnly=!!(window.__n7500Mob&&window.__n7500Mob.active);
+  const allEvents=monitor?.events||[];
+  const events=mobileOnly?allEvents.filter(event=>String(event.kind||'')==='aprs'):allEvents;
   if(!events.length){
     const empty=document.createElement('div');empty.className='monitor-empty';
-    const title=document.createElement('strong');title.textContent='尚未识别到信号';
-    empty.append(title,document.createTextNode('接收中会自动分析；噪声不会仅凭相似波形被显示为 APRS 或 DTMF。'));
+    const title=document.createElement('strong');title.textContent=mobileOnly?'尚未收到 APRS 记录':'尚未识别到信号';
+    empty.append(title,document.createTextNode(mobileOnly?'开启 APRS 守候并收到带校验的 APRS 报文后，会显示在这里。':'接收中会自动分析；噪声不会仅凭相似波形被显示为 APRS 或 DTMF。'));
     list.replaceChildren(empty);return;
   }
   const fragment=document.createDocumentFragment();
@@ -3448,6 +4095,8 @@ function render(s){
     tailElimButton.textContent='尾音消除：'+(on?'开':off?'关':'—');
     tailElimButton.classList.toggle('active',on);
     tailElimButton.setAttribute('aria-pressed',on?'true':'false');
+    const tailElimBadge=$('tailElimBadge');
+    if(tailElimBadge){tailElimBadge.textContent=on?'已开启':off?'已关闭':'—';tailElimBadge.style.color=on?'var(--green)':'';}
   }
   renderOperatorMemory(s.operator,s.operator_summary);
   if(s.ready&&canSettings()&&!bssState&&!bssPending){
@@ -3478,7 +4127,7 @@ function render(s){
   const received=channels.find(c=>c.id===displayChannelB);
   ensurePowerOptions(!!info.support_medium_power,current?.power);
   const dualWatchButton=$('dualWatch');
-  if(dualWatchButton)dualWatchButton.textContent=dualWatch?'关闭双守候':'开启双守候';
+  if(dualWatchButton)dualWatchButton.checked=dualWatch;
   const dualWatchNote=$('dualWatchNote');
   if(dualWatchNote){
     const showWarning=dualWatch&&sameWatchChannel;
@@ -3492,16 +4141,19 @@ function render(s){
   const txSide=(s.tx_side==='A'||s.tx_side==='B')?s.tx_side:(dualWatch?(selectedVfo===2?'B':'A'):singleWatchSide);
   setLiveChannelCard('liveTx',current,(dualWatch?(txSide==='A'?'PTT 主发射':'守候'):(singleWatchSide==='A'?'当前单守 · PTT 主发射':'备用'))+(receivingA?' · 正在接收':''));
   setLiveChannelCard('liveRx',received,(dualWatch?(txSide==='B'?'PTT 主发射':'守候'):(singleWatchSide==='B'?'当前单守 · PTT 主发射':'备用'))+(receivingB?' · 正在接收':''));
-  syncLiveChannelSelect('liveTxChannelSelect',channels,displayChannelA,'A');
-  syncLiveChannelSelect('liveRxChannelSelect',channels,displayChannelB??rxReported,'B');
+  const liveRegionMap=s.regions||{};
+  const liveTxRegion=syncLiveRegionFilter('liveTxRegionFilter',liveRegionMap);
+  const liveRxRegion=syncLiveRegionFilter('liveRxRegionFilter',liveRegionMap);
+  syncLiveChannelSelect('liveTxChannelSelect',channels,displayChannelA,'A',liveTxRegion,liveRegionMap);
+  syncLiveChannelSelect('liveRxChannelSelect',channels,displayChannelB??rxReported,'B',liveRxRegion,liveRegionMap);
   for(const [id,side] of [['liveTxCard','A'],['liveRxCard','B']]){
     const card=$(id),active=dualWatch||singleWatchSide===side;
     card.classList.toggle('watch-active',active);
     card.classList.toggle('primary-watch',active);
     card.classList.toggle('single-watch-active',!dualWatch&&active);
     card.classList.toggle('disabled',!dualWatch&&!active);
-    card.setAttribute('aria-disabled',dualWatch?'true':'false');
-    card.tabIndex=dualWatch?-1:0;
+    card.setAttribute('aria-disabled','false');
+    card.tabIndex=0;
   }
   $('liveTxCard').classList.toggle('receiving',receivingA);
   $('liveRxCard').classList.toggle('receiving',receivingB);
@@ -3509,17 +4161,20 @@ function render(s){
   $('liveTxCard').classList.toggle('transmitting',txHot&&txSide==='A');
   $('liveRxCard').classList.toggle('transmitting',txHot&&txSide==='B');
   const liveControlsDisabled=ws?.readyState!==1||!s.ready||!!s.remote_ptt||!!r.is_in_tx||commandPending||!channels.length;
-  for(const element of [$('liveTxChannelSelect'),$('liveTxChannelApply'),$('liveTxRadio0'),$('liveTxRadio1'),$('liveRxChannelSelect'),$('liveRxChannelApply')]){
+  for(const element of [$('liveTxRegionFilter'),$('liveTxChannelSelect'),$('liveTxChannelApply'),
+                        $('liveRxRegionFilter'),$('liveRxChannelSelect'),$('liveRxChannelApply')]){
     element.disabled=liveControlsDisabled;
   }
   $('liveTxRadio0').checked=txSide!=='B';
   $('liveTxRadio1').checked=txSide==='B';
   for(const radio of [$('liveTxRadio0'),$('liveTxRadio1')]){
-    radio.title=dualWatch?'设为 PTT 发射线路':'点击即切换单守线路，发射跟随该线路';
+    radio.title='当前 PTT 发射线路：'+radio.value+' 路';
   }
-  const rxSideText=!dualWatch?(inRx?'正在接收 '+singleWatchSide:'单守 '+singleWatchSide):sameWatchChannel?'A/B 同信道':!inRx?'等待接收'
-    :rxSide==='A'?'正在接收 A':rxSide==='B'?'正在接收 B':'接收侧未知';
-  setPill('liveRxSide',rxSideText,inRx&&(receivingA||receivingB)?'good':sameWatchChannel?'warn':'plain');
+  const rxSideText=!dualWatch?(inRx?'正在接收 '+singleWatchSide:'单守 '+singleWatchSide):sameWatchChannel?'A/B 同信道':inRx
+    ?(rxSide==='A'?'正在接收 A':rxSide==='B'?'正在接收 B':''):'';
+  const rxSidePill=$('liveRxSide');
+  if(rxSidePill)rxSidePill.hidden=!rxSideText;
+  if(rxSideText)setPill('liveRxSide',rxSideText,inRx&&(receivingA||receivingB)?'good':sameWatchChannel?'warn':'plain');
   const levelPercent=Math.max(0,Math.min(100,Number(playStats?.levelPercent)||0));
   const levelDb=Number(playStats?.levelDb);
   const rssiText=Number.isFinite(levelDb)?Math.round(levelPercent)+'% · '+Math.round(levelDb)+' dB':Math.round(levelPercent)+'%';
@@ -3547,10 +4202,23 @@ function render(s){
     if(recordingWasTransmitting&&!transmitting)scheduleRecordingRefresh();
   }
   recordingActivityInitialized=true;recordingWasReceiving=receiving;recordingWasTransmitting=transmitting;
-  const selected=$('channel').value;
   const regionMap=(radioState?.regions||{});
-  const sortedChannels=[...channels].sort((a,b)=>a.id-b.id);
-  const signature=sortedChannels.map(c=>c.id+':'+c.name+':'+c.empty+':'+c.rx+':'+c.tx+':'+c.power+':'+c.rx_sub_audio+':'+c.tx_sub_audio+':'+c.frequency_locked+':'+c.power_locked).join('|')
+  const regionOrder=[...new Set(Object.values(regionMap))].sort((a,b)=>a.localeCompare(b,'zh'));
+  const regionPicker=$('channelRegionFilter');
+  if(regionPicker){
+    const rKey=regionOrder.join('|');
+    if(regionPicker.dataset.key!==rKey){
+      regionPicker.replaceChildren();
+      const all=document.createElement('option');all.value='';all.textContent='全部地区';regionPicker.append(all);
+      for(const name of regionOrder){const o=document.createElement('option');o.value=name;o.textContent=name;regionPicker.append(o);}
+      regionPicker.dataset.key=rKey;
+    }
+    if(channelRegionFilter&&!regionOrder.includes(channelRegionFilter))channelRegionFilter='';
+    regionPicker.value=channelRegionFilter;
+  }
+  const sortedChannels=[...channels].filter(c=>!c.empty&&(!channelRegionFilter||(regionMap[String(c.id)]||'')===channelRegionFilter)).sort((a,b)=>a.id-b.id);
+  const selected=$('channel').value;
+  const signature=channelRegionFilter+'#'+sortedChannels.map(c=>c.id+':'+c.name+':'+c.empty+':'+c.rx+':'+c.tx+':'+c.power+':'+c.rx_sub_audio+':'+c.tx_sub_audio+':'+c.frequency_locked+':'+c.power_locked).join('|')
     +'#'+sortedChannels.map(c=>c.id+':'+(regionMap[String(c.id)]||'')).join('|');
   let selectionChanged=false;
   if($('channel').dataset.signature!==signature){
@@ -3558,6 +4226,7 @@ function render(s){
     picker.replaceChildren();
     const groups=new Map();
     for(const c of sortedChannels){
+      if(c.empty)continue;
       const region=regionMap[String(c.id)]||'';
       if(!groups.has(region))groups.set(region,[]);
       groups.get(region).push(c);
@@ -3573,9 +4242,9 @@ function render(s){
       }
       if(label)picker.append(host);
     }
-    const keep=selected!==''&&channels.some(c=>String(c.id)===selected);
-    const fallback=channels.find(c=>c.id===s.active_channel)||channels[0];
-    selectionChanged=!keep;
+    const keep=selected!==''&&sortedChannels.some(c=>String(c.id)===selected);
+    const fallback=sortedChannels.find(c=>c.id===s.active_channel)||sortedChannels[0];
+    selectionChanged=!keep&&pendingNewChannelId===null;
     $('channel').value=keep?selected:fallback?String(fallback.id):'';
     $('channel').dataset.signature=signature;
   }
@@ -3590,14 +4259,19 @@ function render(s){
       regionOptions.dataset.key=key;
     }
   }
-  const selectedChannel=channels.find(c=>c.id===Number($('channel').value));
+  renderMovePickers(channels,regionMap);
+  const selectedChannel=pendingNewChannelId!==null?channels.find(c=>c.id===pendingNewChannelId):channels.find(c=>c.id===Number($('channel').value)&&!c.empty);
+  if(pendingNewChannelId===null&&$('channel').value!==''&&!sortedChannels.some(c=>String(c.id)===$('channel').value)){
+    $('channel').value=fallback?String(fallback.id):'';
+    fillChannel();
+  }
   const selectedFormKey=channelFormKeyFor(selectedChannel);
   if(selectionChanged||(!channelFormDirty&&(selectedFormKey!==channelFormKey||(!$('rx').value&&!$('tx').value))))fillChannel();
   if(s.operation?.id){
     const key=s.operation.id+':'+s.operation.state;
     if(key!==lastOperation){
       lastOperation=key;commandMessage(s.operation.message,s.operation.state==='error');commandPending=s.operation.state==='running';
-      if(s.operation.action==='tune'&&s.operation.state==='done'){channelFormDirty=false;fillChannel();}
+      if(s.operation.action==='tune'&&s.operation.state==='done'){channelFormDirty=false;pendingNewChannelId=null;fillChannel();}
     }
   }
   commandBusy(commandPending);
@@ -3720,9 +4394,9 @@ function renderOperatorMemory(saved,summary){
   const note=$('operatorRestoreNote');
   if(note)note.textContent=operatorMemoryText(saved,summary);
 }
-function isOwner(){return me?.role==='owner';}
+function isAdmin(){return me?.role==='owner'||me?.role==='admin';}
 function permLabel(){
-  if(isOwner())return '全部权限';
+  if(isAdmin())return '全部权限';
   const parts=[];
   parts.push(canPtt()?'可发射':'只读收听');
   parts.push(canSettings()?'可改电台设置':'不可改电台设置');
@@ -3777,14 +4451,19 @@ function renderAccount(){
   if(name)name.textContent=me.username;
   if(perms)perms.textContent=permLabel();
   if(role){
-    role.className='status-pill '+(isOwner()?'good':'plain');
-    role.innerHTML='<span class="dot"></span><span>'+(isOwner()?'owner':'普通账号')+'</span>';
+    role.className='status-pill '+(isAdmin()?'good':'plain');
+    role.innerHTML='<span class="dot"></span><span>'+(isAdmin()?'管理员':'普通账号')+'</span>';
   }
   if(state)state.textContent='已登录 · 12 小时内有效';
-  if(note)note.textContent=isOwner()
-    ?'你是 owner：可以加人、开关别人的发射与电台设置权限，并在下面管理访问密钥。'
-    :(canPtt()?'你可以收听并发射；电台参数由 owner 控制。':'当前账号只读：可以收听，不能发射，也不能改电台设置。');
-  $('usersCard').hidden=!isOwner();
+  if(note)note.textContent=isAdmin()
+    ?'你是管理员：可以在「账号与权限」里加人、开关别人的发射与电台设置权限。'
+    :(canPtt()?'你可以收听并发射；电台参数由管理员控制。':'当前账号只读：可以收听，不能发射，也不能改电台设置。');
+  $('usersCard').hidden=!isAdmin();
+  const accountTab=$('subtab-account'),accountPanel=$('subpanel-account');
+  const canAdmin=isAdmin();
+  if(accountTab)accountTab.hidden=!canAdmin;
+  if(accountPanel&&!canAdmin)accountPanel.hidden=true;
+  if(!canAdmin&&accountTab?.getAttribute('aria-selected')==='true'){const prefs=$('subtab-prefs');if(prefs)prefs.click();}
 }
 async function loadIdentity(){
   try{
@@ -3793,12 +4472,12 @@ async function loadIdentity(){
     me=null;
   }
   renderAccount();applyPermissionGates();
-  if(isOwner())loadUsers();
+  if(isAdmin())loadUsers();
   return !!me;
 }
 async function loadUsers(){
   const card=$('usersCard');if(!card)return;
-  if(!isOwner()){card.hidden=true;return;}
+  if(!isAdmin()){card.hidden=true;return;}
   card.hidden=false;
   try{
     const data=await apiJSON('/api/users');
@@ -3811,7 +4490,7 @@ async function loadUsers(){
 function permChip(label,key,user){
   const wrap=document.createElement('label');wrap.className='perm-chip';
   const input=document.createElement('input');input.type='checkbox';input.checked=!!user.perms?.[key];
-  if(user.role==='owner'){input.checked=true;input.disabled=true;input.title='owner 始终拥有全部权限';}
+  if(user.role==='owner'||user.role==='admin'){input.checked=true;input.disabled=true;input.title='管理员始终拥有全部权限';}
   else input.addEventListener('change',()=>patchUser(user.name,{[key]:input.checked},input));
   const text=document.createElement('span');text.textContent=label;
   wrap.append(input,text);
@@ -3830,7 +4509,7 @@ function renderUsers(users){
     row.className='user-row'+(user.name===me?.username?' is-me':'')+(user.disabled?' is-off':'');
     const head=document.createElement('div');head.className='user-row-head';
     const name=document.createElement('div');name.className='user-name';name.textContent=user.name;
-    if(user.role==='owner'){const tag=document.createElement('small');tag.textContent='owner';name.append(tag);}
+    if(user.role==='owner'||user.role==='admin'){const tag=document.createElement('small');tag.textContent='管理员';name.append(tag);}
     if(user.name===me?.username){const tag=document.createElement('small');tag.textContent='当前登录';name.append(tag);}
     const meta=document.createElement('span');meta.className='user-meta';
     meta.textContent=user.disabled?'已停用 · 无法登录'
@@ -3839,7 +4518,7 @@ function renderUsers(users){
     const perms=document.createElement('div');perms.className='user-perms';
     perms.append(permChip('发射（PTT）','ptt',user),permChip('电台设置','settings',user));
     row.append(head,perms);
-    if(user.role!=='owner'){
+    if(user.role!=='owner'&&user.role!=='admin'){
       const actions=document.createElement('div');actions.className='user-row-actions';
       actions.append(userButton(user.disabled?'重新启用':'停用',()=>patchUser(user.name,{disabled:!user.disabled})));
       actions.append(userButton('重置密码',()=>resetPassword(user.name)));
@@ -3881,24 +4560,21 @@ async function removeUser(name){
     const box=$('userError');if(box)box.textContent='删除失败：'+error.message;
   }
 }
-$('tunnelKey').value=localStorage.getItem('n7500.tunnelKey')||'';
+try{localStorage.removeItem('n7500.tunnelKey');}catch(error){}
 $('loginform').onsubmit=async e=>{
   e.preventDefault();
   $('loginerror').textContent='';
   const submit=e.target.querySelector('button[type="submit"]');
   if(submit)submit.disabled=true;
-  const tunnelKey=$('tunnelKey').value.trim();
   try{
     const headers={'Content-Type':'application/json'};
-    if(tunnelKey)headers['X-Tunnel-Key']=tunnelKey;
     const response=await fetch('/login',{method:'POST',headers,
       body:JSON.stringify({username:$('username').value.trim(),password:$('password').value})});
     if(!response.ok)throw Error(await response.text());
-    try{localStorage.setItem('n7500.tunnelKey',tunnelKey);}catch(error){}
     me=await response.json();
     $('password').value='';
     renderAccount();applyPermissionGates();
-    if(isOwner())loadUsers();
+    if(isAdmin())loadUsers();
     $('tab-control').click();
     connect();
   }catch(error){
@@ -3952,13 +4628,13 @@ $('listen').onclick=async()=>{
   try{await startListening();}
   catch(error){message('恢复接收失败：'+error.message,true);drawAudioInfo();}
 };
-$('rxMute').onclick=()=>{
-  rxMuted=!rxMuted;updateRxMute();
+$('rxMute').addEventListener('change',()=>{
+  rxMuted=$('rxMute').checked;updateRxMute();
   message('');
-};
-$('dualWatch').onclick=()=>{
+});
+$('dualWatch').addEventListener('change',event=>{
   try{
-    if(commandPending)return;
+    if(commandPending)throw Error('命令执行中，请稍后再试');
     if(!radioState?.ready)throw Error('请等待电台就绪后再切换双守候');
     if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能切换双守候，请先结束发射');
     const enabled=!!radioState.dual_watch;
@@ -3966,10 +4642,11 @@ $('dualWatch').onclick=()=>{
     commandMessage(enabled?'正在关闭双守候…':'正在开启双守候，A/B 槽位保持不变…');
     send({type:'dual_watch',enabled:!enabled});
   }catch(error){
+    event.target.checked=!!radioState?.dual_watch;
     commandBusy(false);
     commandMessage(error.message,true);
   }
-};
+});
 $('tailElim').onclick=()=>{
   try{
     if(commandPending)return;
@@ -4125,6 +4802,17 @@ function switchLiveChannel(side){  try{
   }catch(error){commandBusy(false);commandMessage(error.message,true);}
 }
 for(const side of ['A','B']){
+  const regionFilter=$(side==='A'?'liveTxRegionFilter':'liveRxRegionFilter');
+  if(regionFilter){
+    for(const type of ['pointerdown','mousedown','touchstart','click'])regionFilter.addEventListener(type,event=>event.stopPropagation());
+    regionFilter.addEventListener('change',()=>{
+      liveSlotSelections[side]='';
+      const s=radioState||{},regionMap=s.regions||{};
+      const filter=syncLiveRegionFilter(regionFilter.id,regionMap);
+      syncLiveChannelSelect(side==='A'?'liveTxChannelSelect':'liveRxChannelSelect',
+        s.channels||[],s.active_channel,side,filter,regionMap);
+    });
+  }
   const select=$(side==='A'?'liveTxChannelSelect':'liveRxChannelSelect');
   const lock=()=>{select.dataset.editing='1';};
   const unlock=()=>{delete select.dataset.editing;};
@@ -4155,37 +4843,82 @@ function switchSingleWatchLine(side){
     send({type:'select_single_watch',side});
   }catch(error){commandBusy(false);commandMessage(error.message,true);}
 }
+function selectTxVfo(vfo){
+  if(commandPending)return;
+  try{
+    if(!radioState?.ready)throw Error('请等待电台就绪后再选择发射线路');
+    if(!radioState.dual_watch){switchSingleWatchLine(vfo);return;}
+    if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能切换发射线路，请松开 PTT 后再试');
+    commandBusy(true);commandMessage('正在把 PTT 主发射切换到 '+vfo+' 路…');
+    send({type:'select_tx_vfo',vfo});
+  }catch(error){commandBusy(false);commandMessage(error.message,true);}
+}
 for(const [id,side] of [['liveTxCard','A'],['liveRxCard','B']]){
   const card=$(id);
+  const pick=()=>{if(radioState?.dual_watch)selectTxVfo(side);else switchSingleWatchLine(side);};
   card.addEventListener('click',event=>{
-    if(event.target.closest('select,button,input,label'))return;
-    switchSingleWatchLine(side);
+    if(event.target.closest('select,button,input,label,.live-channel-actions'))return;
+    pick();
   });
   card.addEventListener('keydown',event=>{
     if(event.key!=='Enter'&&event.key!==' ')return;
-    if(event.target.closest('select,button,input,label'))return;
-    event.preventDefault();switchSingleWatchLine(side);
+    if(event.target.closest('select,button,input,label,.live-channel-actions'))return;
+    event.preventDefault();pick();
   });
 }
-for(const radio of [$('liveTxRadio0'),$('liveTxRadio1')]){
-  radio.addEventListener('change',()=>{
-    if(!radio.checked||commandPending)return;
-    const vfo=radio.value;
-    try{
-      if(!radioState?.ready)throw Error('请等待电台就绪后再选择发射线路');
-      if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能切换发射线路，请松开 PTT 后再试');
-      // Single watch has one firmware working slot: picking a line must move
-      // receive and transmit together, which is the card switch, not a VFO write.
-      if(!radioState.dual_watch){switchSingleWatchLine(vfo);return;}
-      commandBusy(true);commandMessage('正在把 PTT 主发射切换到 '+vfo+' 路…');
-      send({type:'select_tx_vfo',vfo});
-    }catch(error){commandBusy(false);commandMessage(error.message,true);}
-  });
+function renderMovePickers(channels,regionMap){
+  const from=$('moveChannelFrom'),to=$('moveChannelTo');
+  if(!from||!to)return;
+  const all=[...channels].sort((a,b)=>a.id-b.id);
+  const fromSig=all.filter(c=>!c.empty).map(c=>c.id+':'+c.name+':'+c.rx+':'+c.tx+':'+c.power+':'+c.rx_sub_audio+':'+c.tx_sub_audio).join('|');
+  const toSig=all.map(c=>c.id+':'+c.name+':'+c.empty+':'+c.rx+':'+c.tx+':'+c.power+':'+c.rx_sub_audio+':'+c.tx_sub_audio).join('|');
+  if(from.dataset.sig!==fromSig){
+    const keep=from.value;
+    from.replaceChildren();
+    for(const c of all){
+      if(c.empty)continue;
+      const o=document.createElement('option');o.value=c.id;
+      o.textContent=(c.id+1)+' · '+(c.name||'未命名')+' · '+c.rx.toFixed(3);
+      from.append(o);
+    }
+    from.value=[...from.options].some(o=>o.value===keep)?keep:(from.options[0]?.value||'');
+    from.dataset.sig=fromSig;
+  }
+  if(to.dataset.sig!==toSig){
+    const keep=to.value;
+    to.replaceChildren();
+    for(const c of all){
+      const o=document.createElement('option');o.value=c.id;
+      o.textContent=(c.id+1)+' · '+(c.empty?'空信道':((c.name||'未命名')+' · '+c.rx.toFixed(3)));
+      to.append(o);
+    }
+    const emptyFirst=all.find(c=>c.empty);
+    to.value=[...to.options].some(o=>o.value===keep)?keep:(emptyFirst?String(emptyFirst.id):(to.options[0]?.value||''));
+    to.dataset.sig=toSig;
+  }
 }
-$('tune').onclick=()=>{
+$('channelMove').onclick=()=>{
+  try{
+    if(commandPending)return;
+    if(!radioState?.ready)throw Error('请等待电台就绪后再移动信道');
+    if(radioState.remote_ptt||radioState.radio?.is_in_tx)throw Error('发射中不能移动信道，请松开 PTT 后再试');
+    const source=Number($('moveChannelFrom').value),target=Number($('moveChannelTo').value);
+    if(!Number.isInteger(source)||!Number.isInteger(target))throw Error('请先选择源信道和目标信道');
+    if(source===target)throw Error('源信道和目标信道不能相同');
+    const src=(radioState.channels||[]).find(c=>c.id===source),dst=(radioState.channels||[]).find(c=>c.id===target);
+    if(!src||!dst)throw Error('找不到所选信道，请刷新后重试');
+    if(src.frequency_locked||dst.frequency_locked)throw Error('锁定频率的信道不能移动或交换');
+    if(src.power_locked||dst.power_locked)throw Error('锁定发射功率的信道不能移动或交换');
+    commandBusy(true);
+    commandMessage('正在把第 '+(source+1)+' 信道移动到第 '+(target+1)+' 信道并回读确认…');
+    send({type:'move_channel',source,target});
+  }catch(e){commandBusy(false);commandMessage(e.message,true);}
+};
+function writeChannel(switchAfter){
   try{
     if(!$('rx').value.trim()||!$('tx').value.trim())throw Error('请填写接收和发射频率');
-    const channelId=Number($('channel').value),target=(radioState?.channels||[]).find(c=>c.id===channelId);
+    const channelId=pendingNewChannelId!==null?pendingNewChannelId:Number($('channel').value);
+    const target=(radioState?.channels||[]).find(c=>c.id===channelId);
     if(!target)throw Error('请先选择要写入的信道');
     if(target.frequency_locked)throw Error('该信道频率已锁定，不能修改频率');
     const name=$('channelname').value.trim();
@@ -4193,11 +4926,15 @@ $('tune').onclick=()=>{
       throw Error('信道名称超过电台 10 字节上限，请缩短后重试');
     const payload={type:'tune',channel:channelId,rx:Number($('rx').value),tx:Number($('tx').value),
       name,rx_sub_audio:subAudioPayload($('rxsubaudio')),tx_sub_audio:subAudioPayload($('txsubaudio')),
-      region:$('channelregion').value.trim()};
+      region:$('channelregion').value.trim(),switch:switchAfter};
     if(!target.power_locked)payload.power=$('powerlevel').value;
-    commandBusy(true);commandMessage(target.power_locked?'正在修改频率与收发亚音并切换，功率保持原值…':'正在修改频率、功率与亚音并切换，请等待电台确认…');send(payload);
+    commandBusy(true);
+    commandMessage((target.power_locked?'正在修改频率与收发亚音':'正在修改频率、功率与亚音')+(switchAfter?'并切换，请等待电台确认…':'（不切换当前信道），请等待电台确认…'));
+    send(payload);
   }catch(e){commandBusy(false);commandMessage(e.message,true);}
-};
+}
+$('tune').onclick=()=>writeChannel(true);
+$('tuneOnly').onclick=()=>writeChannel(false);
 $('channelDelete').onclick=()=>{
   try{
     if(commandPending)return;
@@ -4771,7 +5508,7 @@ async function loadFiles(){
   }
 }
 $('channelregion').onchange=()=>{
-  const channelId=Number($('channel').value);
+  const channelId=pendingNewChannelId!==null?pendingNewChannelId:Number($('channel').value);
   if(!Number.isInteger(channelId)||!ws||ws.readyState!==1)return;
   try{send({type:'region',channel:channelId,region:$('channelregion').value.trim()});}
   catch(error){commandMessage(error.message,true);}
@@ -4791,11 +5528,6 @@ for(const sliderId of ['liveTxSquelch','liveRxSquelch']){
     catch(error){commandMessage('禁噪等级保存失败：'+error.message,true);}
   });
 }
-$('pttMode').addEventListener('click',()=>{
-  const index=PTT_MODES.findIndex(item=>item[0]===pttModeState);
-  pttModeState=PTT_MODES[(index+1)%PTT_MODES.length][0];
-  applyPttMode();
-});
 $('sstvFile').addEventListener('change',async event=>{
   const file=event.target.files&&event.target.files[0];
   if(!file)return;
@@ -4816,7 +5548,7 @@ $('sstvMode').addEventListener('change',()=>{
   if(!sstvState.image)return;
   sstvState.image=null;
   const thumb=$('sstvThumb');
-  if(thumb)thumb.innerHTML='<span class="sstv-thumb-empty">＋ 选择相册图片</span>';
+  if(thumb)thumb.innerHTML='<span class="sstv-thumb-empty">＋ 选择图片</span>';
   const hint=$('sstvHint');
   if(hint)hint.textContent='已切换模式，请重新选图以匹配新分辨率。';
 });
@@ -4865,7 +5597,6 @@ $('bgRelease').addEventListener('change',event=>{
   else restoreAudioAfterBackground();
 });
 applyRxVolume();
-applyPttMode();
 if($('operatorRestore')){
   $('operatorRestore').addEventListener('change',event=>{
     const enabled=event.target.checked;
@@ -5029,7 +5760,11 @@ loadIdentity().then(identity=>{
     const response = await fetch(path, Object.assign({credentials:'same-origin', headers:{'Content-Type':'application/json'}}, options||{}));
     const text = await response.text();
     let data = {};
-    try{ data = text ? JSON.parse(text) : {}; }catch(error){ data = {message:text}; }
+    try{ data = text ? JSON.parse(text) : {}; }catch(error){
+      const raw = String(text || '');
+      const plain = raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+      data = {message: (/^\s*</.test(raw) ? ('请求失败（HTTP ' + response.status + '）') : plain) || ('请求失败（HTTP ' + response.status + '）')};
+    }
     if(!response.ok) throw Error(data.message || data.error || ('请求失败（HTTP ' + response.status + '）'));
     return data;
   }
@@ -5816,6 +6551,7 @@ loadIdentity().then(identity=>{
 
   function activate(name, { focus = false, route = false, scrollTarget = '', slide = '' } = {}) {
     if (!names.includes(name)) return;
+    if (window.__n7500Mob && window.__n7500Mob.active) { window.__n7500Mob.fromDesktop(name, { scrollTarget }); return; }
     tabs.forEach(tab => {
       const selected = tab.dataset.tab === name;
       tab.setAttribute('aria-selected', String(selected));
@@ -5869,6 +6605,7 @@ loadIdentity().then(identity=>{
   let swipe = null;
   swipeHost?.addEventListener('touchstart', event => {
     swipe = null;
+    if (window.__n7500Mob && window.__n7500Mob.active) return;
     if (event.touches.length !== 1 || (typeof held !== 'undefined' && held)) return;
     if (event.target?.closest?.(swipeIgnore)) return;
     const touch = event.touches[0];
@@ -5916,6 +6653,8 @@ loadIdentity().then(identity=>{
 
   function activate(name, { focus = false, persist = true } = {}) {
     if (!names.includes(name)) return;
+    const wanted = tabs.find(tab => tab.dataset.subtab === name);
+    if (wanted && wanted.hidden) return;
     tabs.forEach(tab => {
       const on = tab.dataset.subtab === name;
       tab.setAttribute('aria-selected', String(on));
@@ -5936,16 +6675,17 @@ loadIdentity().then(identity=>{
   tabs.forEach(tab => {
     tab.addEventListener('click', () => activate(tab.dataset.subtab));
     tab.addEventListener('keydown', event => {
-      const current = names.indexOf(tab.dataset.subtab);
+      const usable = tabs.filter(item => !item.hidden).map(item => item.dataset.subtab);
+      const current = usable.indexOf(tab.dataset.subtab);
       let next = -1;
-      if (event.key === 'ArrowRight') next = (current + 1) % names.length;
-      else if (event.key === 'ArrowLeft') next = (current - 1 + names.length) % names.length;
+      if (event.key === 'ArrowRight') next = (current + 1) % usable.length;
+      else if (event.key === 'ArrowLeft') next = (current - 1 + usable.length) % usable.length;
       else if (event.key === 'Home') next = 0;
-      else if (event.key === 'End') next = names.length - 1;
+      else if (event.key === 'End') next = usable.length - 1;
       if (next < 0) return;
       event.preventDefault();
       event.stopPropagation();
-      activate(names[next], { focus: true });
+      activate(usable[next], { focus: true });
     });
   });
 
@@ -5961,6 +6701,757 @@ loadIdentity().then(identity=>{
     const target = fromHash();
     if (target) activate(target, { persist: false });
   });
+})();
+</script>
+<script>
+/* === VFO tuning mode：旋钮调频（每格提示音）+ 可改步进 + 停手自动写入第 32 信道 === */
+(() => {
+  const CENTER = 145000, MIN = 136000, MAX = 174000; // kHz
+  const DEFAULT_STEP = 25, AUTO_DELAY = 230, DETENT_DEG = 16, WHEEL_ACC = 55;
+  const TARGET_CHANNEL = 31; // 第 32 信道（信道 id 从 0 开始）
+  const TARGET_NAME = '第 ' + (TARGET_CHANNEL + 1) + ' 信道';
+  let step = DEFAULT_STEP, freq = CENTER, active = false;
+  let autoTimer = null, retryTimer = null, lastWritten = null;
+  let switchTimer = null, switchTries = 0;
+  let wheelAcc = 0, knobAngle = 0, drag = null, detent = 0, soundCtx = null;
+  const $ = id => document.getElementById(id);
+  const toggle = $('vfoToggle'), panel = $('vfoPanel'), knob = $('vfoKnob'), cap = $('vfoKnobCap');
+  const readout = $('vfoFreq'), apply = $('vfoApply'), reset = $('vfoReset'), stepSel = $('vfoStep'), meta = $('vfoMeta'), autoState = $('vfoAutoState');
+  if (!toggle || !panel || !knob || !cap) return;
+  const fmt = v => (v / 1000).toFixed(3);
+  const snap = v => Math.round(v / step) * step;
+  const clamp = v => Math.max(MIN, Math.min(MAX, v));
+
+  function setAutoState(text, kind) {
+    if (!autoState) return;
+    autoState.textContent = text;
+    autoState.dataset.kind = kind || '';
+  }
+  // 每转一格出一声短促「嗒」（短三角波，上升快、衰减快）
+  function tick(dir) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!soundCtx) soundCtx = new AC();
+      if (soundCtx.state === 'suspended' && soundCtx.resume) soundCtx.resume();
+      const t = soundCtx.currentTime;
+      const osc = soundCtx.createOscillator(), gain = soundCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(dir >= 0 ? 1320 : 990, t);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.16, t + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+      osc.connect(gain); gain.connect(soundCtx.destination);
+      osc.start(t); osc.stop(t + 0.075);
+      osc.onended = () => { try { osc.disconnect(); gain.disconnect(); } catch (error) {} };
+    } catch (error) {}
+  }
+  function render() {
+    readout.textContent = fmt(freq);
+    const unit = document.createElement('span');
+    unit.className = 'vfo-unit'; unit.textContent = 'MHz';
+    readout.append(unit);
+    knob.setAttribute('aria-valuenow', fmt(freq));
+    knob.setAttribute('aria-valuetext', fmt(freq) + ' MHz，步进 ' + fmt(step) + ' MHz');
+    cap.style.transform = 'rotate(' + knobAngle.toFixed(1) + 'deg)';
+    if (meta) meta.textContent = '自动切换到第 32 信道 · 只写入第 32 信道 · 步进 ' + fmt(step) + ' MHz（136–174 MHz）';
+  }
+  function writeFreq(manual) {
+    clearTimeout(autoTimer); clearTimeout(retryTimer);
+    if (!active) return;
+    try {
+      if (commandPending) {
+        if (manual) throw Error('上一条电台操作尚未完成，请稍候');
+        setAutoState('等待上一条电台操作完成后自动写入…', 'wait');
+        retryTimer = setTimeout(() => writeFreq(false), 300);
+        return;
+      }
+      if (!radioState?.ready) throw Error('请等待电台就绪后再写入频率');
+      if (radioState.remote_ptt || radioState.radio?.is_in_tx) throw Error('发射中不能写入频率，请松开 PTT 后再试');
+      if (!canSettings()) throw Error('当前账号没有电台设置权限，只能调谐预览');
+      const channelId = TARGET_CHANNEL;
+      const form = $('channel');
+      if (![...form.options].some(o => Number(o.value) === channelId)) throw Error(TARGET_NAME + '不在可编辑列表中，无法写入');
+      const target = (radioState?.channels || []).find(c => c.id === channelId);
+      if (!target) throw Error(TARGET_NAME + '不存在，无法写入');
+      if (target.frequency_locked) throw Error(TARGET_NAME + '频率已锁定，不能修改频率');
+      form.value = String(channelId);
+      fillChannel();
+      const value = fmt(freq);
+      $('rx').value = value;
+      $('tx').value = value;
+      if (manual) commandMessage('正在把 VFO 频率 ' + value + ' MHz 写入' + TARGET_NAME + '并切换…');
+      setAutoState('正在写入' + TARGET_NAME + ' ' + value + ' MHz…', 'wait');
+      $('tune').onclick.call($('tune'));
+      lastWritten = freq;
+      setAutoState('已自动写入' + TARGET_NAME + ' ' + value + ' MHz', 'ok');
+    } catch (error) {
+      if (manual) commandMessage(error.message, true);
+      setAutoState(error.message, 'err');
+    }
+  }
+  function scheduleAutoWrite(delay) {
+    clearTimeout(autoTimer); clearTimeout(retryTimer);
+    if (!active) return;
+    if (!canSettings()) { setAutoState('只读权限：仅调谐预览，不自动写入', 'err'); return; }
+    if (freq === lastWritten) { setAutoState('已同步 ' + fmt(freq) + ' MHz', 'ok'); return; }
+    setAutoState('停止后自动写入…', 'wait');
+    autoTimer = setTimeout(() => {
+      if (freq !== lastWritten) writeFreq(false);
+      else setAutoState('已同步 ' + fmt(freq) + ' MHz', 'ok');
+    }, delay || AUTO_DELAY);
+  }
+  function tune(steps, spin = true) {
+    const next = clamp(snap(freq) + steps * step);
+    if (next === freq) return false;
+    freq = next;
+    if (spin) knobAngle += steps * DETENT_DEG;
+    render();
+    tick(steps);
+    scheduleAutoWrite();
+    return true;
+  }
+  function vfoChannels() {
+    const s = radioState || {}, st = s.settings || {};
+    const chA = Number.isInteger(st.channel_a) ? st.channel_a : s.active_channel;
+    const chB = Number.isInteger(st.channel_b) ? st.channel_b : null;
+    return { dual: !!s.dual_watch, chA, chB, side: (typeof liveSingleWatchSide === 'string' && liveSingleWatchSide === 'B') ? 'B' : 'A' };
+  }
+  function onTargetChannel() {
+    const c = vfoChannels();
+    if (!c.dual) return (c.side === 'A' ? c.chA : c.chB) === TARGET_CHANNEL;
+    return c.chA === TARGET_CHANNEL || c.chB === TARGET_CHANNEL;
+  }
+  function ensureTargetChannel() {
+    clearTimeout(switchTimer);
+    if (!active) return;
+    if (!canSettings()) { setAutoState('只读权限：仅调谐预览，不切换也不写入', 'err'); return; }
+    if (!radioState?.ready) {
+      setAutoState('等待电台就绪后切换到' + TARGET_NAME + '…', 'wait');
+      switchTimer = setTimeout(ensureTargetChannel, 500);
+      return;
+    }
+    if (!(radioState?.channels || []).some(c => c.id === TARGET_CHANNEL)) {
+      setAutoState('电台没有' + TARGET_NAME + '，无法切换和写入', 'err');
+      return;
+    }
+    if (onTargetChannel()) {
+      setAutoState('已切换到' + TARGET_NAME + ' · 只修改此信道，停后自动写入', 'ok');
+      return;
+    }
+    if (commandPending) {
+      setAutoState('等待上一条电台操作完成后切换到' + TARGET_NAME + '…', 'wait');
+      switchTimer = setTimeout(ensureTargetChannel, 400);
+      return;
+    }
+    if (radioState.remote_ptt || radioState.radio?.is_in_tx) {
+      setAutoState('发射中，松开 PTT 后切换到' + TARGET_NAME + '…', 'wait');
+      switchTimer = setTimeout(ensureTargetChannel, 500);
+      return;
+    }
+    if (switchTries >= 4) { setAutoState('切换到' + TARGET_NAME + '失败，请手动切换', 'err'); return; }
+    switchTries++;
+    const c = vfoChannels();
+    const side = c.dual ? ((radioState.radio?.tx_side === 'B') ? 'B' : 'A') : c.side;
+    try {
+      commandBusy(true);
+      commandMessage('VFO 模式：正在切换到' + TARGET_NAME + '（只修改' + TARGET_NAME + '）…');
+      send({ type: 'set_watch_channel', side, channel: TARGET_CHANNEL });
+      setAutoState('正在切换到' + TARGET_NAME + '…', 'wait');
+      switchTimer = setTimeout(ensureTargetChannel, 700);
+    } catch (error) {
+      commandBusy(false);
+      setAutoState('切换到' + TARGET_NAME + '失败：' + error.message, 'err');
+    }
+  }
+  function setActive(on) {
+    active = on;
+    toggle.setAttribute('aria-pressed', String(on));
+    toggle.textContent = on ? '退出 VFO' : 'VFO 模式';
+    panel.hidden = !on;
+    $('panel').classList.toggle('vfo-active', on);
+    if (on) {
+      render();
+      switchTries = 0;
+      ensureTargetChannel();
+    } else {
+      clearTimeout(autoTimer); clearTimeout(retryTimer); clearTimeout(switchTimer);
+    }
+  }
+  toggle.addEventListener('click', () => setActive(!active));
+  reset.addEventListener('click', () => { freq = CENTER; render(); scheduleAutoWrite(); });
+  apply.addEventListener('click', () => writeFreq(true));
+  if (stepSel) stepSel.addEventListener('change', () => {
+    const next = Math.max(5, parseInt(stepSel.value, 10) || DEFAULT_STEP);
+    if (next === step) return;
+    step = next;
+    freq = clamp(snap(freq));
+    render();
+    scheduleAutoWrite();
+  });
+  panel.addEventListener('wheel', event => {
+    if (!active) return;
+    event.preventDefault();
+    const d = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : -event.deltaY;
+    wheelAcc += d;
+    if (Math.abs(wheelAcc) >= WHEEL_ACC) {
+      const dir = Math.sign(wheelAcc);
+      wheelAcc = 0;
+      tune(dir);
+    }
+  }, { passive: false });
+  knob.addEventListener('keydown', event => {
+    if (!active) return;
+    if (event.key === 'ArrowUp' || event.key === 'ArrowRight') { event.preventDefault(); tune(1); }
+    else if (event.key === 'ArrowDown' || event.key === 'ArrowLeft') { event.preventDefault(); tune(-1); }
+    else if (event.key === 'PageUp') { event.preventDefault(); tune(10); }
+    else if (event.key === 'PageDown') { event.preventDefault(); tune(-10); }
+  });
+  function angleOf(event) {
+    const r = knob.getBoundingClientRect();
+    return Math.atan2(event.clientY - (r.top + r.height / 2), event.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
+  }
+  knob.addEventListener('pointerdown', event => {
+    if (!active) return;
+    event.preventDefault();
+    drag = { angle: angleOf(event) };
+    detent = 0;
+    try { if (knob.setPointerCapture) knob.setPointerCapture(event.pointerId); } catch (error) {}
+    knob.classList.add('is-turning');
+    if (soundCtx && soundCtx.state === 'suspended' && soundCtx.resume) { try { soundCtx.resume(); } catch (error) {} }
+  });
+  knob.addEventListener('pointermove', event => {
+    if (!drag) return;
+    event.preventDefault();
+    const a = angleOf(event);
+    let delta = a - drag.angle;
+    if (delta > 180) delta -= 360; else if (delta < -180) delta += 360;
+    if (!delta) return;
+    drag.angle = a;
+    if (Math.abs(delta) > 60) return; // 指针越过圆心时角度跳变，不计步
+    knobAngle += delta;
+    cap.style.transform = 'rotate(' + knobAngle.toFixed(1) + 'deg)';
+    detent += delta;
+    while (Math.abs(detent) >= DETENT_DEG) {
+      const dir = Math.sign(detent);
+      detent -= dir * DETENT_DEG;
+      tune(dir, false);
+    }
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    drag = null; detent = 0;
+    knob.classList.remove('is-turning');
+    scheduleAutoWrite(120);
+  };
+  knob.addEventListener('pointerup', endDrag);
+  knob.addEventListener('pointercancel', endDrag);
+  knob.addEventListener('lostpointercapture', endDrag);
+  render();
+})();
+</script>
+<script>
+/* === Mobile App Shell：5 页签（电台 / 信道 / 记录 / 房间 / 设置）+ 设置合并 + APRS 归位 === */
+(() => {
+  const mq = window.matchMedia('(max-width:760px)');
+  const root = document.documentElement;
+  const $ = id => document.getElementById(id);
+  const panel = $('panel');
+  if (!panel) return;
+  const panels = {
+    control: $('panel-control'), channels: $('panel-channels'), monitor: $('panel-monitor'),
+    recording: $('panel-recording'), room: $('panel-room'), status: $('panel-status')
+  };
+  const tabbar = $('mobTabbar'), modeSeg = $('mobModeSeg'), recSegEl = $('mobRecSeg');
+  const recordsHead = $('mobRecordsHead'), aprsSettings = $('mobAprsSettings');
+  const channelsHead = $('mobChannelsHead');
+  const mobTabs = [...document.querySelectorAll('.mob-tab')];
+  if (!tabbar || !modeSeg || !recSegEl || !recordsHead || !aprsSettings) return;
+
+  let active = false;
+  let view = 'radio';        // radio | channels | records | room | settings
+  let recMode = 'aprs';      // aprs | recording | sstv
+  let lastRecMode = 'aprs';
+  let settingsEntered = false;
+  let settingsPage = '';     // '' = 设置主页；否则为分组 key（account/prefs/signaling/aprs/device/network）
+  const settingsPages = { account: '账号与安全', prefs: '界面与收听', signaling: '信令与识别', aprs: 'APRS', device: '设备状态', network: '网络与远程', mic: '麦克风测试' };
+  const settingsHome = $('mobSetHome'), settingsNav = $('mobSetNav'), settingsTitle = $('mobSetTitle'), micHost = $('mobSetMic');
+  const micCard = $('micTestCard'), micOrig = micCard ? { parent: micCard.parentNode, next: micCard.nextSibling } : null;
+  const stopMicTest = () => { try { window.__n7500MicTest?.stop(); } catch (error) {} };
+  function moveMicToSettings() {
+    if (!micCard || !micHost) return;
+    if (micCard.parentNode !== micHost) micHost.appendChild(micCard);
+    micHost.hidden = true;
+  }
+  function restoreMicToDevice() {
+    stopMicTest();
+    if (!micCard || !micOrig) return;
+    if (micCard.parentNode !== micOrig.parent) micOrig.parent.insertBefore(micCard, micOrig.next && micOrig.next.parentNode === micOrig.parent ? micOrig.next : null);
+    if (micHost) micHost.hidden = true;
+  }
+
+  const subTabs = () => [...document.querySelectorAll('#panel-status .sub-tab')];
+  const subPanels = () => [...document.querySelectorAll('#panel-status .sub-panel')];
+  const canSettings = () => {
+    const tab = $('tab-channels');
+    return !!tab && !tab.hidden;
+  };
+  const allowedSubNames = () => new Set(subTabs().filter(t => !t.hidden).map(t => t.dataset.subtab));
+  // 移动端把 APRS 设置（识别设置 + IGATE）挪进设置页 APRS 分组，离开时放回原位
+  const aprsMoveNodes = [$('monitorSettingsCard'), $('igateCard')].filter(Boolean);
+  const aprsOrigPlace = aprsMoveNodes.map(el => ({ el, parent: el.parentNode, next: el.nextSibling }));
+  function moveAprsToSettings() {
+    aprsMoveNodes.forEach(el => { if (el.parentNode !== aprsSettings) aprsSettings.appendChild(el); });
+    aprsSettings.hidden = false;
+  }
+  function restoreAprsToMonitor() {
+    aprsOrigPlace.forEach(({ el, parent, next }) => {
+      if (el.parentNode !== parent) parent.insertBefore(el, next && next.parentNode === parent ? next : null);
+    });
+    aprsSettings.hidden = true;
+  }
+  function refreshMonitorEvents() {
+    try { if (typeof renderMonitorEvents === 'function') renderMonitorEvents((typeof radioState !== 'undefined' && radioState && radioState.monitor) || { events: [] }); } catch (error) {}
+  }
+
+  function updateSettingsHome() {
+    if (!settingsHome) return;
+    const allowed = allowedSubNames();
+    settingsHome.querySelectorAll('.mob-set-row[data-set-go]').forEach(row => {
+      const key = row.dataset.setGo;
+      row.hidden = key !== 'aprs' && key !== 'mic' && !allowed.has(key);
+    });
+    const nameEl = $('accountName'), name = nameEl ? (nameEl.textContent || '').trim() : '';
+    const prof = $('mobSetProfileName'), profSub = $('mobSetProfileSub'), av = $('mobSetAccountVal');
+    if (prof) prof.textContent = name && name !== '—' ? name : '未登录';
+    const roleEl = $('accountRole'), role = roleEl ? (roleEl.textContent || '').trim() : '';
+    if (profSub) profSub.textContent = role && role !== '读取中' ? role : 'N7500 远程电台';
+    if (av) av.textContent = role && role !== '读取中' ? role : '';
+    const tv = $('mobSetAppearanceVal');
+    if (tv) tv.textContent = document.documentElement.dataset.theme === 'dark' ? '深色' : '浅色';
+    const ap = $('mobSetAprsVal');
+    if (ap) { const en = $('monitorEnabled'); ap.textContent = en ? (en.checked ? '已开启' : '未开启') : ''; }
+    const mv = $('mobSetMicVal');
+    if (mv) { try { mv.textContent = window.__n7500MicTest?.running ? '麦克风占用中' : ''; } catch (error) {} }
+  }
+  function goSettingsHome() {
+    stopMicTest();
+    settingsPage = '';
+    if (settingsHome) settingsHome.hidden = false;
+    if (settingsNav) settingsNav.hidden = true;
+    if (micHost) micHost.hidden = true;
+    subPanels().forEach(p => { p.hidden = true; });
+    if (aprsSettings) aprsSettings.hidden = true;
+    updateSettingsHome();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+  function openSettingsSection(key) {
+    if (!(key in settingsPages)) return;
+    if (key !== 'aprs' && key !== 'mic' && !allowedSubNames().has(key)) return;
+    if (settingsPage !== key) stopMicTest();
+    settingsPage = key;
+    if (settingsHome) settingsHome.hidden = true;
+    if (settingsNav) settingsNav.hidden = false;
+    if (settingsTitle) settingsTitle.textContent = settingsPages[key];
+    subPanels().forEach(p => { p.hidden = key === 'mic' || p.dataset.subtabPanel !== key; });
+    if (aprsSettings) aprsSettings.hidden = key !== 'aprs';
+    if (micHost) micHost.hidden = key !== 'mic';
+    if (key === 'aprs') refreshMonitorEvents();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+  function enterSettingsArea() {
+    if (settingsEntered) return;
+    settingsEntered = true;
+    moveMicToSettings();
+    goSettingsHome();
+  }
+  function leaveSettingsArea() {
+    if (!settingsEntered) return;
+    stopMicTest();
+    settingsEntered = false;
+    settingsPage = '';
+    restoreMicToDevice();
+    if (settingsHome) settingsHome.hidden = true;
+    if (settingsNav) settingsNav.hidden = true;
+    if (aprsSettings) aprsSettings.hidden = true;
+    const tabs = subTabs();
+    const current = tabs.find(t => t.getAttribute('aria-selected') === 'true' && !t.hidden) || tabs.find(t => !t.hidden);
+    if (current) current.click();
+  }
+  function refreshSettingsPanels() {
+    if (!settingsEntered) return;
+    if (settingsPage && settingsPage !== 'aprs' && settingsPage !== 'mic' && !allowedSubNames().has(settingsPage)) { goSettingsHome(); return; }
+    if (!settingsPage) updateSettingsHome();
+  }
+
+  function viewToDesktop(v) {
+    if (v === 'radio') return 'control';
+    if (v === 'channels') return 'channels';
+    if (v === 'records') return recMode === 'sstv' ? 'recording' : (recMode === 'recording' ? 'recording' : 'monitor');
+    if (v === 'settings') return 'status';
+    if (v === 'room') return 'room';
+    return 'control';
+  }
+  function desktopToView(name) {
+    if (name === 'control') return ['radio', ''];
+    if (name === 'channels') return ['channels', ''];
+    if (name === 'monitor') return ['records', 'aprs'];
+    if (name === 'recording') return ['records', 'recording'];
+    if (name === 'status') return ['settings', ''];
+    if (name === 'room') return ['room', ''];
+    return ['radio', ''];
+  }
+
+  function syncModeSeg() {
+    const toggle = $('vfoToggle');
+    const on = !!toggle && toggle.getAttribute('aria-pressed') === 'true';
+    modeSeg.querySelectorAll('.mob-seg-btn').forEach(btn => {
+      btn.setAttribute('aria-selected', String((btn.dataset.mode === 'vfo') === on));
+    });
+  }
+  function syncRecSeg() {
+    recSegEl.querySelectorAll('.mob-seg-btn').forEach(btn => {
+      btn.setAttribute('aria-selected', String(btn.dataset.rec === recMode));
+    });
+  }
+  function syncRoomBadge() {
+    const desk = $('roomTabBadge'), mob = $('mobRoomBadge');
+    if (!desk || !mob) return;
+    const n = (desk.textContent || '').trim();
+    mob.hidden = desk.hidden || !n;
+    mob.textContent = n;
+  }
+  function syncChannelsBadge() {
+    const desk = $('channelBadge'), mob = $('mobChannelsBadge');
+    if (!desk || !mob) return;
+    mob.className = desk.className;
+    mob.innerHTML = desk.innerHTML;
+  }
+
+  function show(nextView, seg, opts = {}) {
+    if (!active) return;
+    const { route = false, scroll = true } = opts;
+    if (nextView === 'channels' && !canSettings()) nextView = 'radio';
+    const prevView = view;
+    if (prevView === 'settings' && nextView !== 'settings') leaveSettingsArea();
+    view = nextView;
+    root.dataset.mobView = view;
+    if (view === 'records') {
+      recMode = seg === 'recording' || seg === 'aprs' || seg === 'sstv' ? seg : recMode;
+      lastRecMode = recMode;
+    }
+    panels.control.hidden = view !== 'radio';
+    panels.channels.hidden = view !== 'channels';
+    panels.monitor.hidden = !(view === 'records' && recMode === 'aprs');
+    panels.recording.hidden = !(view === 'records' && (recMode === 'recording' || recMode === 'sstv'));
+    const sstvCard = $('sstvRxCard'), recSection = $('recordingsSection');
+    if (sstvCard) sstvCard.hidden = active && !(view === 'records' && recMode === 'sstv');
+    if (recSection) recSection.hidden = active && view === 'records' && recMode === 'sstv';
+    panels.room.hidden = view !== 'room';
+    panels.status.hidden = view !== 'settings';
+    tabbar.hidden = false;
+    if (channelsHead) channelsHead.hidden = view !== 'channels';
+    recordsHead.hidden = view !== 'records';
+    modeSeg.hidden = view !== 'radio';
+    mobTabs.forEach(tab => tab.setAttribute('aria-selected', String(tab.dataset.mob === view)));
+    syncRecSeg();
+    if (view === 'settings') enterSettingsArea();
+    if (view === 'records' && recMode === 'aprs') {
+      try { if (typeof renderAprsMap === 'function') renderAprsMap(); } catch (error) {}
+      requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    }
+    if (view === 'records' && recMode === 'recording') {
+      try { scheduleRecordingToBottom(); } catch (error) {}
+    }
+    if (view === 'records' && recMode === 'sstv') {
+      try { if (typeof scheduleRecordingToBottom === 'function') scheduleRecordingToBottom(); } catch (error) {}
+    }
+    if (view === 'room') {
+      try { if (typeof window.htLoad === 'function') window.htLoad(); } catch (error) {}
+    }
+    if (route) {
+      try { history.replaceState(null, '', '#' + viewToDesktop(view)); } catch (error) {}
+    }
+    if (scroll) window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  function fromDesktop(name) {
+    if (!active) return;
+    const mapped = desktopToView(name);
+    show(mapped[0], mapped[1], { route: false });
+  }
+
+  mobTabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      const target = tab.dataset.mob;
+      if (target === 'channels' && !canSettings()) return;
+      show(target, target === 'records' ? lastRecMode : undefined, { route: true });
+    });
+  });
+  modeSeg.addEventListener('click', event => {
+    const btn = event.target.closest('.mob-seg-btn');
+    if (!btn) return;
+    const toggle = $('vfoToggle');
+    if (!toggle) return;
+    const wantVfo = btn.dataset.mode === 'vfo';
+    const isVfo = toggle.getAttribute('aria-pressed') === 'true';
+    if (wantVfo !== isVfo) toggle.click();
+    syncModeSeg();
+  });
+  recSegEl.addEventListener('click', event => {
+    const btn = event.target.closest('.mob-seg-btn');
+    if (!btn) return;
+    show('records', btn.dataset.rec, { route: true, scroll: false });
+  });
+  settingsHome?.addEventListener('click', event => {
+    const row = event.target.closest('.mob-set-row[data-set-go]');
+    if (!row || row.hidden) return;
+    openSettingsSection(row.dataset.setGo);
+  });
+  $('mobSetBack')?.addEventListener('click', () => { if (settingsEntered) goSettingsHome(); });
+  new MutationObserver(() => { if (settingsEntered && !settingsPage) updateSettingsHome(); }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+
+  const vfoToggleEl = $('vfoToggle');
+  if (vfoToggleEl) new MutationObserver(syncModeSeg).observe(vfoToggleEl, { attributes: true, attributeFilter: ['aria-pressed'] });
+  const deskBadge = $('roomTabBadge');
+  if (deskBadge) new MutationObserver(syncRoomBadge).observe(deskBadge, { attributes: true, childList: true, characterData: true, subtree: true });
+  const chanBadge = $('channelBadge');
+  if (chanBadge) new MutationObserver(syncChannelsBadge).observe(chanBadge, { attributes: true, attributeFilter: ['class'], childList: true, characterData: true, subtree: true });
+
+  function applyPerms() {
+    const allowed = canSettings();
+    mobTabs.forEach(tab => { if (tab.dataset.mob === 'channels') tab.hidden = !allowed; });
+    if (active && !allowed && view === 'channels') show('radio', undefined, { route: true });
+    refreshSettingsPanels();
+  }
+  document.addEventListener('n7500:perms', applyPerms);
+
+  function enter() {
+    active = true;
+    root.dataset.mob = '1';
+    moveAprsToSettings();
+    refreshMonitorEvents();
+    tabbar.hidden = false;
+    const selected = document.querySelector('.app-tab[aria-selected="true"]');
+    const mapped = desktopToView(selected ? selected.dataset.tab : 'control');
+    view = mapped[0];
+    if (mapped[1]) { recMode = mapped[1]; lastRecMode = mapped[1]; }
+    show(view, mapped[1] || undefined, { route: true });
+    syncModeSeg();
+    syncRoomBadge();
+    syncChannelsBadge();
+    applyPerms();
+  }
+  function exit() {
+    if (view === 'settings') leaveSettingsArea();
+    const from = view;
+    active = false;
+    restoreAprsToMonitor();
+    restoreMicToDevice();
+    const sstvCard = $('sstvRxCard'), recSection = $('recordingsSection');
+    if (sstvCard) sstvCard.hidden = false;
+    if (recSection) recSection.hidden = false;
+    refreshMonitorEvents();
+    delete root.dataset.mob;
+    delete root.dataset.mobView;
+    tabbar.hidden = true;
+    [channelsHead, recordsHead, modeSeg, recSegEl].forEach(el => { if (el) el.hidden = true; });
+    panels.room.hidden = true;
+    const tab = document.querySelector('.app-tab[data-tab="' + viewToDesktop(from) + '"]');
+    if (tab) tab.click();
+  }
+
+  if (mq.addEventListener) mq.addEventListener('change', () => { if (mq.matches) { if (!active) enter(); } else if (active) exit(); });
+  else if (mq.addListener) mq.addListener(() => { if (mq.matches) { if (!active) enter(); } else if (active) exit(); });
+
+  window.__n7500Mob = {
+    get active() { return active; },
+    fromDesktop
+  };
+  if (mq.matches) enter();
+})();
+</script>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const card = $('micTestCard'), canvas = $('micSpectrum'), btn = $('micTestStart');
+  if (!card || !canvas || !btn || typeof canvas.getContext !== 'function') return;
+  const ctx = canvas.getContext('2d');
+  const pill = $('micTestPill'), detail = $('micTestDetail'), rate = $('micTestRate');
+  const fill = $('micLevelFill'), num = $('micLevelNum'), homeVal = $('mobSetMicVal');
+  const BARS = 48, FMIN = 80, FMAX = 12000;
+  let stream = null, ac = null, analyser = null, source = null, raf = 0;
+  let freq = null, wave = null, barPeak = new Float32Array(BARS), peakDb = -90, peakAt = 0, smoothDb = -90;
+
+  function setStatus(text, kind) {
+    if (pill) {
+      pill.className = 'status-pill ' + (kind || 'plain');
+      pill.textContent = text;
+      pill.insertAdjacentHTML('afterbegin', '<span class="dot"></span>');
+    }
+    if (homeVal) homeVal.textContent = stream ? '麦克风占用中' : (kind === 'bad' ? '不可用' : '');
+  }
+  function cssVar(name, fallback) {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  }
+  function sizeCanvas() {
+    const w = Math.max(200, Math.round(canvas.clientWidth || canvas.width));
+    const h = Math.max(100, Math.round(canvas.clientHeight || canvas.height));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const tw = Math.round(w * dpr), th = Math.round(h * dpr);
+    if (canvas.width !== tw || canvas.height !== th) { canvas.width = tw; canvas.height = th; }
+    return { w, h, scale: dpr };
+  }
+  function drawBase(w, h) {
+    ctx.save(); ctx.scale(canvas.width / w, canvas.height / h);
+    ctx.clearRect(0, 0, w, h);
+    const sep = cssVar('--separator', 'rgba(60,60,67,.18)');
+    ctx.strokeStyle = sep; ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
+    for (let i = 1; i < 4; i++) {
+      const y = Math.round(h * i / 4) + .5;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+  function drawIdle() {
+    const { w, h } = sizeCanvas();
+    drawBase(w, h);
+    ctx.save(); ctx.scale(canvas.width / w, canvas.height / h);
+    ctx.strokeStyle = cssVar('--separator', 'rgba(60,60,67,.18)');
+    ctx.lineWidth = 2; ctx.lineCap = 'round';
+    for (let i = 0; i < BARS; i++) {
+      const x = 4 + i * (w - 8) / BARS;
+      const bw = Math.max(3, (w - 8) / BARS - 3);
+      const bh = 4 + 2 * Math.sin(i * .55) * Math.sin(i * .55);
+      ctx.beginPath(); ctx.moveTo(x + bw / 2, h - 6); ctx.lineTo(x + bw / 2, h - 6 - bh); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function draw() {
+    if (!stream || !analyser || !ac) return;
+    const busy = document.hidden || (typeof held !== 'undefined' && held)
+      || (typeof micActive === 'function' && micActive()) || window.htRoomHeld;
+    if (busy) { stop('发射或页面切换占用麦克风，测试已自动停止'); return; }
+    const { w, h } = sizeCanvas();
+    drawBase(w, h);
+    analyser.getByteFrequencyData(freq);
+    analyser.getByteTimeDomainData(wave);
+    const nyq = ac.sampleRate / 2, bins = freq.length;
+    ctx.save(); ctx.scale(canvas.width / w, canvas.height / h);
+    const gap = 2, bw = Math.max(2, (w - 8) / BARS - gap), usable = h - 14;
+    const ratio = FMAX / FMIN;
+    for (let i = 0; i < BARS; i++) {
+      const f0 = FMIN * Math.pow(ratio, i / BARS), f1 = FMIN * Math.pow(ratio, (i + 1) / BARS);
+      const b0 = Math.max(0, Math.min(bins - 1, Math.floor(f0 / nyq * bins)));
+      const b1 = Math.max(b0 + 1, Math.min(bins, Math.ceil(f1 / nyq * bins)));
+      let peak = 0;
+      for (let b = b0; b < b1; b++) if (freq[b] > peak) peak = freq[b];
+      const lvl = peak / 255, bh = Math.max(2, lvl * usable);
+      barPeak[i] = Math.max(lvl, barPeak[i] - .025);
+      const x = 4 + i * (bw + gap), y = h - 6 - bh;
+      const grad = ctx.createLinearGradient(0, h - 6, 0, h - 6 - usable);
+      grad.addColorStop(0, cssVar('--green', '#34c759'));
+      grad.addColorStop(.62, cssVar('--tint', '#007aff'));
+      grad.addColorStop(1, cssVar('--red', '#ff3b30'));
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      const r = Math.min(2.5, bw / 2, bh / 2);
+      ctx.roundRect ? ctx.roundRect(x, y, bw, bh, [r, r, 1, 1]) : ctx.rect(x, y, bw, bh);
+      ctx.fill();
+      const py = h - 6 - barPeak[i] * usable;
+      ctx.fillStyle = cssVar('--secondary', '#6e6e73');
+      ctx.globalAlpha = .65;
+      ctx.fillRect(x, Math.max(2, py - 2), bw, 2);
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    let sum = 0;
+    for (let i = 0; i < wave.length; i++) { const v = (wave[i] - 128) / 128; sum += v * v; }
+    const rms = Math.sqrt(sum / wave.length);
+    const db = Math.max(-90, Math.min(0, 20 * Math.log10(Math.max(rms, 1e-5))));
+    smoothDb = Math.max(db, smoothDb - 1.5);
+    const now = performance.now();
+    if (smoothDb > peakDb || now - peakAt > 1600) { peakDb = smoothDb; peakAt = now; }
+    if (fill) fill.style.width = (Math.max(0, Math.min(100, (smoothDb + 60) / 60 * 100))).toFixed(1) + '%';
+    if (num) num.textContent = smoothDb.toFixed(1) + ' dBFS';
+    if (detail) detail.textContent = '麦克风占用中 · 实时采集 · 峰值 ' + peakDb.toFixed(1) + ' dBFS';
+    raf = requestAnimationFrame(draw);
+  }
+  function stop(reason) {
+    if (!stream && !raf) return;
+    cancelAnimationFrame(raf); raf = 0;
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    try { if (source) source.disconnect(); if (analyser) analyser.disconnect(); } catch (e) {}
+    if (ac) { try { ac.close().catch(() => {}); } catch (e) {} ac = null; }
+    source = analyser = freq = wave = null;
+    barPeak = new Float32Array(BARS); peakDb = -90; peakAt = 0; smoothDb = -90;
+    btn.textContent = '开始测试'; btn.classList.add('primary'); btn.classList.remove('destructive-soft');
+    if (fill) fill.style.width = '0%';
+    if (num) num.textContent = '— dBFS';
+    if (rate) rate.textContent = '';
+    setStatus('未开始', 'plain');
+    if (detail) detail.textContent = reason || '点击开始，采集本机麦克风并实时显示频谱';
+    try { if (typeof restorePlaybackAudio === 'function') restorePlaybackAudio(); } catch (e) {}
+    drawIdle();
+  }
+  async function start() {
+    if (stream) return;
+    if (document.hidden) { setStatus('页面在后台', 'bad'); return; }
+    const busy = (typeof preparingPTT !== 'undefined' && preparingPTT)
+      || (typeof micActive === 'function' && micActive())
+      || (typeof held !== 'undefined' && held) || window.htRoomHeld;
+    if (busy) {
+      setStatus('PTT 占用中', 'warn');
+      if (detail) detail.textContent = '发射或房间正在使用麦克风，请先松开 PTT / 退出房间发射';
+      return;
+    }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      setStatus('不可用', 'bad');
+      if (detail) detail.textContent = '当前地址不允许使用麦克风，请通过 HTTPS / Tailscale Serve 访问 N1，或在本机 localhost 调试';
+      return;
+    }
+    btn.disabled = true; setStatus('正在申请…', 'warn');
+    let s = null;
+    try {
+      try { if (typeof setAudioSessionType === 'function') setAudioSessionType('play-and-record'); } catch (e) {}
+      s = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) throw Error('浏览器不支持网页音频');
+      ac = new AC();
+      if (ac.state === 'suspended' && ac.resume) await ac.resume();
+      source = ac.createMediaStreamSource(s);
+      analyser = ac.createAnalyser();
+      analyser.fftSize = 1024; analyser.smoothingTimeConstant = .72;
+      analyser.minDecibels = -90; analyser.maxDecibels = -10;
+      source.connect(analyser);   // 不连扬声器，避免啸叫与回声
+      stream = s; s = null;
+      freq = new Uint8Array(analyser.frequencyBinCount);
+      wave = new Uint8Array(analyser.fftSize);
+      barPeak = new Float32Array(BARS); peakDb = -90; peakAt = 0; smoothDb = -90;
+      btn.textContent = '停止测试'; btn.classList.remove('primary'); btn.classList.add('destructive-soft');
+      if (rate) rate.textContent = (ac.sampleRate / 1000).toFixed(1) + ' kHz';
+      setStatus('麦克风占用中', 'warn');
+      draw();
+    } catch (error) {
+      if (s) s.getTracks().forEach(t => t.stop());
+      if (ac) { try { ac.close().catch(() => {}); } catch (e) {} ac = null; }
+      source = analyser = null;
+      const msg = error && error.message || String(error);
+      setStatus('不可用', 'bad');
+      if (detail) detail.textContent = /permission|denied|NotAllowed/i.test(msg)
+        ? '麦克风授权被拒绝，请在浏览器 / 系统设置中允许后重试' : msg;
+      try { if (typeof restorePlaybackAudio === 'function') restorePlaybackAudio(); } catch (e) {}
+    } finally { btn.disabled = false; }
+  }
+  btn.addEventListener('click', () => { if (stream) stop(); else start(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+  window.addEventListener('beforeunload', () => { if (stream) stream.getTracks().forEach(t => t.stop()); });
+  window.addEventListener('resize', () => { if (!stream) drawIdle(); });
+  window.__n7500MicTest = { start, stop, get running() { return !!stream; } };
+  drawIdle();
 })();
 </script>
 </body>
