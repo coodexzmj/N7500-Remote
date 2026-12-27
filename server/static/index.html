@@ -253,14 +253,14 @@ a:hover{text-decoration:underline}
 }
 .recording-chat:focus-visible{outline:2px solid rgba(0,122,255,.28);outline-offset:2px}
 .recording-load-more{
-  position:sticky;top:8px;z-index:2;display:flex;width:calc(100% - 20px);min-height:38px;align-items:center;justify-content:center;gap:7px;
-  margin:10px 10px 0;padding:8px 12px;border:1px solid var(--separator);border-radius:12px;
-  background:var(--surface-solid);color:var(--secondary);font-size:11px;font-weight:650;
-  box-shadow:0 5px 16px rgba(0,0,0,.08);
+  position:sticky;top:8px;z-index:2;display:flex;width:fit-content;max-width:calc(100% - 24px);min-height:32px;align-items:center;justify-content:center;gap:6px;
+  margin:10px auto 0;padding:6px 13px;border:1px solid var(--separator);border-radius:999px;
+  background:var(--surface-solid);color:var(--secondary);font-size:11px;font-weight:650;cursor:pointer;
+  box-shadow:0 4px 14px rgba(0,0,0,.10);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
 }
 .recording-load-more:hover:not(:disabled){background:var(--bg-elevated);color:var(--tint)}
 .recording-load-more[hidden]{display:none}
-.recording-load-more small{color:var(--tertiary);font-size:9.5px;font-weight:600}
+.recording-load-more small{color:var(--tertiary);font-size:11px;font-weight:600}
 .recording-timeline{display:flex;flex-direction:column;gap:14px;min-height:100%;padding:14px 13px 18px}
 .chat-day{display:flex;flex-direction:column;gap:11px}
 .chat-day-messages{display:flex;flex-direction:column;gap:11px}
@@ -2027,6 +2027,7 @@ html,body{overflow-y:auto;overflow-x:hidden}
         </div>
         <p class="recording-summary" id="recordingSummary" role="status" aria-live="polite">正在读取录音…</p>
         <div class="recording-chat" id="recordingChat" tabindex="0" aria-label="录音聊天时间线" hidden>
+          <button class="recording-load-more" id="recordingLoadMore" type="button" hidden>加载更早的录音<small id="recordingLoadMoreHint"></small></button>
           <div class="recording-timeline" id="recordingTimeline" role="log" aria-live="polite" aria-relevant="additions"></div>
         </div>
         <div class="recording-empty" id="recordingEmpty" role="status">
@@ -2742,7 +2743,8 @@ let systemState=null,systemTimer=null,lastSystemError='',systemLoadBusy=false,ts
 let pendingDeleteChannel=null;
 let recordingFilesByName=new Map(),recordingOrder=[],recordingMessageNodes=new Map(),recordingDays=new Map();
 let recordingInitialized=false,recordingLoadBusy=false,recordingFileSignature='',lastRecordingError='';
-let recordingTab='all';
+let recordingTab='all',recordingRenderCutoff='';
+const RECORDING_PAGE_SIZE=50;
 let recordingRefreshTimer=null,recordingRefreshPending=false,recordingActivityInitialized=false,recordingWasReceiving=false,recordingWasTransmitting=false;
 let liveDualWatch=false,liveSingleWatchSide='A';
 let pendingNewChannelId=null,channelRegionFilter='';
@@ -5361,17 +5363,21 @@ function ensureRecordingDay(meta){
 }
 function insertRecordingMessage(meta){
   const group=ensureRecordingDay(meta),messages=group.querySelector('.chat-day-messages'),row=createRecordingMessage(meta);
-  const next=[...messages.children].find(child=>String(child.dataset.order).localeCompare(meta.order)>0);
-  messages.insertBefore(row,next||null);recordingMessageNodes.set(meta.name,row);
+  const last=messages.lastElementChild;
+  if(!last||String(last.dataset.order).localeCompare(meta.order)<0){messages.append(row);}
+  else{
+    const next=[...messages.children].find(child=>String(child.dataset.order).localeCompare(meta.order)>0);
+    messages.insertBefore(row,next||null);
+  }
+  recordingMessageNodes.set(meta.name,row);
 }
 function removeRecordingMessage(name){
   const row=recordingMessageNodes.get(name);if(!row)return;
   const group=row.closest('.chat-day');row.remove();recordingMessageNodes.delete(name);
   if(group&&!group.querySelector('.chat-day-messages')?.children.length){recordingDays.delete(group.dataset.dayKey);group.remove();}
 }
-function rebuildRecordingTimeline(files){
-  $('recordingTimeline').replaceChildren();recordingMessageNodes.clear();recordingDays.clear();
-  for(const meta of files)insertRecordingMessage(meta);
+function rebuildRecordingTimeline(){
+  $('recordingTimeline').replaceChildren();recordingMessageNodes.clear();recordingDays.clear();recordingRenderCutoff='';
 }
 function isRecordingNearBottom(){
   const chat=$('recordingChat');
@@ -5404,8 +5410,50 @@ function updateRecordingView(visible){
     }
   }
 }
-function applyRecordingView(){
-  const shownNames=recordingMatchedNames();
+function recordingWindow(){
+  const matched=recordingMatchedNames();
+  if(!matched.length){recordingRenderCutoff='';return {matched,names:[],older:0};}
+  let start=-1;
+  if(recordingRenderCutoff){
+    start=matched.findIndex(name=>{
+      const meta=recordingFilesByName.get(name);
+      return !!meta&&meta.order>=recordingRenderCutoff;
+    });
+  }
+  if(start<0){
+    start=Math.max(0,matched.length-RECORDING_PAGE_SIZE);
+    const first=recordingFilesByName.get(matched[start]);
+    recordingRenderCutoff=first?first.order:'';
+  }
+  return {matched,names:matched.slice(start),older:start};
+}
+function updateRecordingLoadMore(older,shown){
+  const button=$('recordingLoadMore');if(!button)return;
+  const show=older>0&&shown>0;
+  button.hidden=!show;
+  if(!show)return;
+  const hint=$('recordingLoadMoreHint');
+  if(hint)hint.textContent='还有 '+older+' 段';
+  button.setAttribute('aria-label','加载更早的 '+Math.min(older,RECORDING_PAGE_SIZE)+' 段录音，还有 '+older+' 段');
+}
+function loadOlderRecordings(){
+  const chat=$('recordingChat');if(!chat||chat.hidden)return;
+  const windowInfo=recordingWindow();
+  if(windowInfo.older<=0)return;
+  const start=Math.max(0,windowInfo.older-RECORDING_PAGE_SIZE);
+  const meta=recordingFilesByName.get(windowInfo.matched[start]);
+  if(!meta)return;
+  recordingRenderCutoff=meta.order;
+  applyRecordingView({preserveScroll:true});
+}
+function applyRecordingView(options){
+  const opts=options||{};
+  const chat=$('recordingChat');
+  const prevHeight=opts.preserveScroll&&chat?chat.scrollHeight:0;
+  const prevTop=opts.preserveScroll&&chat?chat.scrollTop:0;
+  if(opts.reset)recordingRenderCutoff='';
+  const windowInfo=recordingWindow();
+  const shownNames=windowInfo.names;
   const shownSet=new Set(shownNames);
   for(const [name] of [...recordingMessageNodes])if(!shownSet.has(name))removeRecordingMessage(name);
   for(const name of shownNames){
@@ -5414,25 +5462,35 @@ function applyRecordingView(){
     if(meta)insertRecordingMessage(meta);
   }
   for(const group of recordingDays.values()){
-    const messages=[...group.querySelectorAll('.voice-message')];
+    const messages=group.querySelectorAll('.voice-message');
     group.hidden=!messages.length;
   }
+  updateRecordingLoadMore(windowInfo.older,shownNames.length);
   updateRecordingView(recordingMessageNodes.size);
+  if(opts.preserveScroll&&chat&&!chat.hidden)chat.scrollTop=prevTop+(chat.scrollHeight-prevHeight);
 }
 function renderRecordingFiles(files){
-  const next=parseRecordingFiles(files),signature=next.map(file=>file.name+':'+file.size+':'+file.sourceLabel+':'+file.durationSeconds+':'+(file.protected?1:0)+':'+(file.kept?1:0)).join('|');
+  const next=parseRecordingFiles(files);
+  const signature=next.map(file=>file.name+':'+file.size+':'+file.sourceLabel+':'+file.durationSeconds+':'+(file.protected?1:0)+':'+(file.kept?1:0)).join('|');
   if(recordingInitialized&&signature===recordingFileSignature)return;
-  const previous=new Map(recordingFilesByName),previousOrder=[...recordingOrder],previousNames=new Set(previousOrder),nextNames=new Set(next.map(file=>file.name));
+  const nextByName=new Map(next.map(file=>[file.name,file]));
+  const previousOrder=recordingOrder,previousNames=new Set(previousOrder),nextNames=new Set(nextByName.keys());
   const sameExistingSequence=previousOrder.filter(name=>nextNames.has(name)).join('|')===next.filter(file=>previousNames.has(file.name)).map(file=>file.name).join('|');
-  const metadataChanged=[...previous].some(([name,file])=>{const item=next.find(entry=>entry.name===name);return item&&(item.size!==file.size||!!item.protected!==!!file.protected||!!item.kept!==!!file.kept);});
+  let metadataChanged=false;
+  for(const [name,file] of recordingFilesByName){
+    const item=nextByName.get(name);
+    if(item&&(item.size!==file.size||!!item.protected!==!!file.protected||!!item.kept!==!!file.kept)){metadataChanged=true;break;}
+  }
   const follow=!recordingInitialized||$('recordingChat').hidden||isRecordingNearBottom();
-  if(!recordingInitialized||!sameExistingSequence||metadataChanged){
-    recordingFilesByName=new Map(next.map(file=>[file.name,file]));recordingOrder=next.map(file=>file.name);rebuildRecordingTimeline(next);
+  const rebuild=!recordingInitialized||!sameExistingSequence||metadataChanged;
+  if(rebuild){
+    rebuildRecordingTimeline();
   }else{
     for(const name of previousOrder)if(!nextNames.has(name))removeRecordingMessage(name);
-    recordingFilesByName=new Map(next.map(file=>[file.name,file]));recordingOrder=next.map(file=>file.name);
   }
-  recordingFileSignature=signature;recordingInitialized=true;syncRecordingChannelFilter();applyRecordingView();
+  recordingFilesByName=nextByName;recordingOrder=next.map(file=>file.name);
+  recordingFileSignature=signature;recordingInitialized=true;syncRecordingChannelFilter();
+  applyRecordingView(rebuild?{reset:true}:undefined);
   if(follow)requestAnimationFrame(scrollRecordingToBottom);
 }
 function recordingFilterChannel(){
@@ -5608,7 +5666,7 @@ if($('operatorRestore')){
   });
 }
 $('recordingChannelFilter').onchange=()=>{
-  applyRecordingView();
+  applyRecordingView({reset:true});
   scheduleRecordingToBottom();
 };
 function selectRecordingTab(tab){
@@ -5616,11 +5674,17 @@ function selectRecordingTab(tab){
   for(const [id,name] of [['recordingTabAll','all'],['recordingTabLong','long']]){
     const button=$(id);if(button)button.setAttribute('aria-selected',name===recordingTab?'true':'false');
   }
-  applyRecordingView();
+  applyRecordingView({reset:true});
   scheduleRecordingToBottom();
 }
 $('recordingTabAll')?.addEventListener('click',()=>selectRecordingTab('all'));
 $('recordingTabLong')?.addEventListener('click',()=>selectRecordingTab('long'));
+$('recordingLoadMore')?.addEventListener('click',loadOlderRecordings);
+$('recordingChat')?.addEventListener('scroll',()=>{
+  const chat=$('recordingChat');
+  if(chat.hidden||chat.scrollTop>16||!recordingMessageNodes.size)return;
+  loadOlderRecordings();
+},{passive:true});
 $('sysRefresh').onclick=loadSystem;
 setInterval(()=>{if(ws?.readyState===1)loadSystem();},20000);
 setInterval(()=>{if(ws?.readyState===1)ws.send(JSON.stringify({type:'ping',sent:performance.now()}));},5000);
@@ -7013,7 +7077,7 @@ loadIdentity().then(identity=>{
   let recMode = 'recording';      // recording | aprs | sstv（录音置首且默认）
   let lastRecMode = 'recording';
   let settingsEntered = false;
-  let settingsPage = '';     // '' = 设置主页；否则为分组 key（account/prefs/signaling/aprs/device/network）
+  let settingsPage = '';     // '' = 设置主页；否则为分组 key（account、prefs、signaling、aprs、device、network）
   const settingsPages = { account: '账号与安全', prefs: '界面与收听', signaling: '信令与识别', aprs: 'APRS', device: '设备状态', network: '网络与远程', mic: '麦克风测试' };
   const settingsHome = $('mobSetHome'), settingsNav = $('mobSetNav'), settingsTitle = $('mobSetTitle'), micHost = $('mobSetMic');
   const micCard = $('micTestCard'), micOrig = micCard ? { parent: micCard.parentNode, next: micCard.nextSibling } : null;

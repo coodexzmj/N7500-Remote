@@ -2554,7 +2554,9 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         # Scanning the directory and opening WAV headers must not run on the
         # event loop: it used to block audio for seconds after every transmission.
         items = await asyncio.to_thread(radio.recorder.files)
-        return web.json_response(items, headers={'Cache-Control': 'no-store'})
+        response = web.json_response(items, headers={'Cache-Control': 'no-store'})
+        response.enable_compression()
+        return response
 
     RECORDING_NAME = re.compile(r'\d{8}T\d{6}-(rx|tx)-[a-f0-9]{8}\.(?:wav|ogg)')
 

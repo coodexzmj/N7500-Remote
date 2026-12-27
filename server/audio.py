@@ -4,6 +4,7 @@ import array
 import json
 import logging
 import os
+import struct
 import threading
 import time
 from datetime import datetime, timezone
@@ -129,13 +130,56 @@ class SbcEncoder:
         return bytes(result)
 
 
+def _ogg_opus_duration(path):
+    """Read the final Ogg page granule (48 kHz Opus clock) without decoding.
+
+    Opening thousands of files with FFmpeg on the N1 box costs ~4 ms each;
+    reading the last page directly is ~0.3 ms and returns the same duration.
+    Returns None when the file does not end in a complete EOS Ogg page.
+    """
+    with open(path, 'rb') as handle:
+        handle.seek(0, 2)
+        size = handle.tell()
+        if size < 64:
+            return None
+        tried = 0
+        for limit in (8192, 65536):
+            tail_len = min(size, limit)
+            if tail_len <= tried:
+                continue
+            tried = tail_len
+            handle.seek(size - tail_len)
+            tail = handle.read(tail_len)
+            search = len(tail) - 27
+            while search >= 0:
+                pos = tail.rfind(b'OggS', 0, search + 4)
+                if pos < 0:
+                    break
+                if pos + 27 <= len(tail) and tail[pos + 4] == 0 and (tail[pos + 5] & 4):
+                    granule = struct.unpack_from('<q', tail, pos + 6)[0]
+                    segments = tail[pos + 26]
+                    if granule > 0 and pos + 27 + segments <= len(tail):
+                        page_len = 27 + segments + sum(tail[pos + 27:pos + 27 + segments])
+                        if size - tail_len + pos + page_len == size:
+                            return granule / 48000.0
+                search = pos - 1
+    return None
+
+
 def recording_duration(path):
-    """Seconds of a stored recording: Ogg reads the header, WAV counts frames."""
+    """Seconds of a stored recording: Ogg reads the tail, WAV counts frames."""
     path = Path(path)
     if path.suffix == LEGACY_SUFFIX:
         with wave.open(str(path), 'rb') as wav:
             rate = wav.getframerate()
             return wav.getnframes() / float(rate) if rate else 0.0
+    if path.suffix == RECORDING_SUFFIX:
+        try:
+            duration = _ogg_opus_duration(path)
+        except OSError:
+            return 0.0
+        if duration is not None:
+            return duration
     with av.open(str(path)) as container:
         stream = container.streams.audio[0]
         if stream.duration and stream.time_base:
@@ -271,6 +315,46 @@ class Recorder:
         self._prune_requested = False
         self._kept = None
         self.prune()
+        threading.Thread(target=self._warm_durations, name='n7500-recording-index', daemon=True).start()
+
+    def _warm_durations(self):
+        """Fill the duration/metadata cache in the background at startup.
+
+        The first recording list after a restart used to open every stored file
+        on the request path (seconds on N1). Warming only touches the cache;
+        files() still validates mtime/size and rescans the directory, so new or
+        changed recordings are never hidden.
+        """
+        try:
+            with os.scandir(self.directory) as scan:
+                entries = [entry for entry in scan if entry.name.endswith(RECORDING_SUFFIXES)]
+        except OSError:
+            return
+        if len(entries) < 100:
+            return
+        for entry in entries:
+            name = entry.name
+            try:
+                stat = entry.stat()
+            except OSError:
+                continue
+            known = self._durations.get(name)
+            if known and known[0] == stat.st_mtime and known[1] == stat.st_size:
+                continue
+            p = self.directory / name
+            duration = 0.0
+            try:
+                duration = recording_duration(p)
+            except (wave.Error, OSError, EOFError, ValueError, av.error.FFmpegError):
+                duration = 0.0
+            source = None
+            if duration >= 1.0:
+                try:
+                    with open(str(p) + '.json', encoding='utf-8') as handle:
+                        source = self._source(json.load(handle))
+                except (OSError, ValueError, TypeError):
+                    source = None
+            self._durations[name] = (stat.st_mtime, stat.st_size, duration, source)
 
     def write(self, direction, pcm, source=None):
         if not pcm:
@@ -461,16 +545,24 @@ class Recorder:
         if cached is not None and now - cached_at < 1.0:
             return cached
         live = {v[2] for v in self.active.values()}
+        try:
+            with os.scandir(self.directory) as scan:
+                entries = [entry for entry in scan if entry.name.endswith(RECORDING_SUFFIXES)]
+        except OSError:
+            entries = []
+        entries.sort(key=lambda entry: entry.name, reverse=True)
         result = []
         kept_names = self._kept_names()
-        for p in reversed(self._stored()):
+        for entry in entries:
+            p = self.directory / entry.name
             if p in live:
                 continue
             try:
-                stat = p.stat()
+                stat = entry.stat()
             except OSError:
                 continue
-            known = self._durations.get(p.name)
+            name = entry.name
+            known = self._durations.get(name)
             if known and known[0] == stat.st_mtime and known[1] == stat.st_size:
                 duration, source = known[2], known[3]
             else:
@@ -479,21 +571,23 @@ class Recorder:
                     duration = recording_duration(p)
                 except (wave.Error, OSError, EOFError, ValueError, av.error.FFmpegError):
                     duration = 0.0
+                if duration < 1.0:
+                    self._durations[name] = (stat.st_mtime, stat.st_size, duration, None)
+                    continue
                 source = None
-                metadata = p.with_suffix(p.suffix + '.json')
-                if metadata.is_file():
-                    try:
-                        source = self._source(json.loads(metadata.read_text(encoding='utf-8')))
-                    except (OSError, ValueError, TypeError):
-                        source = None
-                self._durations[p.name] = (stat.st_mtime, stat.st_size, duration, source)
+                try:
+                    with open(str(p) + '.json', encoding='utf-8') as handle:
+                        source = self._source(json.load(handle))
+                except (OSError, ValueError, TypeError):
+                    source = None
+                self._durations[name] = (stat.st_mtime, stat.st_size, duration, source)
             if duration < 1.0:
                 continue
-            kept = p.name in kept_names
+            kept = name in kept_names
             long_recording = duration > LONG_RECORDING_SECONDS
             protected = long_recording or kept
-            self._protected[p.name] = (stat.st_mtime, stat.st_size, long_recording)
-            result.append(dict(name=p.name, size=stat.st_size, source=source,
+            self._protected[name] = (stat.st_mtime, stat.st_size, long_recording)
+            result.append(dict(name=name, size=stat.st_size, source=source,
                                duration_seconds=round(duration, 3),
                                kept=kept, protected=protected))
         self._list_cache = (now, result)
