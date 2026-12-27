@@ -493,7 +493,6 @@ body::before{display:none}
   width:100%;min-width:0;justify-content:flex-start;padding:4px 6px;font-size:10px;
 }
 .status-hero .live-status-pills .status-pill span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.live-brand{color:var(--tint);font-weight:750;letter-spacing:.05em}
 .status-pill{min-height:27px;padding:4px 8px;background:var(--surface-2);font-size:10.5px;letter-spacing:0}
 .status-pill.good,.status-dot.good,.status.good{box-shadow:0 0 0 1px rgba(52,199,89,.06) inset}
 
@@ -871,8 +870,7 @@ dialog{border-radius:26px}
 .hero-grid{align-items:stretch}
 .status-hero{height:auto}
 .live-status-pills{display:grid!important;grid-template-columns:1fr;gap:5px;width:100%;margin-left:0}
-.live-status-line{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;min-width:0}
-.live-status-line.status-line-sub{grid-template-columns:repeat(4,minmax(0,1fr))}
+.live-status-line{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;min-width:0}
 .live-status-line .status-pill{width:100%;min-width:0;justify-content:flex-start;overflow:hidden}
 .live-status-line .status-pill>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .live-toolbar{margin-top:8px}
@@ -912,11 +910,9 @@ dialog{border-radius:26px}
  .control-panel .hero-grid{grid-template-columns:minmax(0,1fr)!important;gap:3px!important}
 
  .control-panel .live-status-line{gap:3px}
- .control-panel .live-status-line.status-line-sub{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
  .control-panel .live-status-line .status-pill{min-height:24px;padding:2px 4px;gap:4px;font-size:9px}
  .control-panel .live-status-line .status-pill .dot,.control-panel .live-status-line .status-pill .status-dot{width:6px;height:6px}
- .live-status-line{grid-template-columns:repeat(3,minmax(0,1fr))}
- .live-status-line.status-line-sub{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .live-status-line{grid-template-columns:repeat(4,minmax(0,1fr))}
  .live-channel-grid{margin-top:4px;gap:4px}
  .live-channel{padding:7px}
  .ptt-action-grid{margin-top:0;grid-template-columns:minmax(0,1fr)}
@@ -986,8 +982,7 @@ html,body{overflow-y:auto;overflow-x:hidden}
 @media (orientation:landscape) and (max-height:520px){
  .hero-grid{grid-template-columns:minmax(0,1fr)!important;align-items:stretch}
  .live-channel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
- .live-status-line{grid-template-columns:repeat(3,minmax(0,1fr))}
- .live-status-line.status-line-sub{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .live-status-line{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 
 /* 账号与权限 ---------------------------------------------------------- */
@@ -1664,13 +1659,10 @@ html,body{overflow-y:auto;overflow-x:hidden}
   <div class="hero-grid">
     <article class="card status-hero">
       <div>
-        <div class="live-status-pills" id="liveStatusGrid" role="status" aria-label="Live Radio 与实时链路状态">
+        <div class="live-status-pills" id="liveStatusGrid" role="status" aria-label="电台与实时链路状态">
           <div class="live-status-line status-line-main">
-            <span class="status-pill live-brand"><span>Live Radio</span></span>
             <span class="status-pill plain" id="mode"><span class="status-dot plain"></span><span>等待电台</span></span>
             <span class="status-pill plain" id="headerServer"><span class="dot"></span><span>服务检测中</span></span>
-          </div>
-          <div class="live-status-line status-line-sub">
             <span class="status-pill plain" id="headerTx"><span class="dot"></span><span>发射状态</span></span>
             <span class="status-pill plain" id="liveRecording"><span class="dot"></span><span>录音状态</span></span>
             <span class="status-pill plain" id="liveRxSide" hidden><span class="dot"></span><span></span></span>
