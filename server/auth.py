@@ -219,16 +219,20 @@ class Sessions:
         self.ttl = ttl
         self.records = {}
 
-    def open(self, user, ttl=None):
+    def open(self, user, ttl=None, meta=None):
         now = time.monotonic()
         self.records = {k: v for k, v in self.records.items() if v['expires'] > now}
         token = secrets.token_urlsafe(32)
-        self.records[token] = {
+        record = {
             'user': user['name'],
             'role': user.get('role', 'user'),
             'perms': {key: bool(user.get(key)) for key in PERMISSIONS},
             'expires': now + (ttl or self.ttl),
         }
+        for key in ('sid', 'ip'):
+            if meta and meta.get(key):
+                record[key] = meta[key]
+        self.records[token] = record
         return token
 
     def get(self, token):
@@ -245,15 +249,27 @@ class Sessions:
         return 0 if record is None else max(0, record['expires'] - time.monotonic())
 
     def close(self, token):
-        self.records.pop(token or '', None)
+        return self.records.pop(token or '', None)
+
+    def expire(self):
+        """Drop timed-out sessions and return their records (for audit close)."""
+        now = time.monotonic()
+        removed = []
+        for key in [k for k, v in self.records.items() if v['expires'] <= now]:
+            removed.append(self.records.pop(key, None))
+        return [record for record in removed if record]
 
     def close_user(self, name):
+        removed = []
         for key in [k for k, v in self.records.items() if v['user'] == name]:
-            self.records.pop(key, None)
+            removed.append(self.records.pop(key, None))
+        return [record for record in removed if record]
 
     def close_others(self, keep_token):
+        removed = []
         for key in [k for k in self.records if k != keep_token]:
-            self.records.pop(key, None)
+            removed.append(self.records.pop(key, None))
+        return [record for record in removed if record]
 
     def __len__(self):
         return len(self.records)

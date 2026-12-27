@@ -35,10 +35,11 @@ from morse import morse_for_recording
 import htcloud
 from auth import (UserStore, Sessions, permissions_of, valid_name, valid_password,
                   PERMISSION_LABELS, MIN_PASSWORD, MAX_PASSWORD, SESSION_TTL)
+from audit import AuditLog, short_ua
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.12-n10'
+SERVER_VERSION = '0.5.12-n11'
 # 松开 PTT 后电台切回接收的瞬间，扬声器会出一段满幅静噪/切换爆音（实测约 0.11–0.14 s，
 # 被录成独立的 rx 短片）。丢弃这个窗口内的接收音频，监听与录音都不再出现「尾音」。
 RX_TAIL_GUARD = 0.35
@@ -1355,6 +1356,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app['radio'] = radio
     sessions = Sessions()
     users = UserStore(data_path)
+    audit = AuditLog(data_path)
     # 首次启动（或账号库被删）时，用原控制密钥建立一个 owner 账号，
     # 这样老部署升级后不会把自己锁在门外：用户名 admin，密码＝原控制密钥。
     owner_name = (os.environ.get('OWNER_USER', 'admin') or 'admin').strip() or 'admin'
@@ -1457,16 +1459,19 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         if len(attempt_ips) > 512:
             attempt_ips.clear()
         data = await read_json(request)
+        ua = request.headers.get('User-Agent', '')
         # 旧版 / APK 只有控制密钥：等价于 owner 登录，保持向后兼容。
         if 'token' in data and 'username' not in data and 'password' not in data:
             supplied = str(data.get('token', ''))
             if not hmac.compare_digest(hashlib.sha256(supplied.encode()).digest(), hashlib.sha256(control_token.encode()).digest()):
                 LOG.warning('控制密钥登录失败：src=%s', peer)
+                audit.log(users.owner()['name'] if users.owner() else 'owner', 'login_fail', '控制密钥不正确', ip=peer)
                 raise web.HTTPUnauthorized(text='控制密钥不正确')
             owner = users.owner()
             if owner is None:
                 raise web.HTTPUnauthorized(text='账号库中没有 owner 账号，请检查 N1 配置')
             user = owner
+            method = '控制密钥登录'
         else:
             name = str(data.get('username', '')).strip()
             password = str(data.get('password', ''))
@@ -1475,8 +1480,14 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             user = users.authenticate(name, password)
             if user is None:
                 LOG.warning('用户名密码登录失败：user=%s src=%s', name[:24], peer)
+                known = users.find(name)
+                if known is not None:
+                    audit.log(known['name'], 'login_fail', '用户名或密码不正确，或账号已停用', ip=peer)
                 raise web.HTTPUnauthorized(text='用户名或密码不正确，或该账号已被停用')
-        token = sessions.open(user)
+            method = '用户名密码登录'
+        sid = audit.open_session(user['name'], peer, ua)
+        token = sessions.open(user, meta={'sid': sid, 'ip': peer})
+        audit.log(user['name'], 'login', method + ' · ' + short_ua(ua), sid=sid, ip=peer)
         LOG.info('登录成功：%s（%s）src=%s', user['name'], user.get('role'), peer)
         response = web.json_response({'ok': True, **identify({'user': user['name'], 'role': user.get('role', 'user'),
                                                              'perms': {k: bool(user.get(k)) for k in PERMISSION_LABELS}})})
@@ -1489,7 +1500,9 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         account = ht_accounts.pop(ht_sid(request), None)
         if account is not None:
             account.close()
-        sessions.close(request.cookies.get('session', ''))
+        closed = sessions.close(request.cookies.get('session', ''))
+        if closed is not None:
+            audit.close_session(closed.get('sid'), 'logout')
         response = web.json_response({'ok': True})
         response.del_cookie('session')
         response.headers['Cache-Control'] = 'no-store'
@@ -2000,14 +2013,32 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                 await ws.close()
         return ws
 
+    def note_admin(record, detail):
+        """记一条管理员操作到其当前会话；没有会话编号时跳过。"""
+        if record and record.get('sid'):
+            audit.log(record['user'], 'admin', detail, sid=record['sid'], ip=record.get('ip') or '')
+
     async def list_users(request):
         require_admin(request)
         return web.json_response({'users': users.listing(), 'me': identify(authenticated(request))},
                                  headers={'Cache-Control': 'no-store'})
 
+    async def user_audit(request):
+        """管理员查看某账号的登录 IP / 时长 / 操作记录。"""
+        require_admin(request)
+        target = users.find(request.match_info['name'])
+        if target is None:
+            raise web.HTTPNotFound(text='用户不存在')
+        for record in sessions.expire():
+            audit.close_session(record.get('sid'), 'expired')
+        active = {record.get('sid') for record in sessions.records.values()
+                  if record.get('user') == target['name'] and record.get('sid')}
+        return web.json_response(audit.user_record(target['name'], active),
+                                 headers={'Cache-Control': 'no-store'})
+
     async def create_user(request):
         origin(request)
-        require_admin(request)
+        admin = require_admin(request)
         data = await read_json(request)
         try:
             created = users.create(data.get('username', ''), data.get('password', ''),
@@ -2015,6 +2046,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         except ValueError as exc:
             raise web.HTTPBadRequest(text=str(exc))
         LOG.info('新增账号：%s（PTT=%s 设置=%s）', created['name'], created['perms']['ptt'], created['perms']['settings'])
+        note_admin(admin, f'新增账号 {created["name"]}（发射={"开" if created["perms"]["ptt"] else "关"}，'
+                          f'电台设置={"开" if created["perms"]["settings"] else "关"}）')
         return web.json_response({'ok': True, 'user': created}, headers={'Cache-Control': 'no-store'})
 
     async def update_user(request):
@@ -2037,24 +2070,39 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             raise web.HTTPBadRequest(text=str(exc))
         # 改密码或停用后，该用户已登录的页面立即失效（操作者自己的会话除外）。
         if password is not None or updated['disabled']:
+            reason = 'disabled' if updated['disabled'] else 'password'
             if name != record['user']:
-                sessions.close_user(name)
+                for closed in sessions.close_user(name):
+                    audit.close_session(closed.get('sid'), reason)
             else:
-                sessions.close_others(request.cookies.get('session', ''))
+                for closed in sessions.close_others(request.cookies.get('session', '')):
+                    audit.close_session(closed.get('sid'), 'password')
+        notes = []
+        if isinstance(data.get('ptt'), bool):
+            notes.append('发射=' + ('开' if updated['perms']['ptt'] else '关'))
+        if isinstance(data.get('settings'), bool):
+            notes.append('电台设置=' + ('开' if updated['perms']['settings'] else '关'))
+        if isinstance(data.get('disabled'), bool):
+            notes.append('停用' if updated['disabled'] else '启用')
+        if password is not None:
+            notes.append('重置密码')
+        note_admin(record, f'修改账号 {updated["name"]}：' + ('、'.join(notes) or '无变化'))
         LOG.info('账号更新：%s（PTT=%s 设置=%s 停用=%s 改密=%s）', name,
                  updated['perms']['ptt'], updated['perms']['settings'], updated['disabled'], password is not None)
         return web.json_response({'ok': True, 'user': updated}, headers={'Cache-Control': 'no-store'})
 
     async def delete_user(request):
         origin(request)
-        require_admin(request)
+        admin = require_admin(request)
         try:
             removed = users.delete(request.match_info['name'])
         except KeyError:
             raise web.HTTPNotFound(text='用户不存在')
         except ValueError as exc:
             raise web.HTTPBadRequest(text=str(exc))
-        sessions.close_user(removed['name'])
+        for closed in sessions.close_user(removed['name']):
+            audit.close_session(closed.get('sid'), 'deleted')
+        note_admin(admin, f'删除账号 {removed["name"]}')
         LOG.info('删除账号：%s', removed['name'])
         return web.json_response({'ok': True, 'user': removed}, headers={'Cache-Control': 'no-store'})
 
@@ -2072,7 +2120,10 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             users.update(record['user'], password=fresh)
         except (KeyError, ValueError) as exc:
             raise web.HTTPBadRequest(text=str(exc))
-        sessions.close_others(request.cookies.get('session', ''))
+        for closed in sessions.close_others(request.cookies.get('session', '')):
+            audit.close_session(closed.get('sid'), 'password')
+        audit.log(record['user'], 'password', '修改自己的密码，其他设备已退出',
+                  sid=record.get('sid'), ip=record.get('ip') or client_ip(request))
         LOG.info('账号改密：%s', record['user'])
         return web.json_response({'ok': True, 'message': '密码已更新，其他设备已退出登录'},
                                  headers={'Cache-Control': 'no-store'})
@@ -2131,7 +2182,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     async def update_control_token(request):
         nonlocal control_token
         origin(request)
-        require(request)
+        record = require(request)
         try:
             data = await request.json()
         except Exception:
@@ -2152,7 +2203,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                     raise web.HTTPInternalServerError(text='无法保存控制台密钥')
                 control_token = token
                 # The browser performing this update stays signed in; all older sessions end.
-                sessions.close_others(current_session)
+                for closed in sessions.close_others(current_session):
+                    audit.close_session(closed.get('sid'), 'token')
                 attempts.clear()
                 attempt_ips.clear()
         if changed:
@@ -2274,13 +2326,20 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             await asyncio.sleep(sessions.remaining(request.cookies.get('session', '')))
             await ws.close(code=1008, message=b'Login expired')
         expiry_task = asyncio.create_task(expire())
+        conn = session_of(request) or {}
+        conn_sid = conn.get('sid')
+        conn_user = conn.get('user')
+        ptt_started = None
         try:
             async for msg in ws:
                 operation = None
+                action = None
                 try:
                     record = session_of(request)
                     if record is None:
                         break
+                    sid = record.get('sid') or conn_sid
+                    user = record['user']
                     rights = permissions_of(record)
                     if msg.type == WSMsgType.BINARY:
                         await radio.tx_audio(ws, msg.data)
@@ -2291,8 +2350,16 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             if not rights['ptt']:
                                 raise ValueError('当前账号没有发射权限，只能收听')
                             await radio.start_ptt(ws)
+                            channel = radio.active_channel()
+                            ptt_started = time.time()
+                            audit.log(user, 'ptt_start',
+                                      '开始发射' + (f'（第 {channel+1} 信道）' if isinstance(channel, int) else ''),
+                                      sid=sid)
                         elif action == 'ptt_stop':
                             await radio.stop_ptt(ws)
+                            if ptt_started is not None:
+                                audit.log(user, 'ptt_stop', f'结束发射，时长 {max(1, int(time.time() - ptt_started))} 秒', sid=sid)
+                                ptt_started = None
                         elif action == 'ptt_keepalive':
                             radio.touch_ptt(ws)
                         elif action == 'ping':
@@ -2418,6 +2485,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             operation.update(state='done',message=result)
                             radio.last_operation=operation
                             radio.remember_operator()
+                            audit.log(user, action, result, sid=sid)
                             LOG.info('Radio operation %s channel=%s completed',action,channel_id)
                             await radio.broadcast(radio.snapshot())
                             with contextlib.suppress(ConnectionError):
@@ -2430,6 +2498,9 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                 raise ValueError('设置记忆开关必须是布尔值')
                             radio.set_operator_restore(enabled)
                             await radio.broadcast(radio.snapshot())
+                            audit.log(user, 'operator_restore',
+                                      '开启：网关重连后自动恢复上次设置' if enabled else '关闭：网关重连后不再恢复上次设置',
+                                      sid=sid)
                             with contextlib.suppress(ConnectionError):
                                 await ws.send_json(dict(type='ok', message=(
                                     '已开启：网关重连后自动恢复上次设置（%s）' % (radio.operator_summary() or '暂无记录')
@@ -2440,6 +2511,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                 radio.recorder.close()
                             radio.remember_operator()
                             await radio.broadcast(radio.snapshot())
+                            audit.log(user, 'record', '开启录音' if radio.recording else '关闭录音', sid=sid)
                         elif action == 'monitor_set':
                             if not rights['settings']:
                                 raise ValueError('当前账号没有电台设置权限，不能改 APRS 监听参数')
@@ -2449,6 +2521,9 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             frequency = data.get('frequency', radio.signal_monitor.snapshot().get('frequency'))
                             radio.signal_monitor.set_enabled(enabled, frequency)
                             await radio.broadcast(radio.snapshot())
+                            audit.log(user, 'monitor_set', (
+                                '开启 APRS / 信令识别，监听频率 %.3f MHz' % radio.signal_monitor.snapshot()['frequency']
+                                if enabled else '关闭 APRS / 信令识别'), sid=sid)
                             with contextlib.suppress(ConnectionError):
                                 await ws.send_json(dict(type='ok', message=(
                                     'APRS / 信令识别已开启，监听频率 %.3f MHz' % radio.signal_monitor.snapshot()['frequency']
@@ -2456,6 +2531,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                         elif action == 'monitor_clear':
                             radio.signal_monitor.clear()
                             await radio.broadcast(radio.snapshot())
+                            audit.log(user, 'monitor_clear', '清空 APRS / 信令识别历史', sid=sid)
                             with contextlib.suppress(ConnectionError):
                                 await ws.send_json(dict(type='ok', message='APRS / 信令识别历史已清空'))
                         elif action == 'igate_config':
@@ -2463,6 +2539,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                 raise ValueError('当前账号没有电台设置权限，不能修改 IGATE 上传配置')
                             igate.configure(data.get('changes'))
                             await radio.broadcast(radio.snapshot())
+                            audit.log(user, 'igate_config',
+                                      '开启 IGATE 上传' if igate.status()['enabled'] else '关闭 IGATE 上传', sid=sid)
                             with contextlib.suppress(ConnectionError):
                                 await ws.send_json(dict(type='igate', igate=igate.status()))
                                 await ws.send_json(dict(type='ok', message=(
@@ -2484,6 +2562,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             if not isinstance(changes, dict) or not changes:
                                 raise ValueError('缺少信令设置改动')
                             await radio.write_bss_settings(changes)
+                            audit.log(user, 'bss_set', data.get('message') or '信令设置已保存（回读验证通过）', sid=sid)
                             with contextlib.suppress(ConnectionError):
                                 await ws.send_json(dict(type='bss', bss=radio.bss, bss_hex=radio.bss_raw.hex()))
                                 await ws.send_json(dict(type='ok', message=data.get('message') or '信令设置已保存（回读验证通过）'))
@@ -2505,17 +2584,27 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                                     bss_hex=bss_hex,bss=bss,bss_error=bss_error))
                 except Exception as exc:
                     await radio.stop_ptt(ws)
+                    if ptt_started is not None:
+                        audit.log(conn_user or '', 'ptt_stop',
+                                  f'发射中断，时长 {max(1, int(time.time() - ptt_started))} 秒', sid=conn_sid)
+                        ptt_started = None
                     if operation is not None:
                         operation.update(state='error',message=str(exc))
                         radio.last_operation=operation
                         await radio.broadcast(radio.snapshot())
                         LOG.warning('Radio operation failed: %s',str(exc))
+                    if action and action not in ('ping', 'ptt_keepalive'):
+                        audit.log(conn_user or '', action, '失败：' + str(exc), sid=conn_sid)
                     with contextlib.suppress(ConnectionError):
                         await ws.send_json(dict(type='error', message=str(exc)))
         finally:
             expiry_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await expiry_task
+            if ptt_started is not None:
+                audit.log(conn_user or '', 'ptt_stop',
+                          f'连接断开，发射自动结束，时长 {max(1, int(time.time() - ptt_started))} 秒', sid=conn_sid)
+                ptt_started = None
             await radio.stop_ptt(ws)
             radio.clients.discard(ws)
             await ws.close()
@@ -2788,6 +2877,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app.cleanup_ctx.append(lifetime)
     async def shutdown(app):
         await radio.stop_ptt()
+        for record in list(sessions.records.values()):
+            audit.close_session(record.get('sid'), 'restart')
         for client in list(radio.clients):
             await client.close(code=1001, message=b'Server shutdown')
         for subscriber in list(radio.listeners):
@@ -2809,6 +2900,7 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
     app.router.add_post('/logout', logout)
     app.router.add_get('/api/me', whoami)
     app.router.add_get('/api/users', list_users)
+    app.router.add_get('/api/users/{name}/audit', user_audit)
     app.router.add_post('/api/users', create_user)
     app.router.add_patch('/api/users/{name}', update_user)
     app.router.add_delete('/api/users/{name}', delete_user)
