@@ -621,7 +621,7 @@ body::before{display:none}
 .live-meter-row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:5px;font-size:9.5px;color:var(--secondary)}
 .live-meter-row strong{color:var(--label);font-size:10px;font-variant-numeric:tabular-nums}
 .live-channel .meter{height:5px;margin-top:3px;background:var(--surface-3)}
-.live-channel-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr) auto;gap:5px;margin-top:6px}
+.live-channel-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:5px;margin-top:6px}
 .live-channel-actions select{min-width:0;width:100%;min-height:32px;font-size:10.5px;position:relative;z-index:2;touch-action:manipulation}
 .live-channel-actions .secondary{min-height:32px;padding:5px 8px;font-size:10.5px;white-space:nowrap}
 .live-channel.watch-active,.live-channel.primary-watch{
@@ -663,7 +663,7 @@ body::before{display:none}
 @media (max-width:760px){
   .live-channel-grid{grid-template-columns:1fr}
   .live-frequency-grid{grid-template-columns:1fr 1fr}
-  .live-channel-actions{grid-template-columns:minmax(0,1fr) minmax(0,3fr) auto}
+  .live-channel-actions{grid-template-columns:minmax(0,1fr) minmax(0,3fr)}
   .live-channel-actions .secondary{width:auto}
 }
 .meter{height:7px;background:var(--surface-2)}
@@ -1201,7 +1201,18 @@ html,body{overflow-y:auto;overflow-x:hidden}
 .vfo-head strong{font-size:13px;letter-spacing:.01em}
 .vfo-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .vfo-head-actions select{min-height:30px;padding:4px 8px;font-size:11px;width:auto;min-width:104px}
-.vfo-head-actions button{margin-top:0;min-height:30px;padding:4px 10px;font-size:11px}
+.vfo-jump{display:inline-flex;align-items:center;gap:4px;margin:0}
+.vfo-head-actions .vfo-jump-input{
+  width:96px;min-height:32px;padding:3px 8px;border:1px solid var(--separator);border-radius:9px;
+  background:var(--surface-solid);color:var(--label);text-align:center;
+  font-family:"JetBrains Mono","Cascadia Mono","Consolas",monospace;font-size:16px;font-weight:650;
+  font-variant-numeric:tabular-nums;letter-spacing:.02em;outline:none;
+  transition:border-color .18s,box-shadow .18s,background .18s;
+}
+.vfo-head-actions .vfo-jump-input::placeholder{color:var(--tertiary);font-weight:600}
+.vfo-head-actions .vfo-jump-input:focus{border-color:var(--tint);box-shadow:0 0 0 3px rgba(0,122,255,.13);background:var(--surface-solid)}
+.vfo-head-actions .vfo-jump-input[aria-invalid="true"]{border-color:#e06b5a;box-shadow:0 0 0 3px rgba(224,107,90,.14)}
+.vfo-jump-unit{font-size:11px;color:var(--secondary);white-space:nowrap}
 .vfo-step{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--secondary);white-space:nowrap}
 .vfo-knob-wrap{display:flex;flex-direction:column;align-items:center;gap:12px;padding:6px 0 2px}
 .vfo-freq{
@@ -1541,7 +1552,7 @@ html,body{overflow-y:auto;overflow-x:hidden}
   html[data-mob="1"] .channels-panel .field-group label{font-size:11.5px;margin-bottom:5px}
   html[data-mob="1"] .channels-panel .field-hint{margin-top:3px}
   html[data-mob="1"] .live-channel-actions select{padding:4px 6px}
-  html[data-mob="1"] .live-channel-actions{grid-template-columns:64px minmax(0,1fr) auto}
+  html[data-mob="1"] .live-channel-actions{grid-template-columns:64px minmax(0,1fr)}
   html[data-mob="1"] .volume-row input[type=range],html[data-mob="1"] .live-meter-row.squelch-row input[type=range]{height:26px;min-height:26px}
   html[data-mob="1"] .sstv-thumb-empty{font-size:11px;white-space:nowrap;padding:4px}
   html[data-mob="1"] .sstv-canvas{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aeaeb2' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='3'/%3E%3Ccircle cx='8.5' cy='10' r='1.6'/%3E%3Cpath d='M4 17l5-4 4 3 3-2 4 3'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:44px 44px}
@@ -1704,7 +1715,10 @@ html,body{overflow-y:auto;overflow-x:hidden}
                   <option value="100">0.100 MHz</option>
                 </select>
               </label>
-              <button class="secondary" id="vfoReset" type="button">回到 145.000</button>
+              <div class="vfo-jump">
+                <input class="vfo-jump-input" id="vfoJump" type="text" inputmode="numeric" enterkeyhint="done" placeholder="000.000" aria-label="手输频率，六位数字，格式 000.000，输满六位直接写入" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+                <span class="vfo-jump-unit">MHz</span>
+              </div>
             </div>
           </div>
           <div class="vfo-knob-wrap">
@@ -1749,7 +1763,6 @@ html,body{overflow-y:auto;overflow-x:hidden}
             <div class="live-channel-actions">
               <select id="liveTxRegionFilter" aria-label="A 路按地区筛选信道" data-perm="settings"></select>
               <select id="liveTxChannelSelect" aria-label="选择 A 路信道" data-perm="settings"></select>
-              <button class="secondary" id="liveTxChannelApply" type="button" data-perm="settings">写入 A 路</button>
             </div>
           </article>
           <article class="live-channel" id="liveRxCard" role="button" tabindex="0" aria-label="B 路守候信道；点击卡片切换 PTT 发射线路或单守线路">
@@ -1779,7 +1792,6 @@ html,body{overflow-y:auto;overflow-x:hidden}
             <div class="live-channel-actions">
               <select id="liveRxRegionFilter" aria-label="B 路按地区筛选信道" data-perm="settings"></select>
               <select id="liveRxChannelSelect" aria-label="选择 B 路信道" data-perm="settings"></select>
-              <button class="secondary" id="liveRxChannelApply" type="button" data-perm="settings">写入 B 路</button>
             </div>
           </article>
         </div>
@@ -1880,8 +1892,8 @@ html,body{overflow-y:auto;overflow-x:hidden}
 
   <header class="mob-head mob-records-head" id="mobRecordsHead" hidden>
     <div class="mob-seg" id="mobRecSeg" role="tablist" aria-label="记录分类">
-      <button class="mob-seg-btn" type="button" role="tab" data-rec="aprs" aria-selected="true">APRS</button>
-      <button class="mob-seg-btn" type="button" role="tab" data-rec="recording" aria-selected="false">录音</button>
+      <button class="mob-seg-btn" type="button" role="tab" data-rec="recording" aria-selected="true">录音</button>
+      <button class="mob-seg-btn" type="button" role="tab" data-rec="aprs" aria-selected="false">APRS</button>
       <button class="mob-seg-btn" type="button" role="tab" data-rec="sstv" aria-selected="false">SSTV</button>
     </div>
   </header>
@@ -2770,11 +2782,11 @@ function commandBusy(value){
   for(const id of ['bssRefresh','bssSavePtt','bssSaveAprs']){
     const el=$(id);if(el)el.disabled=disabled||!canSettings();
   }
-  for(const id of ['liveTxRegionFilter','liveTxChannelSelect','liveTxChannelApply']){
+  for(const id of ['liveTxRegionFilter','liveTxChannelSelect']){
     const el=$(id);if(el)el.disabled=disabled||!((s.channels||[]).length);
   }
   const channelControlsDisabled=disabled||!((s.channels||[]).length);
-  for(const id of ['liveRxRegionFilter','liveRxChannelSelect','liveRxChannelApply'])$(id).disabled=channelControlsDisabled;
+  for(const id of ['liveRxRegionFilter','liveRxChannelSelect'])$(id).disabled=channelControlsDisabled;
   const moveButton=$('channelMove');
   if(moveButton)moveButton.disabled=disabled||!((s.channels||[]).length);
   const deleteButton=$('channelDelete');
@@ -4153,8 +4165,8 @@ function render(s){
   $('liveTxCard').classList.toggle('transmitting',txHot&&txSide==='A');
   $('liveRxCard').classList.toggle('transmitting',txHot&&txSide==='B');
   const liveControlsDisabled=ws?.readyState!==1||!s.ready||!!s.remote_ptt||!!r.is_in_tx||commandPending||!channels.length;
-  for(const element of [$('liveTxRegionFilter'),$('liveTxChannelSelect'),$('liveTxChannelApply'),
-                        $('liveRxRegionFilter'),$('liveRxChannelSelect'),$('liveRxChannelApply')]){
+  for(const element of [$('liveTxRegionFilter'),$('liveTxChannelSelect'),
+                        $('liveRxRegionFilter'),$('liveRxChannelSelect')]){
     element.disabled=liveControlsDisabled;
   }
   $('liveTxRadio0').checked=txSide!=='B';
@@ -4815,6 +4827,7 @@ for(const side of ['A','B']){
   select.addEventListener('focus',lock);
   select.addEventListener('change',event=>{
     lock();liveSlotSelections[side]=String(event.target.value||'');
+    switchLiveChannel(side);
     setTimeout(()=>{if(!document.activeElement||document.activeElement!==select)unlock();},1200);
   });
   select.addEventListener('blur',unlock);
@@ -4822,8 +4835,6 @@ for(const side of ['A','B']){
 $('channel').addEventListener('pointerdown',()=>{ $('channel').dataset.editing='1'; });
 $('channel').addEventListener('focus',()=>{ $('channel').dataset.editing='1'; });
 $('channel').addEventListener('blur',()=>{ delete $('channel').dataset.editing; });
-$('liveTxChannelApply').onclick=()=>switchLiveChannel('A');
-$('liveRxChannelApply').onclick=()=>switchLiveChannel('B');
 function switchSingleWatchLine(side){
   try{
     if(commandPending)return;
@@ -6708,7 +6719,7 @@ loadIdentity().then(identity=>{
   let wheelAcc = 0, knobAngle = 0, drag = null, detent = 0, soundCtx = null;
   const $ = id => document.getElementById(id);
   const toggle = $('vfoToggle'), panel = $('vfoPanel'), knob = $('vfoKnob'), cap = $('vfoKnobCap');
-  const readout = $('vfoFreq'), apply = $('vfoApply'), reset = $('vfoReset'), stepSel = $('vfoStep'), meta = $('vfoMeta'), autoState = $('vfoAutoState');
+  const readout = $('vfoFreq'), apply = $('vfoApply'), jumpInput = $('vfoJump'), stepSel = $('vfoStep'), meta = $('vfoMeta'), autoState = $('vfoAutoState');
   if (!toggle || !panel || !knob || !cap) return;
   const fmt = v => (v / 1000).toFixed(3);
   const snap = v => Math.round(v / step) * step;
@@ -6871,7 +6882,44 @@ loadIdentity().then(identity=>{
     }
   }
   toggle.addEventListener('click', () => setActive(!active));
-  reset.addEventListener('click', () => { freq = CENTER; render(); scheduleAutoWrite(); });
+  // 手输频率：六位数字，显示为 000.000 格式；输满六位直接提交写入，回车也可提交
+  const formatJump = digits => digits.length > 3 ? digits.slice(0, 3) + '.' + digits.slice(3) : digits;
+  function commitJump() {
+    const digits = String(jumpInput.value || '').replace(/\D/g, '').slice(0, 6);
+    if (digits.length !== 6) {
+      jumpInput.setAttribute('aria-invalid', 'true');
+      setAutoState('请输入六位频率（格式 000.000）', 'err');
+      return false;
+    }
+    const value = parseInt(digits, 10);
+    if (value < MIN || value > MAX) {
+      jumpInput.value = formatJump(digits);
+      jumpInput.setAttribute('aria-invalid', 'true');
+      setAutoState('频率需在 136.000–174.000 MHz 之间', 'err');
+      return false;
+    }
+    jumpInput.removeAttribute('aria-invalid');
+    jumpInput.value = '';
+    try { jumpInput.blur(); } catch (error) {}
+    freq = value;
+    render();
+    scheduleAutoWrite();
+    return true;
+  }
+  if (jumpInput) {
+    jumpInput.addEventListener('input', () => {
+      jumpInput.removeAttribute('aria-invalid');
+      const digits = jumpInput.value.replace(/\D/g, '').slice(0, 6);
+      const next = formatJump(digits);
+      if (jumpInput.value !== next) jumpInput.value = next;
+      if (digits.length === 6) commitJump();
+    });
+    jumpInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); commitJump(); }
+      else if (event.key === 'Escape') { jumpInput.value = ''; jumpInput.removeAttribute('aria-invalid'); jumpInput.blur(); }
+    });
+    jumpInput.addEventListener('focus', () => { try { jumpInput.select(); } catch (error) {} });
+  }
   apply.addEventListener('click', () => writeFreq(true));
   if (stepSel) stepSel.addEventListener('change', () => {
     const next = Math.max(5, parseInt(stepSel.value, 10) || DEFAULT_STEP);
@@ -6962,8 +7010,8 @@ loadIdentity().then(identity=>{
 
   let active = false;
   let view = 'radio';        // radio | channels | records | room | settings
-  let recMode = 'aprs';      // aprs | recording | sstv
-  let lastRecMode = 'aprs';
+  let recMode = 'recording';      // recording | aprs | sstv（录音置首且默认）
+  let lastRecMode = 'recording';
   let settingsEntered = false;
   let settingsPage = '';     // '' = 设置主页；否则为分组 key（account/prefs/signaling/aprs/device/network）
   const settingsPages = { account: '账号与安全', prefs: '界面与收听', signaling: '信令与识别', aprs: 'APRS', device: '设备状态', network: '网络与远程', mic: '麦克风测试' };
@@ -7177,7 +7225,7 @@ loadIdentity().then(identity=>{
     tab.addEventListener('click', () => {
       const target = tab.dataset.mob;
       if (target === 'channels' && !canSettings()) return;
-      show(target, target === 'records' ? lastRecMode : undefined, { route: true });
+      show(target, target === 'records' ? 'recording' : undefined, { route: true });
     });
   });
   modeSeg.addEventListener('click', event => {

@@ -1635,7 +1635,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("send({type:'select_single_watch',side})",remote)
         self.assertNotIn('N1 内网服务器',remote)
         self.assertNotIn('接收常开 · 静音不影响录音',remote)
-        for id in ('liveTxCard','liveRxCard','liveTxRadio0','liveTxRadio1','liveTxChannelSelect','liveRxChannelSelect','liveTxChannelApply','liveRxChannelApply'):
+        for id in ('liveTxCard','liveRxCard','liveTxRadio0','liveTxRadio1','liveTxChannelSelect','liveRxChannelSelect'):
             self.assertIn(f'id="{id}"',remote)
         self.assertIn('PTT 主发射',remote)
         self.assertIn('A 路守候信道',remote)
