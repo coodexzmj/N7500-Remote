@@ -190,8 +190,9 @@ op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
 def req(path, data=None):
     return urllib.request.Request(BASE + path, data=data,
         headers={'Content-Type': 'application/json', 'Origin': BASE})
-# 只登录一次；网关重连等待放在这里循环。此前每次 PowerShell 重试都会
-# 重新登录一次（无 cookie），会在服务端留下多个 owner 会话占满同时登录名额。
+# Log in exactly once; gateway reconnect wait happens inside this loop.
+# The old PowerShell-level retry re-logged-in per attempt (no cookie) and left
+# zombie owner sessions that filled the 5-session limit (n14 fix).
 op.open(req('/login', json.dumps({'token': env('CONTROL_TOKEN')}).encode()), timeout=10)
 state = {}
 for attempt in range(6):
@@ -206,7 +207,7 @@ for attempt in range(6):
     time.sleep(5)
 for key in ('VERSION', 'GATEWAY', 'PTT', 'TAILSCALE'):
     if key in state: print(key + '=' + state[key])
-# 用完即退出登录：验证会话不占用账号的同时登录名额。
+# Log out when done: the verify session must not occupy a concurrent-login slot.
 try:
     op.open(urllib.request.Request(BASE + '/logout', data=b'', headers={'Origin': BASE}, method='POST'), timeout=10).read()
 except Exception:
