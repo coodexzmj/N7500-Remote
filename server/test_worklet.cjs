@@ -21,22 +21,24 @@ for(const rate of [32000,48000]){
   processor.process([[new Float32Array(128)]],[[new Float32Array(128)]]);
   assert.equal(captured().length,count,'release stops microphone packets');
   processor.port.onmessage({data:{type:'listen',active:true}});
-  processor.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(16384).buffer}});
-  let output=new Float32Array(128);processor.process([],[[output]]);
-  assert(output.some(v=>v>.4),'RX must reach output when enabled');
+  // The worklet prebuffers one jitter cushion (140 ms) before it starts playing.
+  for(let i=0;i<2;i++)processor.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(16384).buffer}});
+  let output=new Float32Array(128),heard=0;
+  for(let i=0;i<16&&!heard;i++){output=new Float32Array(128);processor.process([],[[output]]);if(output.some(v=>v>.4))heard=1;}
+  assert(heard,'RX must reach output when enabled');
   processor.port.onmessage({data:{type:'listen',active:false}});
   output=new Float32Array(128);processor.process([],[[output]]);
   assert(output.every(v=>v===0),'mute must clear playback queue');
 
   const jitter=new Processor();jitter.port.onmessage({data:{type:'listen',active:true}});
   jitter.port.onmessage({data:{type:'rx',pcm:new Int16Array(32000).fill(10000).buffer}});
-  assert.equal(jitter.queued,7680,'a one-second burst is trimmed to the 240ms safety buffer instead of clearing all audio');
-  assert.equal(jitter.skippedMs,760);
+  assert.equal(jitter.queued,8960,'a one-second burst is trimmed to the 280ms safety ceiling instead of clearing all audio');
+  assert.equal(jitter.skippedMs,720);
   jitter.port.onmessage({data:{type:'mode',mode:'realtime'}});
-  assert.equal(jitter.queued,1280,'changing to low latency immediately catches up to 40ms');
+  assert.equal(jitter.queued,1920,'changing to low latency immediately catches up to 60ms');
   for(let i=0;i<rate/128;i++)jitter.process([],[[new Float32Array(128)]]);
   assert(jitter.underruns>=1,'network starvation must be counted');
-  assert(jitter.targetMs>40&&jitter.targetMs<=80,'realtime buffer adapts within its bound');
+  assert(jitter.targetMs>40&&jitter.targetMs<=170,'realtime buffer adapts within its bound');
   const under=jitter.underruns;
   jitter.port.onmessage({data:{type:'format',codec:'mulaw',rate:16000}});
   assert.equal(jitter.mulaw[255],0);assert.equal(jitter.mulaw[128],32124);assert.equal(jitter.mulaw[0],-32124);
@@ -50,12 +52,12 @@ for(const rate of [32000,48000]){
   // A trim must not restart playback: restarting would re-introduce the whole
   // prebuffer delay and a fade-in click on every backlog catch-up.
   const trim=new Processor();trim.port.onmessage({data:{type:'listen',active:true}});
-  trim.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(9000).buffer}});
+  for(let i=0;i<2;i++)trim.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(9000).buffer}});
   for(let i=0;i<Math.ceil(rate*.06/128);i++)trim.process([],[[new Float32Array(128)]]);
-  assert(trim.playing,'a single 100ms packet must start playback without an underrun');
+  assert(trim.playing,'200ms of audio must fill the prebuffer cushion and start playback');
   trim.port.onmessage({data:{type:'rx',pcm:new Int16Array(32000).fill(9000).buffer}});
   assert(trim.playing,'catching up on a backlog must keep playing instead of muting again');
-  assert.equal(trim.queued,7680,'catch-up must trim the backlog down to the safety buffer');
+  assert.equal(trim.queued,8960,'catch-up must trim the backlog down to the safety ceiling');
   assert(trim.skippedMs>500,'catch-up must report the audio it skipped');
 
   // Two transmissions back to back: the next one often arrives as a short burst
@@ -73,26 +75,26 @@ for(const rate of [32000,48000]){
   assert.equal(next.skippedMs,0,'the head of the next transmission must keep playing');
   assert(next.playedSamples-beforeNext>0,'the next transmission must actually be heard');
 
-  // The adaptive target must be able to shrink again, and must reset between
-  // transmissions, otherwise every burst adds permanent delay.
+  // The adaptive target must be able to shrink again, and must survive between
+  // transmissions so a jittery network does not pay the raise on every burst.
   const recover=new Processor();recover.port.onmessage({data:{type:'listen',active:true}});
-  recover.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(8000).buffer}});
+  for(let i=0;i<2;i++)recover.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(8000).buffer}});
   for(let i=0;i<Math.ceil(rate*.2/128);i++)recover.process([],[[new Float32Array(128)]]);
-  assert(recover.targetMs>80,'network starvation must raise the smooth buffer target');
-  const raised=recover.targetMs;
-  for(let i=0;i<Math.ceil(rate*4.6/128);i++){
+  assert(recover.targetMs>140,'network starvation must raise the smooth buffer target above its 140ms base');
+  for(let i=0;i<Math.ceil(rate*12.6/128);i++){
     if(i%4===0)recover.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(8000).buffer}});
     recover.process([],[[new Float32Array(128)]]);
   }
-  assert.equal(recover.targetMs,80,'a steady stream must settle the buffer target back to the 80ms base');
+  assert.equal(recover.targetMs,140,'a steady stream must settle the buffer target back to the 140ms base');
 
   const ended=new Processor();ended.port.onmessage({data:{type:'listen',active:true}});
-  ended.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(8000).buffer}});
+  for(let i=0;i<2;i++)ended.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(8000).buffer}});
   for(let i=0;i<Math.ceil(rate*.2/128);i++)ended.process([],[[new Float32Array(128)]]);
-  assert(ended.targetMs>80,'starvation must raise the target before the end marker');
+  assert(ended.targetMs>140,'starvation must raise the target before the end marker');
+  const keptTarget=ended.targetMs;
   ended.port.onmessage({data:{type:'end'}});
   for(let i=0;i<Math.ceil(rate*.2/128);i++)ended.process([],[[new Float32Array(128)]]);
-  assert.equal(ended.targetMs,80,'an ended transmission must reset the target for the next one');
+  assert.equal(ended.targetMs,keptTarget,'the adapted cushion must be kept across transmissions instead of resetting the delay');
 
   const duplex=new Processor();received=[];
   duplex.port.onmessage({data:{type:'format',codec:'mulaw',rate:16000}});
@@ -106,13 +108,13 @@ for(const rate of [32000,48000]){
   vm.runInNewContext(source,{sampleRate:32000,AudioWorkletProcessor:Base,Int16Array,Math,registerProcessor:(name,klass)=>Processor=klass});
   const processor=new Processor();
   processor.port.onmessage({data:{type:'listen',active:true}});
-  processor.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(16384).buffer}});
+  for(let i=0;i<2;i++)processor.port.onmessage({data:{type:'rx',pcm:new Int16Array(3200).fill(16384).buffer}});
   for(let i=0;i<130;i++)processor.process([],[[new Float32Array(128)]]);
   const stats=received.find(m=>m.type==='buffer');
   assert(stats,'worklet must report playback diagnostics twice per second');
-  assert.equal(stats.rxPackets,1);
-  assert.equal(stats.rxMs,100);
-  assert(stats.playedMs>=95&&stats.playedMs<=101,'received audio must report actual playback progress');
+  assert.equal(stats.rxPackets,2);
+  assert.equal(stats.rxMs,200);
+  assert(stats.playedMs>=195&&stats.playedMs<=201,'received audio must report actual playback progress');
   assert.equal(stats.levelDb,-6);
   assert.equal(stats.levelPercent,90);
   assert.equal(stats.peakPercent,50);
@@ -122,7 +124,8 @@ const uiScripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match=>m
 for(const script of uiScripts)new vm.Script(script);
 const uiScript=uiScripts.find(code=>code.includes('function updateRxMute'));
 const tabScript=uiScripts.find(code=>code.includes('function activate(name'));
-assert.ok(uiScript&&tabScript,'the page scripts must be identifiable by content');
+const vfoScript=uiScripts.find(code=>code.includes('function vfoTarget'));
+assert.ok(uiScript&&tabScript&&vfoScript,'the page scripts must be identifiable by content');
 const naturalSource=fs.readFileSync(path.join(__dirname,'static/natural-voice.js'),'utf8');
 new vm.Script(naturalSource);
 const naturalSandbox={Float32Array,Uint8Array,Math,console};
@@ -135,7 +138,7 @@ assert.equal(naturalOutput.length,naturalInput.length,'natural voice output must
 assert(naturalOutput.every(value=>Number.isFinite(value)),'natural voice output must not produce NaN');
 const pressBlock=uiScript.slice(uiScript.indexOf('async function press'),uiScript.indexOf("$('ptt').onpointerdown"));
 const prepareBlock=uiScript.slice(uiScript.indexOf('async function preparePTTAudio'),uiScript.indexOf('function restorePlaybackAudio'));
-const releaseBlock=uiScript.slice(uiScript.indexOf('function release'),uiScript.indexOf('async function press'));
+const releaseBlock=uiScript.slice(uiScript.indexOf('function release({'),uiScript.indexOf('async function press'));
 const setupBlock=uiScript.slice(uiScript.indexOf('async function setupAudio'),uiScript.indexOf('async function startListening'));
 assert.match(uiScript,/awaitingCapture/,'capture guard must be present');
 assert.match(prepareBlock,/setAudioSessionType\('play-and-record'\)/,'prewarm and PTT must select play-and-record');
@@ -146,9 +149,10 @@ assert.ok(pressBlock.indexOf('await ensureAudioRunning(true)')<pressBlock.indexO
 assert.match(releaseBlock,/cleanupVoiceEffect\(\);[\s\S]*?if\(discardPreparation\)discardPTTPreparation\(\);/,'normal release must tear down the TX graph but preserve the prepared microphone');
 assert.doesNotMatch(releaseBlock,/stopPreparedMic\(\)/,'normal release must not stop the prepared microphone');
 assert.match(uiScript,/\['pointerup','pointercancel','lostpointercapture'\]\.forEach\(event=>\$\('ptt'\)\.addEventListener\(event,\(\)=>release\(\)\)\);/,'pointer events must not pass Event objects into release options');
-assert.match(uiScript,/if\(document\.hidden\)\{[\s\S]{0,120}?release\(\{discardPreparation:true\}\);[\s\S]{0,120}?return;/,'hiding the page must release PTT and stop the prepared microphone');
+assert.match(uiScript,/if\(document\.hidden\)\{[\s\S]{0,140}?releaseMicForBackground\(\);[\s\S]{0,140}?suspendAudioForBackground\(\);[\s\S]{0,120}?return;/,'hiding the page must release PTT and the microphone, then suspend audio');
 assert.match(html, /id="bgRelease"[^>]*checked/, 'the receive card must offer the background-release switch');
-assert.match(uiScript, /function suspendAudioForBackground\(\)\{[\s\S]*?discardPTTPreparation\(\)[\s\S]*?context\.suspend\(\)/, 'background release must stop the microphone and suspend the speaker');
+assert.match(uiScript, /function releaseMicForBackground\(\)\{[\s\S]*?release\(\{discardPreparation:true\}\)/, 'background mic release must drop the prepared microphone and stop PTT');
+assert.match(uiScript, /function suspendAudioForBackground\(\)\{[\s\S]*?stopAudio\(\);[\s\S]*?context\.suspend\(\)/, 'background release must stop audio traffic and suspend the speaker');
 assert.match(uiScript, /function restoreAudioAfterBackground\(\)\{[\s\S]*?connectAudio\(\)/, 'returning to the page must reconnect the audio socket');
 assert.match(uiScript, /localStorage\.setItem\('n7500\.backgroundRelease'/, 'the background-release preference must persist across reloads');
 assert.match(html, /id="rxVolume"[^>]*max="200"/, 'receive volume must reach 200 percent');
@@ -167,7 +171,8 @@ assert.match(tabScript,/if \(name === 'recording'\) \{[\s\S]{0,80}scheduleRecord
 assert.doesNotMatch(html, /data-recording-filter|recordingrow|recording-toolbar|recording-refresh/, 'type filters, filter counters and manual refresh UI must stay removed');
 assert.match(html, /id="recordingChannelFilter"/, 'the recording list must be filterable by channel');
 assert.match(uiScript, /function recordingMatchedNames\(\)/, 'the channel filter must narrow the timeline');
-assert.doesNotMatch(html, /recordingLoadMore|下拉加载更早/, 'the pull-to-load hint must stay removed');
+assert.doesNotMatch(html, /下拉加载更早/, 'the pull-to-load hint must stay removed');
+assert.match(html, /id="recordingLoadMore"[^>]*hidden/, 'older recordings load through an explicit button');
 assert.match(html, /id="channelregion"/, 'channels need an area/region field');
 assert.match(uiScript, /\(radioState\?\.regions\|\|\{\}\)/, 'the page must read regions from the snapshot root, not from info');
 assert.doesNotMatch(uiScript, /info\|\|\{\}\)\.regions/, 'regions are not nested under info');
@@ -182,14 +187,14 @@ assert.match(html, /leaflet\.js/, 'leaflet must be served from N1, not a CDN');
 assert.match(uiScript, /autonavi\.com/, 'map tiles use Amap for reliable rendering in CN');
 assert.match(html, /id="channelDelete"[^>]*>删除设备信道<\/button>/, 'channel deletion must remain available as a device operation');
 assert.match(html, /id="tune"[^>]*>修改信道并切换<\/button>/, 'combined channel controls must use the simplified action name');
-assert.doesNotMatch(html, /从网页删除|网页列表|已移除|恢复显示|主工作信道：|下方组合写入会修改|安全边界：/, 'legacy channel visibility and safety-boundary copy must stay removed');
+assert.doesNotMatch(html, /从网页删除|网页列表|恢复显示|主工作信道：|下方组合写入会修改|安全边界：/, 'legacy channel visibility and safety-boundary copy must stay removed');
 assert.doesNotMatch(html, /class="header-status"|\.header-status/, 'the former topbar status row and its styles must stay removed');
-assert.match(html, /<article class="card status-hero">[\s\S]*?class="live-status-line status-line-main"[\s\S]*?id="headerServer"[\s\S]*?class="live-status-line status-line-sub"[\s\S]*?id="headerListen"[\s\S]*?id="headerTx"/, 'Live radio must show online on the main status line and listening/transmit on the second line');
-assert.match(html, /\.live-status-line\.status-line-sub\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)\}/, 'Live radio status must keep two adaptive rows with four secondary statuses');
-assert.match(html, /id="headerListen"><span class="dot"><\/span><span>接收准备中<\/span>/, 'listening status must start with a reconnect-ready label');
-assert.match(uiScript, /\$\('dualWatch'\)\.onclick=\(\)=>\{[\s\S]*?send\(\{type:'dual_watch',enabled:!enabled\}\);/, 'the remote dual-watch button must send the toggle command');
+assert.match(html, /<article class="card status-hero">[\s\S]*?class="live-status-line status-line-main"[\s\S]*?id="mode"[\s\S]*?id="headerServer"[\s\S]*?id="headerTx"[\s\S]*?id="liveRecording"/, 'Live radio must show mode, server, transmit and recording on the main status line');
+assert.match(html, /\.live-status-line\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\);gap:5px;min-width:0\}/, 'Live radio status line must keep an adaptive four-column grid');
+assert.doesNotMatch(html, /id="headerListen"/, 'the separate listening pill must stay removed');
+assert.match(uiScript, /\$\('dualWatch'\)\.addEventListener\('change',event=>\{[\s\S]*?send\(\{type:'dual_watch',enabled:!enabled\}\);/, 'the remote dual-watch switch must send the toggle command');
 assert.doesNotMatch(html, /\.theme-toggle\{/, 'the floating day/night button must stay removed');
-assert.match(html, /\.app-tabbar\{[\s\S]*?grid-template-columns:repeat\(5,minmax\(0,1fr\)\);/, 'all five tabs must fit one row');
+assert.match(html, /\.app-tabbar\{[\s\S]*?grid-template-columns:repeat\(6,minmax\(0,1fr\)\);/, 'all six tabs must fit one row');
 assert.match(html, /\.app-tab\{[\s\S]*?white-space:nowrap;/, 'tab labels must not wrap on phones');
 assert.match(html, /id="tab-monitor"[^>]*data-tab="monitor"[^>]*aria-controls="panel-monitor"/, 'the APRS/signaling tab must exist');
 assert.match(html, /id="panel-monitor"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-monitor"/, 'the APRS/signaling panel must be connected to its tab');
@@ -197,13 +202,13 @@ assert.match(html, /id="monitorClear"[^>]*>清空识别历史<\/button>/, 'the m
 assert.match(html, /只分析已经收到的接收音频，不打开 PTT、不写电台设置/, 'the monitor panel must state its receive-only safety boundary');
 assert.match(uiScript, /\$\('monitorClear'\)\.onclick=[\s\S]*?send\(\{type:'monitor_clear'\}\)/, 'clearing monitor history must use the read-only monitor command');
 assert.doesNotMatch(uiScript.slice(uiScript.indexOf("$('monitorClear').onclick"), uiScript.indexOf('function connect()')), /ptt_start|tune|set_watch_channel|select_tx_vfo/, 'monitor clearing must not transmit or write radio settings');
-assert.ok(html.indexOf('id="liveTxRadio0"')<html.indexOf('id="pttMode"'), 'the A/B transmit pickers must sit above the PTT button inside the Live Radio card');
-assert.match(html, /\.ptt-action-grid\{display:grid;grid-template-columns:56px minmax\(0,1fr\);/, 'PTT row is [mode switch | main area] without any voice column');
+assert.ok(html.indexOf('id="liveTxRadio0"')<html.indexOf('id="ptt"'), 'the A/B transmit pickers must sit above the PTT button inside the Live Radio card');
+assert.match(html, /\.ptt-action-grid\{display:grid;grid-template-columns:minmax\(0,1fr\);gap:10px;align-items:stretch\}/, 'PTT row uses a single full-width column without any voice column');
 assert.doesNotMatch(html, /ptt-voice-inline|id="voiceEffect"|vcInline/, 'the voice changer column must stay removed');
 assert.doesNotMatch(uiScript, /vcSettings|vcEnabled|VCClient|txbypass/, 'the voice changer client must stay removed');
 assert.doesNotMatch(html, /id="vcUrl"|id="vcEnabled"|id="vcTest"/, 'the VCClient settings row must stay removed');
-assert.match(html, /id="pttMode"/, 'the PTT row needs the WeChat-style mode switch');
-assert.match(uiScript, /PTT_MODES=\[\['voice'[^\n]*\['sstv'/, 'the mode switch must cycle only voice and SSTV');
+assert.doesNotMatch(html, /id="pttMode"/, 'the old combined PTT mode switch must stay removed');
+assert.doesNotMatch(uiScript, /PTT_MODES=/, 'the combined voice/SSTV PTT mode table must stay removed');
 assert.doesNotMatch(uiScript, /\['morse'/, 'the Morse PTT mode must stay removed');
 assert.doesNotMatch(uiScript, /\['tts'|'\/api\/tts'|ttsPreview|ttsPreviewAudio/, 'text-to-speech mode must stay removed');
 assert.doesNotMatch(html, /id="ttsText"|id="ttsVoice"|id="ttsPreview"|文字转语音/, 'text-to-speech controls must stay removed');
@@ -219,7 +224,14 @@ assert.match(html, /id="sstvStop"[^>]*disabled>停止发射</, 'the SSTV sender 
 assert.match(uiScript, /function stopSstvTransmit\(/, 'stopping must live in its own helper');
 assert.match(uiScript, /if\(!sstvTxTimer\)return false;[\s\S]{0,120}clearInterval\(sstvTxTimer\);sstvTxTimer=null;[\s\S]{0,120}type:'ptt_stop'/, 'stopping must clear the timer and release PTT');
 assert.match(uiScript, /sstvStop'\)\.onclick=/, 'the stop button must be wired');
-assert.match(uiScript, /\['sstv','🖼️','图像'\]/, 'the image PTT mode must still be SSTV');
+assert.match(uiScript, /sstvSend'\)\.onclick=/, 'the send button must be wired');
+// SSTV chat bubbles: received on the left, sent on the right, with status overlay and archive.
+assert.match(html, /class="sstv-chat-log" id="sstvChatLog"[^>]*role="log"/, 'SSTV history renders as a chat log');
+assert.match(html, /class="sstv-msg in" id="sstvRxMsg"/, 'received SSTV images sit on the left');
+assert.match(html, /class="sstv-msg out" id="sstvTxRow"/, 'sent SSTV images sit on the right');
+assert.match(html, /id="sstvTxOverlay"[^>]*hidden/, 'the sent-image status overlay starts hidden');
+for(const fn of ['sstvSetTxState','sstvFreezeTx','sstvArchiveRx','sstvSetSending'])assert.match(uiScript, new RegExp('function '+fn+'\\('), 'SSTV chat function '+fn+' must exist');
+assert.match(uiScript, /sstvRxClear'\)\.onclick=[\s\S]{0,240}sstvArchiveRx|sstvRxClear'\)\.onclick=[\s\S]{0,240}sstvRxReset/, 'clearing the SSTV log must reset the chat view');
 for(const mode of ['robot36','martinM1','martinM2','scottie1','scottie2'])assert.ok(uiScript.includes(mode + ':{vis:'), 'SSTV mode ' + mode + ' must be configured');
 assert.match(uiScript, /sstvTone\(out,rate,1900,300\);sstvTone\(out,rate,1200,10\);sstvTone\(out,rate,1900,300\);/, 'the VIS leader sequence must stay intact');
 assert.doesNotMatch(html, /unpkg\.com\/leaflet/, 'leaflet assets must not come from a CDN');
@@ -233,9 +245,10 @@ assert.ok(html.indexOf('id="liveTxRadio0"')>html.indexOf('id="liveChannelGrid"')
 assert.doesNotMatch(html, /远程讲话|准备发射|class="card ptt-card"/, 'the standalone transmit card, its title and the prepare button must stay removed');
 assert.doesNotMatch(html, /<section class="voice-tools"/, 'the Morse preview tools must stay removed');
 assert.ok(html.indexOf('id="ptt"')>html.indexOf('id="liveChannelGrid"'), 'the PTT button must be merged into the Live Radio card');
-assert.match(uiScript, /\$\('secret'\)\.value='';[\s\S]*?\$\('tab-control'\)\.click\(\);[\s\S]*?connect\(\);/, 'login must open the control tab first');
+assert.match(uiScript, /\$\('password'\)\.value='';[\s\S]*?\$\('tab-control'\)\.click\(\);[\s\S]*?connect\(\);/, 'login must open the control tab first');
 assert.match(uiScript, /file\.durationSeconds!==null&&file\.durationSeconds>=1/, 'recording bubbles must hide files shorter than one second');
-assert.match(html, /id="rxMute"[^>]*>静音接收<\/button>/, 'Live radio must expose receive mute');
+assert.match(html, /id="rxMute" aria-pressed="false"/, 'Live radio must expose receive mute');
+assert.match(html, /for="rxMute"[\s\S]{0,200}静音接收/, 'receive mute must be labelled 静音接收');
 for(const id of ['liveTxRadio0','liveTxRadio1','liveTxChannelSelect','liveRxChannelSelect','liveTxRssi','liveRxRssi','liveRecording'])assert(html.includes(`id="${id}"`),`Live radio must expose ${id}`);
 assert.match(html, /aria-label="A 路守候信道[^"]*"[\s\S]*?aria-label="B 路守候信道[^"]*"/, 'Live radio must show A/B firmware watch cards in order');
 assert.ok(html.indexOf('id="tab-channels"')<html.indexOf('id="panel-channels"'), 'channels must be a separate tab');
@@ -249,29 +262,34 @@ assert.match(uiScript, /function scheduleDirectRx\(payload\)\{[\s\S]*?if\(rxMute
 assert.ok(uiScript.includes("send({type:'select_tx_vfo',vfo})"), 'PTT must select the firmware A/B VFO without touching channel slots');
 assert.ok(uiScript.includes("send({type:'set_watch_channel',side,channel:channelId})"), 'A/B channel pickers must change only the requested firmware watch slot');
 assert.ok(html.includes('id="liveRxSide"'), 'Live radio must expose an unambiguous receive-side indicator');
-assert.ok(html.includes('id="liveStatusGrid"') && html.includes('class="status-pill live-brand"'), 'Live Radio and standby must be part of the two-row status grid');
-assert.match(html, /\.status-hero \.live-status-pills\{[\s\S]*?grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/, 'the Live status grid must fit in two rows');
+assert.ok(html.includes('id="liveStatusGrid"') && html.includes('class="live-status-line status-line-main"'), 'Live Radio statuses must live in the live status grid');
+assert.match(html, /\.live-status-line\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\);gap:5px;min-width:0\}/, 'the Live status line must fit in one four-column row');
 assert.ok(html.includes('.live-channel.watch-active'), 'both watch lines must use the light-blue active state');
 assert.ok(html.includes('function switchSingleWatchLine') && uiScript.includes("send({type:'select_single_watch',side})"), 'single-watch A/B cards must switch through the firmware command');
 assert.ok(uiScript.includes("const txSide=(s.tx_side==='A'||s.tx_side==='B')?s.tx_side:(dualWatch?(selectedVfo===2?'B':'A'):singleWatchSide);"), 'the transmit side must follow the single-watch line and the dual-watch VFO');
-assert.ok(uiScript.includes("radio.title=dualWatch?'设为 PTT 发射线路':'点击即切换单守线路，发射跟随该线路';"), 'the line picker must explain what it does in both watch modes');
+assert.ok(uiScript.includes("radio.title='当前 PTT 发射线路：'+radio.value+' 路';"), 'the line picker must state that it selects the PTT transmit line');
 assert.ok(uiScript.includes("if(!radioState.dual_watch){switchSingleWatchLine(vfo);return;}"), 'picking a line in single watch must switch the watched line instead of writing a VFO');
+// VFO changes apply only to the line currently transmitting, without switching channels.
+assert.match(html, /id="vfoTarget">写入目标：当前正在发射的那一路（只改这一路）<\/span>/, 'the VFO panel must state it only writes the transmitting line');
+assert.match(vfoScript, /function vfoTarget\(\) \{[\s\S]*?s\.tx_side[\s\S]*?s\.tx_channel/, 'VFO target must follow the reported transmit side and channel');
+assert.match(vfoScript, /send\(\{ type: 'tune', channel: t\.channel, rx: Number\(value\), tx: Number\(value\), switch: false \}\)/, 'VFO writes must never switch the active channel');
+assert.doesNotMatch(vfoScript, /TARGET_CHANNEL|TARGET_NAME|ensureTargetChannel|onTargetChannel|switchTries|switchTimer/, 'the old VFO channel-switching state must stay removed');
+assert.match(vfoScript, /setInterval\(\(\) => \{\s*if \(!active\) return;\s*const t = vfoTarget\(\);\s*if \(t\.side \+ ':' \+ t\.channel !== targetKey\) syncTarget\(\);\s*\}, 400\);/, 'VFO mode must follow the transmitting line as it changes');
 assert.match(html, /\.channels-panel\{display:grid;min-height:calc\(100dvh - 112px[\s\S]*?overflow:hidden\}/, 'the mobile channel editor must fit one screen without vertical scrolling');
 assert.ok(!uiScript.includes('id===mainChannel'), 'the channel picker must not reference an undefined fallback variable');
-assert.match(uiScript, /const fallback=channels\.find\(c=>c\.id===s\.active_channel\)\|\|channels\[0\]/, 'the channel picker must seed from the reported active channel');
+assert.match(uiScript, /const fallback=sortedChannels\.find\(c=>c\.id===s\.active_channel\)\|\|sortedChannels\[0\]/, 'the channel picker must seed from the reported active channel');
 assert.match(uiScript, /\$\('channel'\)\.addEventListener\('change',\(\)=>\{[\s\S]*?fillChannel\(\);\}/, 'choosing a channel must refresh the editor fields immediately');
 assert.ok(!html.includes('N1 内网服务器') && !html.includes('接收常开 · 静音不影响录音'), 'the Live Radio bottom server details must stay removed');
 
 assert.ok(uiScript.includes("const receivingA=(dualWatch&&!sameWatchChannel&&inRx&&rxSide==='A')||(!dualWatch&&inRx&&singleWatchSide==='A');"), 'dual-watch receive sides must use the firmware side while single-watch lights only the selected line');
 assert.ok(uiScript.includes("const receivingB=(dualWatch&&!sameWatchChannel&&inRx&&rxSide==='B')||(!dualWatch&&inRx&&singleWatchSide==='B');"), 'the inactive single-watch line must not show receive strength');
 assert.match(uiScript, /const sameWatchChannel=dualWatch&&channelA===channelB;/, 'identical A/B channels must be reported as ambiguous instead of lighting both cards');
-assert.ok(uiScript.includes('const liveSlotSelections={A:\'\',B:\'\'}'), 'remote A/B pickers must remember an operator selection');
-assert.match(uiScript, /if\(manual&&channels\.some\(c=>String\(c\.id\)===manual\)\)value=manual;/, 'status refresh must not overwrite a pending remote A/B picker selection');
-assert.ok(uiScript.includes("syncLiveChannelSelect('liveTxChannelSelect',channels,displayChannelA,'A')"), 'remote A picker must track the displayed A line');
-assert.ok(uiScript.includes("syncLiveChannelSelect('liveRxChannelSelect',channels,displayChannelB??rxReported,'B')"), 'remote B picker must track the displayed B line');
+assert.ok(uiScript.includes("const liveSlotSelections={A:'',B:''},liveSlotServerValues={A:'',B:''};"), 'remote A/B pickers must remember an operator selection');
+assert.match(uiScript, /if\(manual&&filtered\.some\(c=>String\(c\.id\)===manual\)\)value=manual;/, 'status refresh must not overwrite a pending remote A/B picker selection');
+assert.ok(uiScript.includes("syncLiveChannelSelect('liveTxChannelSelect',channels,displayChannelA,'A',liveTxRegion,liveRegionMap)"), 'remote A picker must track the displayed A line');
+assert.ok(uiScript.includes("syncLiveChannelSelect('liveRxChannelSelect',channels,displayChannelB??rxReported,'B',liveRxRegion,liveRegionMap)"), 'remote B picker must track the displayed B line');
 assert.doesNotMatch(html, /安卓网关源码|发布说明|控制密钥说明|GitHub Releases/, 'the login page must stay free of gateway source, release and key-explanation clutter');
-assert.match(uiScript, /function setHeaderListen[\s\S]*?setPill\('headerListen'/, 'listening status must use the existing pill renderer');
-assert.ok(uiScript.indexOf('function setHeaderListen') < uiScript.indexOf('setHeaderListen(true)'), 'the listening status helper must be defined before its first source call');
+assert.match(uiScript, /function setHeaderListen\(\)\{[^\n]*\}/, 'the retired listening pill helper stays as a harmless stub');
 assert.doesNotMatch(uiScript, /\/api\/channels\/visibility|hidden_channels|channel-restore/, 'legacy channel visibility API and state must stay removed');
 assert.match(uiScript, /send\(\{type:'clear_channel',channel:channelId,confirm:true\}\)/, 'channel deletion must send the confirmed device clear command');
 assert.doesNotMatch(html, /id="refresh"|id="record"/, 'manual recording refresh and auto-record checkbox IDs must stay removed');
@@ -285,8 +303,9 @@ assert.deepEqual(recordingRefreshCallLines,[
   "else if(data.type==='audio_end'){node.port.postMessage({type:'end'});flushDirectBacklog();scheduleRecordingRefresh();}",
   'if(recordingWasReceiving&&!receiving)scheduleRecordingRefresh();',
   'if(recordingWasTransmitting&&!transmitting)scheduleRecordingRefresh();',
-  'if(!active){held=false;cleanupVoiceEffect();if(wasActive)scheduleRecordingRefresh();}'
-], 'recording refresh may only be triggered after RX or TX completes');
+  'if(!active){held=false;cleanupVoiceEffect();if(wasActive)scheduleRecordingRefresh();}',
+  'scheduleRecordingRefresh(0);'
+], 'recording refresh may only be triggered after RX or TX completes or a recording is deleted');
 const recordingBubbleBlock=uiScript.slice(uiScript.indexOf('function createRecordingMessage'),uiScript.indexOf('function ensureRecordingDay'));
 assert.match(uiScript, /function recordingSourceLabel\(source\)\{[\s\S]*?return '发射 · '\+channel;/, 'recording labels must render the transmit channel source');
 assert.match(uiScript, /if\(side==='A'\|\|side==='B'\)return side\+' · '\+channel;/, 'recording labels must render the A/B receive line');
@@ -295,7 +314,7 @@ assert.ok(uiScript.includes("file.name+':'+file.size+':'+file.sourceLabel"), 're
 assert.ok(recordingBubbleBlock.includes("meta.sourceLabel&&meta.sourceLabel!=='来源未记录'?' · '+meta.sourceLabel:''"), 'recording bubbles must show the channel source');
 assert.doesNotMatch(html, /class="topbar"|N1 网关系统 · 蓝牙电台控制台/, 'the old N7500 title row must stay removed');
 assert.match(html, /id="tab-status"[\s\S]{0,2000}?<span>设置<\/span>/, 'the status tab must be renamed to 设置');
-assert.match(html, /<section class="tab-panel status-panel" id="panel-status"[\s\S]{0,900}?id="themeSwitch"/, 'the day/night switch must live in the settings tab');
+assert.match(html, /<section class="tab-panel status-panel" id="panel-status"[\s\S]{0,12000}?id="themeSwitch"/, 'the day/night switch must live in the settings tab');
 assert.match(uiScript, /THEME_STORAGE_KEY='n7500-theme';[\s\S]*?\$\('themeSwitch'\)\.onchange/, 'day/night choice must apply immediately and persist in local storage');
 assert.match(html, /\.ptt-button\{[\s\S]*?background:linear-gradient\(180deg,#ff4b43,#d70015\)/, 'idle PTT must be red');
 assert.match(html, /\.ptt-button\.on\{[\s\S]*?background:linear-gradient\(180deg,#30d158,#248a3d\)/, 'transmitting PTT must be green');
@@ -309,11 +328,11 @@ const recordingPlayBlock=uiScript.slice(uiScript.indexOf('function startRecordin
 assert.match(html, /\.voice-play\{/, 'recording bubbles must style a lightweight play button');
 assert.ok(recordingBubbleBlock.includes('play.onclick=()=>startRecordingPlayback(meta,row)'), 'each recording bubble must defer audio loading to a play tap');
 assert.ok(!recordingBubbleBlock.includes("createElement('audio')")&&!recordingBubbleBlock.includes('audio.src='), 'recording bubbles must not create audio elements or download WAV files before play');
-assert.match(recordingPlayBlock, /audio\.preload='auto';audio\.src=recordingUrl\(meta\.name\)/, 'audio source must be assigned only when playback is requested');
+assert.match(recordingPlayBlock, /audio\.preload='none';audio\.src=recordingUrl\(meta\.name\)/, 'audio source must be assigned only when playback is requested');
 assert.match(recordingPlayBlock, /addEventListener\('play'[\s\S]*?activeRecordingAudio!==audio[\s\S]*?pause\(\)/, 'starting one recording must pause the previous one');
 assert.doesNotMatch(uiScript, /RECORDING_INITIAL_LIMIT|recordingVisibleLimit|loadEarlierRecordings/, 'the timeline must render every retained recording without paging');
 const recordingRebuildBlock=uiScript.slice(uiScript.indexOf('function rebuildRecordingTimeline'),uiScript.indexOf('function isRecordingNearBottom'));
-assert.match(recordingRebuildBlock, /for\(const meta of files\)insertRecordingMessage\(meta\);/, 'timeline rebuild must instantiate every row');
+assert.match(recordingRebuildBlock, /\$\('recordingTimeline'\)\.replaceChildren\(\);recordingMessageNodes\.clear\(\);recordingDays\.clear\(\);recordingRenderCutoff='';/, 'timeline rebuild must clear the visible window and state');
 const recordingApplyBlock=uiScript.slice(uiScript.indexOf('function applyRecordingView'),uiScript.indexOf('function renderRecordingFiles'));
 assert.match(recordingApplyBlock, /for\(const \[name\] of \[...recordingMessageNodes\]\)if\(!shownSet\.has\(name\)\)removeRecordingMessage\(name\)/, 'recording view changes must remove rows outside the current filter');
 assert.match(recordingApplyBlock, /if\(recordingMessageNodes\.has\(name\)\)continue;[\s\S]*?insertRecordingMessage\(meta\)/, 'recording view changes must create only missing rows');

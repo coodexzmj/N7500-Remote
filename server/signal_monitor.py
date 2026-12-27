@@ -354,14 +354,24 @@ def _hdlc_frames_from_decisions(tone_bits, min_bytes=4):
     if np is None or len(tone_bits) < 2:
         return []
     # AX.25 NRZI: no transition means 1, a transition means 0.
-    nrzi = np.equal(tone_bits[1:], tone_bits[:-1]).astype(np.uint8)
-    bits = nrzi.tolist()
+    tones = np.asarray(tone_bits, dtype=np.uint8)
+    nrzi = np.equal(tones[1:], tones[:-1]).astype(np.uint8)
+    if nrzi.size < 8:
+        return []
+    # Vectorised sliding 8-bit window scan for flag bytes (0x7e) so the
+    # phase/clock grid sweeps below stay cheap even on 12 s bursts.
+    span = nrzi.size - 7
+    window = nrzi[:span].copy()
+    for offset in range(1, 8):
+        window = (window << 1) | nrzi[offset:offset + span]
+    starts = np.flatnonzero(window == 0x7e)
     flags = []
-    window = 0
-    for index, bit in enumerate(bits):
-        window = ((window << 1) | bit) & 0xff
-        if window == 0x7e:
-            flags.append(index - 7)
+    last = -8
+    for position in starts.tolist():
+        if position - last >= 8:
+            flags.append(position)
+            last = position
+    bits = nrzi
     frames = []
     for previous, current in zip(flags, flags[1:]):
         if current <= previous + 8:
@@ -375,9 +385,39 @@ def _hdlc_frames_from_decisions(tone_bits, min_bytes=4):
     return frames
 
 
+def _boxcar_mag(x, time_index, frequency, width, rate):
+    """Magnitude of a complex tone correlator over a sliding `width` window."""
+    n = len(x)
+    mixed = x * np.exp(-2j * np.pi * frequency * time_index / rate)
+    left = width // 2
+    right = width - left - 1
+    padded = np.concatenate((np.zeros(left, dtype=complex), mixed, np.zeros(right, dtype=complex)))
+    cumulative = np.concatenate(([0j], np.cumsum(padded)))
+    return np.abs(cumulative[width:width + n] - cumulative[:n])
+
+
+def _boxcar_mean_square(values, width):
+    n = len(values)
+    if n < width:
+        return np.full(n, float(np.mean(values * values)) if n else 0.0)
+    left = width // 2
+    padded = np.concatenate((np.zeros(left), values * values, np.zeros(width - left)))
+    cumulative = np.concatenate(([0.0], np.cumsum(padded)))
+    return np.maximum(cumulative[width:width + n] - cumulative[:n], 0.0) / width
+
+
 def _afsk_frames(samples, rate=RATE):
-    """Demodulate Bell-202 AFSK/HDLC frames (APRS or BSS payloads)."""
-    if np is None or samples is None or len(samples) < int(rate * .15):
+    """Demodulate Bell-202 AFSK/HDLC frames (APRS or BSS payloads).
+
+    Robustness notes (all verified against synthetic bursts in
+    test_signal_monitor): 250-3400 Hz band limiting removes hum/out-of-band
+    noise; each tone correlator is normalised by its own slow envelope so the
+    radio's de-emphasis tilt (1200 Hz is ~13 dB hotter than 2200 Hz) cannot
+    bias the slicing; symbol phase is swept at quarter-sample resolution; and
+    a clock-offset sweep (+-0.4 %) covers baud mismatch between transmitter
+    and receiver clocks.
+    """
+    if np is None or samples is None or len(samples) < int(rate * .08):
         return []
     x = np.asarray(samples, dtype=np.float64)
     if x.size > int(rate * MAX_BURST_SECONDS):
@@ -386,44 +426,509 @@ def _afsk_frames(samples, rate=RATE):
     peak = float(np.max(np.abs(x))) if x.size else 0.0
     if peak < .005:
         return []
+    n = len(x)
+    if n < 64:
+        return []
+    # Coherent phase-trellis receiver first: it is the one that decodes real
+    # on-air APRS traffic, where the 2200 Hz tone sits ~6-12 dB below 1200 Hz.
+    frames = _afsk_coherent_frames(x, rate)
+    if frames:
+        return frames
+    spectrum = np.fft.rfft(x)
+    freqs = np.fft.rfftfreq(n, 1.0 / rate)
+    spectrum[(freqs < 250.0) | (freqs > min(3400.0, rate * .45))] = 0.0
+    x = np.fft.irfft(spectrum, n)
 
     spb = float(rate) / APRS_BAUD
-    win = max(8, int(round(spb * .66)))
-    n = len(x)
+    width = max(8, int(round(spb * .8)))
     time_index = np.arange(n, dtype=np.float64)
-    mark_base = x * np.exp(-2j * np.pi * APRS_MARK_HZ * time_index / rate)
-    space_base = x * np.exp(-2j * np.pi * APRS_SPACE_HZ * time_index / rate)
+    mark = _boxcar_mag(x, time_index, APRS_MARK_HZ, width, rate)
+    space = _boxcar_mag(x, time_index, APRS_SPACE_HZ, width, rate)
+    # Per-tone slow AGC: RMS envelope over ~24 symbol periods.
+    hold = max(8, int(round(spb * 24)))
+    mark_rms = np.sqrt(_boxcar_mean_square(mark, hold))
+    space_rms = np.sqrt(_boxcar_mean_square(space, hold))
+    floor = float(np.median(mark_rms + space_rms)) * .05 + 1e-9
+    soft = mark / (mark_rms + floor) - space / (space_rms + floor)
 
-    def centered_window(base):
-        left = win // 2
-        right = win - left - 1
-        padded = np.pad(base, (left, right), mode='constant')
-        cumulative = np.concatenate(([0j], np.cumsum(padded)))
-        return np.abs(cumulative[win:] - cumulative[:-win])
-
-    mark = centered_window(mark_base)
-    space = centered_window(space_base)
-    if not len(mark):
-        return []
-    decisions = mark > space
     frames = []
     seen = set()
-    first_center = min(win // 2, n - 1)
-    for phase_index in range(0, int(math.ceil(spb * 2)) + 8):
-        phase = phase_index / 2.0
-        idx = np.floor(np.arange(int((n - first_center) / spb) + 1) * spb + first_center + phase).astype(int)
-        idx = idx[(idx >= 0) & (idx < n)]
-        if len(idx) < 32:
-            continue
-        tone_bits = decisions[idx]
-        for frame in _hdlc_frames_from_decisions(tone_bits):
-            key = bytes(frame)
-            if key in seen:
+
+    def sweep(step, phases):
+        if step <= 0:
+            return
+        count = int((n - width) / step)
+        if count < 32:
+            return
+        positions = np.arange(count)
+        for index in range(phases):
+            phase = index * step / phases
+            sample_at = np.floor(positions * step + phase + width // 2).astype(int)
+            sample_at = sample_at[sample_at < len(soft)]
+            if sample_at.size < 32:
                 continue
-            # _hdlc_frames_from_decisions already validated the FCS.
-            frames.append(frame)
-            seen.add(key)
+            for frame in _hdlc_frames_from_decisions(soft[sample_at] > 0):
+                key = bytes(frame)
+                if key not in seen:
+                    seen.add(key)
+                    frames.append(frame)
+
+    # Nominal 1200 baud: quarter-sample phase sweep over one symbol.
+    sweep(spb, max(16, int(round(spb * 4))))
+    if not frames:
+        # Clock mismatch between TX and RX: retry with a scaled symbol step.
+        for error in (.0005, -.0005, .001, -.001, .002, -.002, .003, -.003, .004, -.004):
+            sweep(spb * (1.0 + error), 12)
+            if frames:
+                break
+    if not frames:
+        frames = _afsk_fm_frames(x, rate)
     return frames
+
+
+def _afsk_fm_frames(samples, rate=RATE):
+    """Fallback demodulator: FM discriminator (instantaneous frequency) slicer.
+
+    The amplitude-correlator path above needs both tones to survive the audio
+    chain.  Many handhelds and the N1 SBC audio path apply heavy de-emphasis /
+    low-pass tilt (1200 Hz can be ~12 dB hotter than 2200 Hz), which breaks an
+    amplitude slicer even with no additive noise.  Instantaneous frequency is
+    independent of that tilt, so this second pass averages the analytic-signal
+    frequency over a symbol, sweeps phase/clock/threshold and reuses the same
+    HDLC flag scanner.  It only runs when the primary demodulator found nothing.
+    """
+    if np is None or samples is None:
+        return []
+    x = np.asarray(samples, dtype=np.float64)
+    n = len(x)
+    if n < 64:
+        return []
+    spectrum = np.fft.fft(x)
+    half = np.zeros(n)
+    half[0] = 1.0
+    if n % 2 == 0:
+        half[n // 2] = 1.0
+        half[1:n // 2] = 2.0
+    else:
+        half[1:(n + 1) // 2] = 2.0
+    analytic = np.fft.ifft(spectrum * half)
+    phase = np.unwrap(np.angle(analytic))
+    frequency = np.empty(n)
+    frequency[0] = 0.0
+    frequency[1:] = np.diff(phase) * rate / (2.0 * np.pi)
+    cumulative = np.concatenate(([0.0], np.cumsum(frequency)))
+    spb = float(rate) / APRS_BAUD
+    width = max(8, int(round(spb * .9)))
+    left = width // 2
+    frames = []
+    seen = set()
+
+    def sweep(step, phases):
+        if step <= 0:
+            return
+        count = int((n - width - left) / step)
+        if count < 32:
+            return
+        positions = np.arange(count, dtype=np.float64)
+        for index in range(phases):
+            phase_offset = index * step / phases
+            starts = np.floor(positions * step + phase_offset + left).astype(int)
+            starts = starts[(starts >= 0) & (starts + width <= n)]
+            if starts.size < 32:
+                continue
+            averaged = (cumulative[starts + width] - cumulative[starts]) / width
+            for threshold in (1600.0, 1750.0, 1900.0):
+                for frame in _hdlc_frames_from_decisions((averaged > threshold).astype(np.uint8), 4):
+                    key = bytes(frame)
+                    if key not in seen:
+                        seen.add(key)
+                        frames.append(frame)
+
+    # Keep this pass bounded: a 12 s noise burst must stay well under a second.
+    sweep(spb, 16)
+    if not frames:
+        for error in (.001, -.001, .002, -.002, .003, -.003):
+            sweep(spb * (1.0 + error), 10)
+            if frames:
+                break
+    return frames
+
+
+def _afsk_analytic(samples, rate, lo=450.0, hi=3600.0, edge=100.0):
+    """Band-limited analytic signal of the receive audio."""
+    x = np.asarray(samples, dtype=np.float64)
+    x = x - float(np.mean(x))
+    n = len(x)
+    spectrum = np.fft.fft(x)
+    frequency = np.fft.fftfreq(n, 1.0 / rate)
+    magnitude = np.abs(frequency)
+    weight = (np.clip((magnitude - lo) / edge, 0.0, 1.0)
+              * np.clip((hi - magnitude) / edge, 0.0, 1.0))
+    weight = np.sin(weight * np.pi / 2.0) ** 2
+    spectrum *= 2.0 * weight * (frequency > 0.0)
+    return np.fft.ifft(spectrum)
+
+
+def _afsk_tone_envelope(analytic, frequency, width, rate):
+    """Centered boxcar magnitude of the analytic signal mixed down to a tone."""
+    n = len(analytic)
+    times = np.arange(n, dtype=np.float64) / rate
+    mixed = analytic * np.exp(-2j * np.pi * frequency * times)
+    left = width // 2
+    right = width - left - 1
+    padded = np.concatenate((np.zeros(left, dtype=complex), mixed,
+                             np.zeros(right, dtype=complex)))
+    cumulative = np.concatenate(([0j], np.cumsum(padded)))
+    return np.abs(cumulative[width:width + n] - cumulative[:n]) / width
+
+
+def _afsk_streams(analytic, rate, offset_hz=0.0):
+    """Cumulative tone correlations for the 1200/2200 Hz pair."""
+    n = len(analytic)
+    times = np.arange(n, dtype=np.float64) / rate
+    mark = np.concatenate(([0j], np.cumsum(
+        analytic * np.exp(-2j * np.pi * (APRS_MARK_HZ + offset_hz) * times))))
+    space = np.concatenate(([0j], np.cumsum(
+        analytic * np.exp(-2j * np.pi * (APRS_SPACE_HZ + offset_hz) * times))))
+    return mark, space
+
+
+def _afsk_interpolate(cumulative, positions):
+    index = np.floor(positions).astype(np.int64)
+    fraction = positions - index
+    index = np.clip(index, 0, len(cumulative) - 2)
+    return cumulative[index] * (1.0 - fraction) + cumulative[index + 1] * fraction
+
+
+def _afsk_pilot_phase(known):
+    increment = np.where(known == 1, 0.0, 5.0 / 6.0) * (2.0 * np.pi)
+    return np.cumsum(np.r_[0.0, increment[:-1]])
+
+
+def _afsk_tone_samples(mark_cum, space_cum, rate, bounds, known):
+    mark = np.diff(_afsk_interpolate(mark_cum, bounds))
+    space = np.diff(_afsk_interpolate(space_cum, bounds))
+    space = space * np.exp(2j * np.pi * (APRS_SPACE_HZ - APRS_MARK_HZ)
+                           * (bounds[:-1] / rate))
+    return np.where(known == 1, mark, space)
+
+
+def _afsk_preamble_symbols(metric, spb, limit=5):
+    """Locate repeated HDLC flag preambles in a normalized tone metric.
+
+    Flags leave an 8-symbol periodic tone pattern: seven marks followed by one
+    space (or the inverse when the transmitter idles on space).  The metric is
+    sampled on 12 trial symbol grids and matched against a zero-mean pattern
+    template, so a plain mark carrier scores zero and only the tone contrast
+    counts.  The longest progressions of hits spaced 8 symbols apart are
+    returned (best first) so a data pattern that happens to look similar can
+    be rejected by the coherent pilot fit.
+    """
+    n = len(metric)
+    if n < int(spb * 24):
+        return []
+    weights = np.array([1.0] * 7 + [-1.0])
+    weights = (weights - np.mean(weights)) / 3.5
+    candidates = []
+    for phase in np.arange(12, dtype=np.float64) * (spb / 12.0):
+        count = int((n - 1 - phase) / spb)
+        if count < 24:
+            continue
+        positions = phase + np.arange(count, dtype=np.float64) * spb
+        index = np.clip(np.floor(positions).astype(np.int64), 0, n - 1)
+        values = metric[index]
+        span = values.size - 7
+        score = np.zeros(span)
+        for step in range(8):
+            score += weights[step] * values[step:step + span]
+        for invert, hits in ((False, np.flatnonzero(score > 0.3)),
+                             (True, np.flatnonzero(score < -0.3))):
+            if hits.size < 8:
+                continue
+            hit_set = set(hits.tolist())
+            for start in hits.tolist():
+                if start - 8 in hit_set:
+                    continue
+                cursor = start
+                present = 0
+                misses = 0
+                flags = 0
+                while cursor < span:
+                    if cursor in hit_set:
+                        present += 1
+                        misses = 0
+                    else:
+                        misses += 1
+                        if misses > 1:
+                            break
+                    flags += 1
+                    cursor += 8
+                if present < 8 or present * 4 < flags * 3:
+                    continue
+                values_on = [abs(score[start + 8 * k]) for k in range(flags)
+                             if start + 8 * k in hit_set]
+                quality = float(np.mean(values_on))
+                candidates.append(dict(invert=invert, phase=float(phase),
+                                       start=int(start), flags=present,
+                                       span=flags, quality=quality))
+    candidates.sort(key=lambda item: -(item['flags'] * item['quality']))
+    unique = []
+    seen = set()
+    for item in candidates:
+        key = (item['invert'], round(item['phase'], 3), item['start'])
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(item)
+        if len(unique) >= limit:
+            break
+    return unique
+
+
+def _afsk_pilot_fit(mark_cum, space_cum, rate, guess, spb, known):
+    """Fit symbol timing, baud step, carrier phase and tone amplitudes.
+
+    The transmitter is phase-continuous (CPFSK): a mark symbol keeps the phase
+    state, a space symbol advances it by 5/6 of a turn.  With the known
+    preamble tone sequence the complex correlations add coherently once the
+    boundary grid, baud step and start phase are right, so a short grid search
+    recovers all of them at once.
+    """
+    n = len(mark_cum) - 1
+    count = len(known)
+    phase = _afsk_pilot_phase(known)
+
+    def evaluate(origin, step):
+        bounds = origin + np.arange(count + 1, dtype=np.float64) * step
+        if bounds[0] < 1.0 or bounds[-1] >= n - 2:
+            return None
+        samples = _afsk_tone_samples(mark_cum, space_cum, rate, bounds, known)
+        phasor = np.sum(samples * np.exp(-1j * phase))
+        return abs(phasor), samples, phasor
+
+    best = None
+    for timing in np.linspace(-1.05, 1.05, 16) * spb:
+        for error in (-0.003, -0.002, -0.001, 0.0, 0.001, 0.002, 0.003):
+            origin = guess + timing
+            step = spb * (1.0 + error)
+            result = evaluate(origin, step)
+            if result is None:
+                continue
+            if best is None or result[0] > best[0]:
+                best = (result[0], origin, step)
+    if best is None:
+        return None
+    _, base_origin, base_step = best
+    for timing in np.linspace(-0.2, 0.2, 9) * spb:
+        for error in (-0.0003, 0.0, 0.0003):
+            origin = base_origin + timing
+            step = base_step * (1.0 + error)
+            result = evaluate(origin, step)
+            if result is None:
+                continue
+            if result[0] > best[0]:
+                best = (result[0], origin, step)
+    score, origin, step = best
+    checked = evaluate(origin, step)
+    samples, phasor = checked[1], checked[2]
+    theta = float(np.angle(phasor))
+    residual = samples * np.exp(-1j * (phase + theta))
+    mark_amp = float(np.mean(residual[known == 1].real))
+    space_amp = float(np.mean(residual[known == 0].real))
+    if mark_amp <= 0.0 or space_amp <= 0.0:
+        return None
+    coherence = float(score / (np.sum(np.abs(samples)) + 1e-9))
+    offset = 0.0
+    times = (origin + np.arange(count, dtype=np.float64) * step) / rate
+    mark_times = times[known == 1]
+    if mark_times.size >= 8:
+        unwrapped = np.unwrap(np.angle(residual[known == 1]))
+        slope = float(np.polyfit(mark_times - mark_times[0], unwrapped, 1)[0])
+        offset = slope / (2.0 * np.pi)
+    return dict(A=float(origin), step=float(step), theta=theta,
+                a_mark=mark_amp, a_space=space_amp, score=float(score),
+                coherence=coherence, offset=offset)
+
+
+def _afsk_viterbi_tones(mark_cum, space_cum, rate, origin, step, theta,
+                        a_mark, a_space, limit, deltas=(0.0,)):
+    """Coherent 6-state phase trellis over several symbol-clock hypotheses.
+
+    Each symbol boundary may carry any of six carrier phases (the 1200 Hz
+    reference advances 5/6 turn per space symbol).  The trellis keeps the
+    phase state consistent across symbols, which recovers weak signals far
+    better than per-symbol envelope comparison.  The forward pass runs all
+    baud-rate hypotheses (`step * (1 + delta)`) in parallel as one vectorised
+    DP, because a short flag preamble cannot determine the clock to the
+    precision a long frame needs; the full-frame path score then picks the
+    right clock.  Returns [(score, delta, tones), ...] best first.
+    """
+    n = len(mark_cum) - 1
+    deltas = np.asarray(deltas, dtype=np.float64)
+    hypotheses = len(deltas)
+    slowest = float(np.max(step * (1.0 + deltas)))
+    count = int(min((n - 2 - origin) / slowest, limit))
+    if count < 2:
+        return []
+    grid = origin + (np.arange(count + 1, dtype=np.float64)[None, :]
+                     * (step * (1.0 + deltas))[:, None])
+    mark = np.diff(_afsk_interpolate(mark_cum, grid), axis=1)
+    space = np.diff(_afsk_interpolate(space_cum, grid), axis=1)
+    space = space * np.exp(2j * np.pi * (APRS_SPACE_HZ - APRS_MARK_HZ)
+                           * (grid[:, :-1] / rate))
+    states = theta + np.arange(6) * (2.0 * np.pi / 6.0)
+    weight = np.exp(-1j * states)
+    scale = 1.0 / max(abs(a_mark), 1e-9)
+    # Rewards are indexed by the phase state *before* the symbol; the
+    # transition lookup `[source]` maps a space symbol's prior state to the
+    # state it advances into (prior + 5/6 turn).
+    reward_mark = np.real(mark[:, :, None]
+                          * (weight[None, None, :] * (a_mark * scale))).astype(np.float32)
+    reward_space = np.real(space[:, :, None]
+                           * (weight[None, None, :] * (a_space * scale))).astype(np.float32)
+    del mark, space
+    source = (np.arange(6) - 5) % 6
+    states_index = np.arange(6)
+    back_bit = np.zeros((hypotheses, count, 6), dtype=np.uint8)
+    back_state = np.zeros((hypotheses, count, 6), dtype=np.uint8)
+    totals = np.full((hypotheses, 6), -1e18)
+    totals[:, 0] = 0.0
+    for index in range(count):
+        stay = totals + reward_mark[:, index, :]
+        move = (totals + reward_space[:, index, :])[:, source]
+        choose = move > stay
+        totals = np.where(choose, move, stay)
+        back_bit[:, index, :] = choose
+        back_state[:, index, :] = np.where(choose, source, states_index)
+    scores = np.max(totals, axis=1)
+    order = np.argsort(-scores)[:2]
+    results = []
+    for choice in order.tolist():
+        state = int(np.argmax(totals[choice]))
+        tones = np.empty(count, dtype=np.uint8)
+        for index in range(count - 1, -1, -1):
+            tones[index] = 1 - int(back_bit[choice, index, state])
+            state = int(back_state[choice, index, state])
+        results.append((float(scores[choice]), float(deltas[choice]), tones))
+    return results
+
+
+def _afsk_coherent_frames(samples, rate=RATE):
+    """Coherent CPFSK receiver for Bell-202 AFSK/AX.25 bursts.
+
+    The receive chain is: analytic band-pass, normalized tone envelopes for a
+    polarity-independent preamble search, a coarse carrier offset scan, a
+    coherent pilot fit on the flag preamble (timing, phase, amplitudes), a
+    multi-hypothesis Viterbi pass over the 6-state phase trellis for the baud
+    clock, then the regular HDLC flag/CRC scan.  The coherent phase tracking
+    is what makes real on-air recordings decode, where plain envelope slicing
+    loses the weaker 2200 Hz tone in the radio's de-emphasis tilt and band
+    noise.
+    """
+    if np is None or samples is None or len(samples) < int(rate * 0.15):
+        return []
+    x = np.asarray(samples, dtype=np.float64)
+    if x.size > int(rate * MAX_BURST_SECONDS):
+        x = x[:int(rate * MAX_BURST_SECONDS)]
+    x = x - float(np.mean(x))
+    if float(np.max(np.abs(x))) < 0.005:
+        return []
+    spb = float(rate) / APRS_BAUD
+    analytic = _afsk_analytic(x, rate)
+    n = analytic.size
+    width = max(8, int(round(spb * 0.85)))
+    mark_env = _afsk_tone_envelope(analytic, APRS_MARK_HZ, width, rate)
+    space_env = _afsk_tone_envelope(analytic, APRS_SPACE_HZ, width, rate)
+    metric = (mark_env - space_env) / (mark_env + space_env + 1e-9)
+    preambles = _afsk_preamble_symbols(metric, spb)
+    if not preambles:
+        return []
+
+    # Trim the Viterbi pass shortly after the burst's active tail.
+    window = max(64, int(rate * 0.03))
+    energy = _boxcar_mean_square(x, window)
+    end_sample = n
+    if energy.size:
+        peak_energy = float(np.max(energy))
+        if peak_energy > 0.0:
+            active = np.flatnonzero(energy > peak_energy * 0.04)
+            if active.size:
+                end_sample = min(n, int(active[-1] + rate * 0.3))
+
+    best = None
+    for preamble in preambles:
+        flags = max(4, min(32, preamble['flags'] - 2))
+        if flags < 4:
+            continue
+        start_symbol = preamble['start'] + 8
+        pattern = [1] * 7 + [0]
+        if preamble['invert']:
+            pattern = [0] * 7 + [1]
+        known = np.tile(np.array(pattern, dtype=np.uint8), flags)
+        guess = preamble['phase'] + start_symbol * spb - 0.5 * spb
+        # Work on a slice around the preamble while estimating the carrier offset.
+        segment_start = max(0, int(guess - 3.0 * spb))
+        segment_end = min(n, int(guess + (len(known) + 5.0) * spb))
+        segment = analytic[segment_start:segment_end]
+        local_guess = guess - segment_start
+        if len(segment) < int(rate * 0.08) or local_guess < 2.0 * spb:
+            continue
+        local_bounds = local_guess + np.arange(len(known) + 1, dtype=np.float64) * spb
+        phase = _afsk_pilot_phase(known)
+
+        def coherence(offset_hz):
+            mark_cum, space_cum = _afsk_streams(segment, rate, offset_hz)
+            samples = _afsk_tone_samples(mark_cum, space_cum, rate, local_bounds, known)
+            return float(abs(np.sum(samples * np.exp(-1j * phase))))
+
+        best_offset = 0.0
+        best_score = -1.0
+        for offset in np.arange(-200.0, 200.01, 20.0):
+            value = coherence(offset)
+            if value > best_score:
+                best_score, best_offset = value, float(offset)
+        for reach, step_hz in ((20.0, 4.0), (4.0, 1.0)):
+            base = best_offset
+            for offset in np.arange(base - reach, base + reach + 1e-9, step_hz):
+                value = coherence(offset)
+                if value > best_score:
+                    best_score, best_offset = value, float(offset)
+        mark_cum, space_cum = _afsk_streams(segment, rate, best_offset)
+        fit = _afsk_pilot_fit(mark_cum, space_cum, rate, local_guess, spb, known)
+        if fit is None or fit['coherence'] < 0.55:
+            continue
+        if 1.0 < abs(fit['offset']) < 60.0:
+            candidate = best_offset + fit['offset']
+            mark_cum, space_cum = _afsk_streams(segment, rate, candidate)
+            refined = _afsk_pilot_fit(mark_cum, space_cum, rate, fit['A'],
+                                      fit['step'], known)
+            if refined is not None and refined['coherence'] >= fit['coherence']:
+                fit = refined
+                best_offset = candidate
+        if best is None or fit['coherence'] > best[0]:
+            best = (fit['coherence'], fit, segment_start, best_offset)
+        if fit['coherence'] > 0.85:
+            break
+    if best is None:
+        return []
+    _, fit, segment_start, best_offset = best
+    origin = segment_start + fit['A']
+    limit = max(0.0, min((end_sample - origin) / fit['step'],
+                         (n - 2 - origin) / fit['step']))
+    if limit < 32:
+        return []
+    mark_cum, space_cum = _afsk_streams(analytic, rate, best_offset)
+    deltas = np.arange(-0.005, 0.00501, 0.00025)
+    results = _afsk_viterbi_tones(mark_cum, space_cum, rate, origin, fit['step'],
+                                  fit['theta'], fit['a_mark'], fit['a_space'],
+                                  limit, deltas)
+    for _, _, tones in results:
+        if tones.size < 32:
+            continue
+        frames = _hdlc_frames_from_decisions(tones, 4)
+        if frames:
+            return frames
+    return []
 
 
 def decode_afsk_signals(samples, rate=RATE):

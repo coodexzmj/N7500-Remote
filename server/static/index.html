@@ -1770,7 +1770,7 @@ dialog.audit-dialog{width:min(640px,calc(100% - 24px));max-width:none;max-height
             <span class="live-switch-track"></span>
             <span class="live-switch-label">后台释放音频</span>
           </label>
-          <button class="secondary" id="vfoToggle" type="button" aria-pressed="false" title="VFO 模式：进入后自动切换到第 32 信道，只修改第 32 信道；旋转旋钮调频（每格提示音），步进可修改，停手自动写入，中心 145.000 MHz">VFO 模式</button>
+          <button class="secondary" id="vfoToggle" type="button" aria-pressed="false" title="VFO 模式：只修改当前正在发射的那一路（PTT 主发射所在信道），不切换信道；旋转旋钮调频（每格提示音），步进可修改，停手自动写入">VFO 模式</button>
         </div>
         <div class="mob-seg" id="mobModeSeg" role="tablist" aria-label="调频模式" hidden>
           <button class="mob-seg-btn" type="button" role="tab" data-mode="channel" aria-selected="true">信道</button>
@@ -1780,7 +1780,7 @@ dialog.audit-dialog{width:min(640px,calc(100% - 24px));max-width:none;max-height
           <div class="vfo-head">
             <strong>VFO 调谐</strong>
             <div class="vfo-head-actions">
-              <span class="fine" id="vfoTarget">写入目标：第 32 信道（固定，只修改此信道）</span>
+              <span class="fine" id="vfoTarget">写入目标：当前正在发射的那一路（只改这一路）</span>
               <label class="vfo-step" for="vfoStep">步进
                 <select id="vfoStep" aria-label="VFO 步进">
                   <option value="5">0.005 MHz</option>
@@ -1804,7 +1804,7 @@ dialog.audit-dialog{width:min(640px,calc(100% - 24px));max-width:none;max-height
             <div class="vfo-knob-hint">按住旋钮旋转调频 · 每格「嗒」一声 · 停手自动写入</div>
           </div>
           <div class="vfo-foot">
-            <span class="vfo-meta" id="vfoMeta">自动切换到第 32 信道 · 只写入第 32 信道 · 步进 0.025 MHz（136–174 MHz）</span>
+            <span class="vfo-meta" id="vfoMeta">只写入当前正在发射的这一路 · 步进 0.025 MHz（136–174 MHz）</span>
             <span class="vfo-auto" id="vfoAutoState" role="status"></span>
             <button class="primary vfo-apply" id="vfoApply" type="button" data-perm="settings">立即写入</button>
           </div>
@@ -7111,19 +7111,17 @@ loadIdentity().then(identity=>{
 })();
 </script>
 <script>
-/* === VFO tuning mode：旋钮调频（每格提示音）+ 可改步进 + 停手自动写入第 32 信道 === */
+/* === VFO tuning mode：旋钮调频（每格提示音）+ 可改步进 + 只写入当前正在发射的这一路 === */
 (() => {
   const CENTER = 145000, MIN = 136000, MAX = 174000; // kHz
   const DEFAULT_STEP = 25, AUTO_DELAY = 230, DETENT_DEG = 16, WHEEL_ACC = 55;
-  const TARGET_CHANNEL = 31; // 第 32 信道（信道 id 从 0 开始）
-  const TARGET_NAME = '第 ' + (TARGET_CHANNEL + 1) + ' 信道';
   let step = DEFAULT_STEP, freq = CENTER, active = false;
   let autoTimer = null, retryTimer = null, lastWritten = null;
-  let switchTimer = null, switchTries = 0;
+  let targetKey = '', targetChannel = null, targetSide = 'A';
   let wheelAcc = 0, knobAngle = 0, drag = null, detent = 0, soundCtx = null;
   const $ = id => document.getElementById(id);
   const toggle = $('vfoToggle'), panel = $('vfoPanel'), knob = $('vfoKnob'), cap = $('vfoKnobCap');
-  const readout = $('vfoFreq'), apply = $('vfoApply'), jumpInput = $('vfoJump'), stepSel = $('vfoStep'), meta = $('vfoMeta'), autoState = $('vfoAutoState');
+  const readout = $('vfoFreq'), apply = $('vfoApply'), jumpInput = $('vfoJump'), stepSel = $('vfoStep'), meta = $('vfoMeta'), autoState = $('vfoAutoState'), targetEl = $('vfoTarget');
   if (!toggle || !panel || !knob || !cap) return;
   const fmt = v => (v / 1000).toFixed(3);
   const snap = v => Math.round(v / step) * step;
@@ -7153,6 +7151,20 @@ loadIdentity().then(identity=>{
       osc.onended = () => { try { osc.disconnect(); gain.disconnect(); } catch (error) {} };
     } catch (error) {}
   }
+  // 当前正在发射（PTT 主发射）的那一路：侧别与所在信道 id 均以服务端快照为准。
+  // 单守时固件只用 A 槽工作，快照里的 tx_channel 就是当前单守线所在的信道。
+  function vfoTarget() {
+    const s = radioState || {}, st = s.settings || {}, channels = s.channels || [];
+    const side = (s.tx_side === 'A' || s.tx_side === 'B') ? s.tx_side
+      : (s.dual_watch ? (Number(st.selected_vfo) === 2 ? 'B' : 'A')
+        : ((typeof liveSingleWatchSide === 'string' && liveSingleWatchSide === 'B') ? 'B' : 'A'));
+    let channel = Number.isInteger(s.tx_channel) ? s.tx_channel : null;
+    if (channel === null) channel = s.dual_watch ? (side === 'B' ? st.channel_b : st.channel_a) : st.channel_a;
+    if (!Number.isInteger(channel)) channel = null;
+    const channelObj = channel === null ? null : (channels.find(c => c.id === channel) || null);
+    const label = (side === 'B' ? 'B 路' : 'A 路') + (channel === null ? '' : ' · 第 ' + (channel + 1) + ' 信道' + (channelObj && channelObj.name ? ' ' + channelObj.name : ''));
+    return { side, channel, channelObj, label };
+  }
   function render() {
     readout.textContent = fmt(freq);
     const unit = document.createElement('span');
@@ -7161,7 +7173,30 @@ loadIdentity().then(identity=>{
     knob.setAttribute('aria-valuenow', fmt(freq));
     knob.setAttribute('aria-valuetext', fmt(freq) + ' MHz，步进 ' + fmt(step) + ' MHz');
     cap.style.transform = 'rotate(' + knobAngle.toFixed(1) + 'deg)';
-    if (meta) meta.textContent = '自动切换到第 32 信道 · 只写入第 32 信道 · 步进 ' + fmt(step) + ' MHz（136–174 MHz）';
+    const t = vfoTarget();
+    const target = t.channel === null ? '当前正在发射的那一路（等待电台状态）' : t.label;
+    if (targetEl) targetEl.textContent = '写入目标：' + target + '（只改这一路，不切换信道）';
+    if (meta) meta.textContent = '只写入' + target + ' · 步进 ' + fmt(step) + ' MHz（136–174 MHz）';
+  }
+  // 目标路变化（切换 PTT VFO / 单守换线 / 信道被改到别处）时，读数跟随新目标信道的频率
+  function syncTarget() {
+    const t = vfoTarget();
+    const key = t.side + ':' + t.channel;
+    if (key === targetKey) return t;
+    targetKey = key; targetChannel = t.channel; targetSide = t.side;
+    clearTimeout(autoTimer); clearTimeout(retryTimer);
+    lastWritten = null;
+    const rx = t.channelObj && !t.channelObj.empty ? Number(t.channelObj.rx) : NaN;
+    if (Number.isFinite(rx) && rx > 0) {
+      freq = clamp(Math.round(rx * 1000));
+      lastWritten = freq;
+    }
+    if (active) {
+      render();
+      setAutoState(t.channel === null ? '等待电台回报当前发射信道…'
+        : '已锁定 ' + t.label + ' · 只改这一路，停手自动写入', t.channel === null ? 'wait' : 'ok');
+    }
+    return t;
   }
   function writeFreq(manual) {
     clearTimeout(autoTimer); clearTimeout(retryTimer);
@@ -7176,22 +7211,22 @@ loadIdentity().then(identity=>{
       if (!radioState?.ready) throw Error('请等待电台就绪后再写入频率');
       if (radioState.remote_ptt || radioState.radio?.is_in_tx) throw Error('发射中不能写入频率，请松开 PTT 后再试');
       if (!canSettings()) throw Error('当前账号没有电台设置权限，只能调谐预览');
-      const channelId = TARGET_CHANNEL;
-      const form = $('channel');
-      if (![...form.options].some(o => Number(o.value) === channelId)) throw Error(TARGET_NAME + '不在可编辑列表中，无法写入');
-      const target = (radioState?.channels || []).find(c => c.id === channelId);
-      if (!target) throw Error(TARGET_NAME + '不存在，无法写入');
-      if (target.frequency_locked) throw Error(TARGET_NAME + '频率已锁定，不能修改频率');
-      form.value = String(channelId);
-      fillChannel();
+      const t = syncTarget();
+      if (t.channel === null || !t.channelObj) throw Error('未找到当前正在发射的信道，请等待电台状态更新');
+      if (t.channelObj.empty) throw Error('当前正在发射的 ' + t.label + ' 是空信道，无法写入频率');
+      if (t.channelObj.frequency_locked) throw Error('当前发射信道（' + t.label + '）频率已锁定，不能修改');
       const value = fmt(freq);
-      $('rx').value = value;
-      $('tx').value = value;
-      if (manual) commandMessage('正在把 VFO 频率 ' + value + ' MHz 写入' + TARGET_NAME + '并切换…');
-      setAutoState('正在写入' + TARGET_NAME + ' ' + value + ' MHz…', 'wait');
-      $('tune').onclick.call($('tune'));
+      setAutoState('正在写入 ' + t.label + ' ' + value + ' MHz…', 'wait');
+      commandBusy(true);
+      commandMessage('正在把 VFO 频率 ' + value + ' MHz 写入' + t.label + '（只改当前发射这一路，不切换信道）…');
+      try {
+        send({ type: 'tune', channel: t.channel, rx: Number(value), tx: Number(value), switch: false });
+      } catch (error) {
+        commandBusy(false);
+        throw error;
+      }
       lastWritten = freq;
-      setAutoState('已自动写入' + TARGET_NAME + ' ' + value + ' MHz', 'ok');
+      setAutoState('已写入 ' + t.label + ' ' + value + ' MHz', 'ok');
     } catch (error) {
       if (manual) commandMessage(error.message, true);
       setAutoState(error.message, 'err');
@@ -7218,59 +7253,6 @@ loadIdentity().then(identity=>{
     scheduleAutoWrite();
     return true;
   }
-  function vfoChannels() {
-    const s = radioState || {}, st = s.settings || {};
-    const chA = Number.isInteger(st.channel_a) ? st.channel_a : s.active_channel;
-    const chB = Number.isInteger(st.channel_b) ? st.channel_b : null;
-    return { dual: !!s.dual_watch, chA, chB, side: (typeof liveSingleWatchSide === 'string' && liveSingleWatchSide === 'B') ? 'B' : 'A' };
-  }
-  function onTargetChannel() {
-    const c = vfoChannels();
-    if (!c.dual) return (c.side === 'A' ? c.chA : c.chB) === TARGET_CHANNEL;
-    return c.chA === TARGET_CHANNEL || c.chB === TARGET_CHANNEL;
-  }
-  function ensureTargetChannel() {
-    clearTimeout(switchTimer);
-    if (!active) return;
-    if (!canSettings()) { setAutoState('只读权限：仅调谐预览，不切换也不写入', 'err'); return; }
-    if (!radioState?.ready) {
-      setAutoState('等待电台就绪后切换到' + TARGET_NAME + '…', 'wait');
-      switchTimer = setTimeout(ensureTargetChannel, 500);
-      return;
-    }
-    if (!(radioState?.channels || []).some(c => c.id === TARGET_CHANNEL)) {
-      setAutoState('电台没有' + TARGET_NAME + '，无法切换和写入', 'err');
-      return;
-    }
-    if (onTargetChannel()) {
-      setAutoState('已切换到' + TARGET_NAME + ' · 只修改此信道，停后自动写入', 'ok');
-      return;
-    }
-    if (commandPending) {
-      setAutoState('等待上一条电台操作完成后切换到' + TARGET_NAME + '…', 'wait');
-      switchTimer = setTimeout(ensureTargetChannel, 400);
-      return;
-    }
-    if (radioState.remote_ptt || radioState.radio?.is_in_tx) {
-      setAutoState('发射中，松开 PTT 后切换到' + TARGET_NAME + '…', 'wait');
-      switchTimer = setTimeout(ensureTargetChannel, 500);
-      return;
-    }
-    if (switchTries >= 4) { setAutoState('切换到' + TARGET_NAME + '失败，请手动切换', 'err'); return; }
-    switchTries++;
-    const c = vfoChannels();
-    const side = c.dual ? ((radioState.radio?.tx_side === 'B') ? 'B' : 'A') : c.side;
-    try {
-      commandBusy(true);
-      commandMessage('VFO 模式：正在切换到' + TARGET_NAME + '（只修改' + TARGET_NAME + '）…');
-      send({ type: 'set_watch_channel', side, channel: TARGET_CHANNEL });
-      setAutoState('正在切换到' + TARGET_NAME + '…', 'wait');
-      switchTimer = setTimeout(ensureTargetChannel, 700);
-    } catch (error) {
-      commandBusy(false);
-      setAutoState('切换到' + TARGET_NAME + '失败：' + error.message, 'err');
-    }
-  }
   function setActive(on) {
     active = on;
     toggle.setAttribute('aria-pressed', String(on));
@@ -7278,13 +7260,22 @@ loadIdentity().then(identity=>{
     panel.hidden = !on;
     $('panel').classList.toggle('vfo-active', on);
     if (on) {
+      targetKey = ''; knobAngle = 0;
+      syncTarget();
       render();
-      switchTries = 0;
-      ensureTargetChannel();
+      const t = vfoTarget();
+      setAutoState(t.channel === null ? '等待电台回报当前发射信道…'
+        : '已锁定 ' + t.label + ' · 只改这一路，停手自动写入', t.channel === null ? 'wait' : 'ok');
     } else {
-      clearTimeout(autoTimer); clearTimeout(retryTimer); clearTimeout(switchTimer);
+      clearTimeout(autoTimer); clearTimeout(retryTimer);
     }
   }
+  // 发射线路变化（双守切换 PTT VFO / 单守换线）后自动跟随
+  setInterval(() => {
+    if (!active) return;
+    const t = vfoTarget();
+    if (t.side + ':' + t.channel !== targetKey) syncTarget();
+  }, 400);
   toggle.addEventListener('click', () => setActive(!active));
   // 手输频率：六位数字，显示为 000.000 格式；输满六位直接提交写入，回车也可提交
   const formatJump = digits => digits.length > 3 ? digits.slice(0, 3) + '.' + digits.slice(3) : digits;

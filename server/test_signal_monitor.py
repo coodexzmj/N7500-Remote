@@ -61,7 +61,7 @@ def hdlc_bits(payload):
     return flag * 4 + data + flag
 
 
-def afsk_samples(payload, amplitude=.55, noise=.008):
+def afsk_samples(payload, amplitude=.55, noise=.008, offset=0.0, baud=1200.0, seed=7, tilt_db=0.0):
     bits = hdlc_bits(payload)
     tone = 1
     tones = []
@@ -69,18 +69,20 @@ def afsk_samples(payload, amplitude=.55, noise=.008):
         if bit == 0:
             tone = 1 - tone
         tones.append(tone)
-    rng = np.random.default_rng(7)
+    rng = np.random.default_rng(seed)
+    space_gain = 10 ** (-tilt_db / 20.0)
     phase = 0.0
     pieces = []
-    spb = RATE / 1200.0
+    spb = RATE / baud
     for index, item in enumerate(tones):
         count = int(math.floor((index + 1) * spb) - math.floor(index * spb))
-        frequency = 1200.0 if item else 2200.0
+        frequency = (1200.0 if item else 2200.0) + offset
         times = np.arange(count, dtype=np.float64) / RATE
-        pieces.append(np.sin(phase + 2 * np.pi * frequency * times))
+        gain = 1.0 if item else space_gain
+        pieces.append(gain * np.sin(phase + 2 * np.pi * frequency * times))
         phase = (phase + 2 * np.pi * frequency * count / RATE) % (2 * np.pi)
     body = amplitude * np.concatenate(pieces)
-    lead = .18 * amplitude * np.sin(2 * np.pi * 1200 * np.arange(int(RATE * .18)) / RATE)
+    lead = .18 * amplitude * np.sin(2 * np.pi * (1200 + offset) * np.arange(int(RATE * .18)) / RATE)
     tail = np.zeros(int(RATE * .12))
     return np.concatenate((lead, body, tail)) + rng.normal(0, noise, len(lead) + len(body) + len(tail))
 
@@ -134,6 +136,31 @@ class SignalMonitorTests(unittest.TestCase):
         self.assertEqual(frames[0]['source'], 'N1ABC-9')
         self.assertEqual(frames[0]['kind'], 'APRS')
         self.assertAlmostEqual(frames[0]['position']['latitude'], 31.2056667, places=6)
+
+    def test_afsk_survives_noise_offset_and_clock_mismatch(self):
+        # Long beacon-like payload: the old fixed-window correlator lost these.
+        payload = ax25_payload(info='!3112.34N/12130.56E- ' + 'X' * 60)
+        for kwargs in (dict(noise=.25, seed=1),
+                       dict(offset=150.0, noise=.1, seed=2),
+                       dict(baud=1196.0, seed=3),
+                       dict(baud=1204.0, seed=4)):
+            frames = decode_aprs_audio(afsk_samples(payload, **kwargs))
+            self.assertEqual(len(frames), 1, kwargs)
+            self.assertEqual(frames[0]['source'], 'N1ABC-9')
+
+    def test_coherent_afsk_survives_deemphasis_tilt_and_noise(self):
+        # Real handhelds (and the SBC/Opus path of the N1) tilt the audio so
+        # 2200 Hz sits 10-13 dB below 1200 Hz, which broke the old parallel
+        # amplitude slicer. The coherent CPFSK phase-trellis receiver must
+        # still decode through tilt + noise + frequency offset + baud error.
+        payload = ax25_payload(info='!3112.34N/12130.56E- ' + 'X' * 60)
+        for kwargs in (dict(tilt_db=12, noise=.02, seed=5),
+                       dict(tilt_db=12, noise=.01, offset=40.0, seed=6),
+                       dict(tilt_db=12, noise=.008, baud=1204.0, seed=7),
+                       dict(tilt_db=12, noise=.008, baud=1196.0, seed=8)):
+            frames = decode_aprs_audio(afsk_samples(payload, **kwargs))
+            self.assertEqual(len(frames), 1, kwargs)
+            self.assertEqual(frames[0]['source'], 'N1ABC-9')
 
     def test_synthetic_1200_baud_afsk_decodes_bss(self):
         payload = bytes.fromhex('010520414637370121052441463737')
