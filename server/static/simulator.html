@@ -1611,7 +1611,7 @@ class RadioPCM extends AudioWorkletProcessor {
   constructor() {
     super();this.tx=false;this.listen=false;this.acc=0;this.prev=0;
     this.capture=new Int16Array(320);this.used=0;
-    this.codec='pcm';this.rxRate=32000;this.mode='smooth';this.baseTargetMs=80;this.targetMs=80;
+    this.codec='pcm';this.rxRate=32000;this.mode='smooth';this.baseTargetMs=140;this.maxTargetMs=380;this.targetMs=this.baseTargetMs;
     this.underruns=0;this.skippedMs=0;this.smoothSamples=0;this.reportSamples=0;
     this.mulaw=new Int16Array(256);
     for(let i=0;i<256;i++){const u=(~i)&255,t=(((u&15)<<3)+132)<<((u>>4)&7);this.mulaw[i]=(u&128)?132-t:t-132;}
@@ -1621,7 +1621,7 @@ class RadioPCM extends AudioWorkletProcessor {
       if(data.type==='tx'){this.tx=data.active;this.used=0;this.acc=0;}
       if(data.type==='listen'){this.listen=data.active;this.resetMetrics();this.clear();}
       if(data.type==='format'){this.codec=data.codec==='mulaw'?'mulaw':'pcm';this.rxRate=data.rate===16000?16000:32000;this.resetMetrics();this.clear();}
-      if(data.type==='mode'){this.mode=data.mode==='realtime'?'realtime':'smooth';this.baseTargetMs=this.mode==='smooth'?80:40;this.targetMs=this.baseTargetMs;this.catchUp(true);}
+      if(data.type==='mode'){this.mode=data.mode==='realtime'?'realtime':'smooth';this.baseTargetMs=this.mode==='smooth'?140:60;this.maxTargetMs=this.mode==='smooth'?380:170;this.targetMs=this.baseTargetMs;this.catchUp(true);}
       if(data.type==='end'){this.ended=true;}
       if(data.type==='rx'&&this.listen){
         let pcm;
@@ -1651,10 +1651,12 @@ class RadioPCM extends AudioWorkletProcessor {
     // Trimming drops the oldest queued audio, so it must stay rare and small:
     // the head of a burst is usually the beginning of the next utterance, and a
     // hard trim there is exactly what listeners report as "fast forward".
-    const limit=this.rxRate*(force?this.targetMs:this.mode==='smooth'?240:140)/1000;
+    const smooth=this.mode==='smooth';
+    const ceiling=force?this.targetMs:(smooth?Math.max(280,this.targetMs+140):Math.max(140,this.targetMs+70));
+    const limit=this.rxRate*ceiling/1000;
     if(this.queued<=limit)return;
-    const keep=Math.ceil(this.rxRate*(force?this.targetMs:this.mode==='smooth'?240:140)/1000);
-    const hard=this.queued>this.rxRate*(this.mode==='smooth'?.4:.25);
+    const keep=Math.ceil(this.rxRate*ceiling/1000);
+    const hard=this.queued>this.rxRate*(ceiling+200)/1000;
     if(!force&&!hard&&this.playedSamples-this.lastTrimPlayed<this.rxRate*.1)return;
     let remove=this.queued-keep;
     if(!force&&!hard)remove=Math.min(remove,Math.ceil(this.rxRate*.02));
@@ -1690,7 +1692,7 @@ class RadioPCM extends AudioWorkletProcessor {
       this.prev=value;
     }
     const output=outputs[0]?.[0];
-    if(output&&this.ended&&!this.playing&&!this.queued){this.targetMs=this.baseTargetMs;this.smoothSamples=0;}
+    if(output&&this.ended&&!this.playing&&!this.queued)this.smoothSamples=0;
     if(output)for(let i=0;i<output.length;i++){
       if(!this.playing&&(this.queued>=this.rxRate*this.targetMs/1000||(this.ended&&this.queued>=this.rxRate*.005))){this.left=this.next();const right=this.next();this.right=right===null?this.left:right;this.playing=true;this.phase=0;this.gain=0;}
       if(!this.playing){this.lastOutput*=.98;output[i]=Math.abs(this.lastOutput)<.00001?0:this.lastOutput;continue;}
@@ -1699,10 +1701,10 @@ class RadioPCM extends AudioWorkletProcessor {
       this.phase+=this.rxRate/sampleRate;
       while(this.phase>=1&&this.playing){
         this.phase-=1;this.left=this.right;const n=this.next();
-        if(n===null){this.playing=false;if(!this.ended){this.underruns++;this.targetMs=Math.min(this.mode==='smooth'?120:60,this.targetMs+20);this.smoothSamples=0;}}
+        if(n===null){this.playing=false;if(!this.ended){this.underruns++;this.targetMs=Math.min(this.maxTargetMs,this.targetMs+30);this.smoothSamples=0;}}
         else this.right=n;
       }
-      if(this.playing){this.smoothSamples++;if(this.smoothSamples>sampleRate*2&&this.targetMs>this.baseTargetMs){this.targetMs=Math.max(this.baseTargetMs,this.targetMs-10);this.smoothSamples=0;}}
+      if(this.playing){this.smoothSamples++;if(this.smoothSamples>sampleRate*4&&this.targetMs>this.baseTargetMs){this.targetMs=Math.max(this.baseTargetMs,this.targetMs-10);this.smoothSamples=0;}}
     }
     if(output){this.reportSamples+=output.length;if(this.reportSamples>=sampleRate/2){
       const rms=this.levelSamples?Math.sqrt(this.levelEnergy/this.levelSamples):0;

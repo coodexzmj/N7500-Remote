@@ -36,8 +36,8 @@ class VoiceEncoder:
 
 class AudioSubscriber:
     """Each listener owns a bounded queue; slow listeners cannot stall the radio."""
-    QUEUE_PACKETS=12      # 240 ms: absorbs phone/Wi-Fi bursts before the browser trims
-    STALE_SECONDS=.6      # never replay a packet the network already made obsolete
+    QUEUE_PACKETS=30      # 600 ms: absorbs cellular/Funnel stalls; the client jitter buffer trims
+    STALE_SECONDS=.9      # never replay a packet the network already made obsolete
     def __init__(self,ws,format='voice'):
         self.ws=ws
         self.format=format

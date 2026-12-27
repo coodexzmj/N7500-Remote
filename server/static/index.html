@@ -2734,7 +2734,7 @@ function applyRxVolume(){
     label.classList.toggle('boost',rxVolume>100);
   }
 }
-let commandPending=false,lastOperation='',powerOptionsKey='',channelFormDirty=false,channelFormKey='',audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0,txPressure=0,txSkipping=false,lastPttKeepalive=0,lastPttEndReason=null;
+let commandPending=false,lastOperation='',powerOptionsKey='',channelFormDirty=false,channelFormKey='',audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0,iosUnderruns=0,txPressure=0,txSkipping=false,lastPttKeepalive=0,lastPttEndReason=null;
 let bssState=null,bssPending=false,bssSaving='';
 let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,playStatsAt=0,audioDeliveryError='';
 let pttCueOn=false;
@@ -3219,7 +3219,7 @@ function sstvRxStep(sample,rate){
 }
 function feedSstvAudio(payload){
   const card=$('sstvRxCard');
-  if(!card||card.closest('.tab-panel')?.hidden)return;
+  if(!card||card.hidden||card.closest('.tab-panel')?.hidden)return;
   const decoded=decodeRxAudio(payload);
   if(!decoded.samples.length)return;
   sstvRx.buffer=decoded.samples;
@@ -3426,6 +3426,14 @@ function decodeRxAudio(payload){
   for(let i=0;i<count;i++)samples[i]=pcm[i]/32768;
   return {samples,rate:rxRate};
 }
+const DIRECT_MIN_LEAD=.05;
+const DIRECT_MAX_LEAD=.85;
+const DIRECT_BASE_LEAD=.18;
+const DIRECT_MAX_TARGET=.34;
+function directTargetLead(){
+  // Each underrun on this connection raises the cushion for later starts.
+  return Math.min(DIRECT_MAX_TARGET,DIRECT_BASE_LEAD+iosUnderruns*.04);
+}
 function stopDirectPlayback(){
   for(const source of directPlaybackNodes){
     try{source.onended=null;source.stop();source.disconnect();}catch(error){}
@@ -3433,11 +3441,11 @@ function stopDirectPlayback(){
   directPlaybackNodes.clear();rxPlayAt=0;
 }
 function flushDirectBacklog(){
-  // A finished transmission must not leak its buffered tail into the next one.
-  // Once the backlog passes this bound, the next utterance would be scheduled
-  // behind it and then cut by the 1.2 s guard mid-sentence.
+  // The tail of a transmission keeps playing after audio_end. Only a backlog
+  // far beyond the live cap is dropped; ongoing late packets are absorbed by
+  // the cushion in scheduleDirectRx instead of cutting the sentence.
   if(!isAppleMobile()||!context||context.state!=='running')return;
-  if(rxPlayAt-context.currentTime>.25)stopDirectPlayback();
+  if(rxPlayAt&&rxPlayAt-context.currentTime>DIRECT_MAX_LEAD)stopDirectPlayback();
 }
 function scheduleDirectRx(payload){
   if(rxMuted||!isAppleMobile()||!context||context.state!=='running')return false;
@@ -3447,18 +3455,39 @@ function scheduleDirectRx(payload){
     const buffer=context.createBuffer(1,decoded.samples.length,decoded.rate);
     buffer.getChannelData(0).set(decoded.samples);
     const source=context.createBufferSource();source.buffer=buffer;source.connect(directGain||context.destination);
-    const earliest=context.currentTime+.12;
-    if(rxPlayAt<earliest)rxPlayAt=earliest;
-    if(rxPlayAt-context.currentTime>1.2){stopDirectPlayback();rxPlayAt=context.currentTime+.12;}
+    const now=context.currentTime,target=directTargetLead();
+    // Schedule back to back at rxPlayAt. The old code always anchored playback
+    // at currentTime+.12 s, so a packet arriving even a few ms late pushed the
+    // playhead forward and inserted silence: with any network jitter almost
+    // every packet produced a small gap. Now lateness eats the cushion
+    // (rxPlayAt - now) and only a dry cushion re-anchors with one short gap.
+    if(rxPlayAt<=0||rxPlayAt<now+DIRECT_MIN_LEAD){
+      // A start after natural silence is not a dropout; only a cushion that
+      // ran dry while audio was still flowing counts as an underrun.
+      if(rxPlayAt>0&&now-rxPlayAt<.45)iosUnderruns++;
+      rxPlayAt=now+target;
+    }else if(rxPlayAt-now>DIRECT_MAX_LEAD){
+      stopDirectPlayback();
+      rxPlayAt=now+target;
+    }
     source.start(rxPlayAt);
     rxPlayAt+=buffer.duration;iosPlayedMs+=Math.round(buffer.duration*1000);
     directPlaybackNodes.add(source);
-    source.onended=()=>{try{source.disconnect();}catch(error){}directPlaybackNodes.delete(source);drawAudioInfo();};
+    source.onended=()=>{try{source.disconnect();}catch(error){}directPlaybackNodes.delete(source);queueAudioInfo();};
     return true;
   }catch(error){
     audioDeliveryError='iPhone 播放线路出错：'+(error.message||String(error));
     return false;
   }
+}
+let audioInfoAt=0,audioInfoTimer=0;
+function queueAudioInfo(){
+  // Per-packet refreshes (50/s) wrote a dozen DOM nodes each time and kept the
+  // main thread busy between audio packets; the diagnostics only need 5 Hz.
+  const now=performance.now();
+  if(now-audioInfoAt>=200){audioInfoAt=now;drawAudioInfo();return;}
+  if(audioInfoTimer)return;
+  audioInfoTimer=setTimeout(()=>{audioInfoTimer=0;audioInfoAt=performance.now();drawAudioInfo();},Math.max(20,200-(now-audioInfoAt)));
 }
 function playbackProgressMs(){
   return Math.max(Number(playStats?.playedMs)||0,isAppleMobile()?iosPlayedMs:0);
@@ -3467,7 +3496,8 @@ function drawAudioInfo(){
   const now=performance.now(),age=lastAudioAt?now-lastAudioAt:null,recent=age!==null&&age<3000;
   const stats=playStats||{},iosReady=!isAppleMobile()||held||pttPrepared||(iosWarmup&&!iosWarmup.paused),
     contextRunning=context?.state==='running'&&iosReady,socketOpen=audioWS?.readyState===1,
-    playedMs=playbackProgressMs(),underruns=Number(stats.underruns)||0;
+    playedMs=playbackProgressMs(),underruns=isAppleMobile()?iosUnderruns:(Number(stats.underruns)||0),
+    iosBuffered=isAppleMobile()&&context?.state==='running'&&rxPlayAt>0?Math.max(0,Math.round((rxPlayAt-context.currentTime)*1000)):0;
   const level=recent?Number(stats.levelPercent)||0:0;
   let badge='接收准备中',kind='plain',detail='接收音频将在连接后自动开启';
   if(listening){
@@ -3487,7 +3517,7 @@ function drawAudioInfo(){
     }else{badge='等待声音';kind='warn';detail='音频已连接，还没有收到电台音频';}
   }
   if(webRtt!==null)detail+=' · 网页往返 '+webRtt+' ms';
-  if(listening&&isAppleMobile())detail+=' · 直推播放';
+  if(listening&&isAppleMobile())detail+=' · 直推播放'+(audioPackets&&iosBuffered?' · 缓冲 '+iosBuffered+' ms':'');
   else if(listening&&stats.ms)detail+=' · 缓冲 '+stats.ms+' ms';
   if(listening&&!isAppleMobile()&&stats.skippedMs)detail+=' · 跳过 '+stats.skippedMs+' ms';
   if(audioDeliveryError)detail+=' · '+audioDeliveryError;
@@ -3569,7 +3599,7 @@ function restoreAudioAfterBackground(){
 }
 function connectAudio(resetStats=true){
   stopAudio();if(!listening||!node)return;
-  if(resetStats){audioPackets=0;lastAudioAt=0;playStats=null;playStatsAt=0;audioDeliveryError='';iosPlayedMs=0;audioCloseInfo='';audioOpenCount=0;stopDirectPlayback();}
+  if(resetStats){audioPackets=0;lastAudioAt=0;playStats=null;playStatsAt=0;audioDeliveryError='';iosPlayedMs=0;iosUnderruns=0;audioCloseInfo='';audioOpenCount=0;stopDirectPlayback();}
   node.port.postMessage({type:'listen',active:true});
   const socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/audio?format='+encodeURIComponent($('audioquality').value));
   audioWS=socket;socket.binaryType='arraybuffer';
@@ -3592,7 +3622,7 @@ function connectAudio(resetStats=true){
         if(typeof feedSstvAudio==='function')feedSstvAudio(payload);}
       catch(error){audioDeliveryError='播放线程未接收音频：'+(error.message||String(error));}
       if(isAppleMobile())scheduleDirectRx(payload);
-      drawAudioInfo();
+      queueAudioInfo();
       return;
     }
     if(typeof payload!=='string')return;
