@@ -693,21 +693,69 @@ select,.input,textarea{border-radius:13px;border-color:var(--separator);backgrou
 #channelRegionFilter{padding:20px 8px;min-height:66px;font-size:12px}
 #channelsSection .tune-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px!important}
 #channelsSection .tune-row button{min-width:0;width:100%}
-.sstv-tx-block{margin-top:16px;padding-top:14px;border-top:1px solid var(--separator)}
-.sstv-tx-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-.sstv-tx-head strong{font-size:14px}
-.sstv-inline{display:grid;grid-template-columns:88px minmax(0,1fr);grid-template-rows:auto auto;gap:8px 10px;align-items:start}
-.sstv-thumb{grid-row:1/3;aspect-ratio:4/3;border:1px dashed var(--separator);border-radius:12px;background:var(--surface-2);
-  display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;text-align:center}
-.sstv-thumb img{width:100%;height:100%;object-fit:cover}
-.sstv-thumb-empty{font-size:10px;line-height:1.3;color:var(--secondary);padding:4px}
-.sstv-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:6px 8px;align-items:center;min-width:0}
-.sstv-stop{grid-column:1/-1;height:30px;font-size:11px;font-weight:650;border-radius:10px;
-  border:1px solid rgba(215,0,21,.45);background:rgba(215,0,21,.08);color:#d70015}
-.sstv-stop:disabled{border-color:var(--separator);background:var(--surface-2);color:var(--tertiary)}
-.sstv-controls select{min-width:0;font-size:11px;padding:0 8px;height:40px}
-#sstvSend{font-size:12px;min-width:84px;padding:0 10px;height:40px}
-.sstv-hint{margin:0;font-size:10px;line-height:1.35;color:var(--tertiary)}
+/* ==== SSTV：仿微信聊天界面（接收=左侧对方气泡，发射=右侧自己气泡） ==== */
+.sstv-rx-card{padding:0;overflow:hidden;border-radius:20px}
+.sstv-chat{display:flex;flex-direction:column;min-width:0;background:var(--wx-chat-bg);color:var(--label)}
+.sstv-chat-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:8px 12px 8px 14px;
+  background:var(--wx-head-bg);box-shadow:0 .5px 0 var(--separator);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.sstv-chat-id{display:flex;align-items:center;gap:9px;min-width:0}
+.sstv-chat-logo{width:30px;height:30px;flex:0 0 auto;display:grid;place-items:center;border-radius:9px;
+  background:linear-gradient(150deg,#1a8cff,#64d2ff);color:#fff;font-size:8.5px;font-weight:800;letter-spacing:.02em;
+  box-shadow:0 5px 12px -6px rgba(0,122,255,.6)}
+.sstv-chat-id strong{display:block;font-size:14.5px;line-height:1.2;letter-spacing:-.01em}
+.sstv-chat-id small{display:block;margin-top:1px;color:var(--tertiary);font-size:10px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sstv-chat-clear{flex:0 0 auto;min-height:30px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--tint);
+  font-family:inherit;font-size:13px;font-weight:650;cursor:pointer;box-shadow:none}
+.sstv-chat-clear:hover{background:var(--surface-2)}
+.sstv-chat-log{display:flex;flex-direction:column;gap:14px;min-height:320px;max-height:540px;overflow-y:auto;overflow-x:hidden;
+  padding:12px 12px 16px;overscroll-behavior:contain}
+.sstv-chat-log:focus-visible{outline:2px solid rgba(0,122,255,.28);outline-offset:-2px}
+.sstv-chat-tip{align-self:center;max-width:94%;padding:3px 10px;border-radius:6px;background:rgba(118,118,128,.16);
+  color:var(--secondary);font-size:10.5px;line-height:1.5;text-align:center}
+.sstv-msg{display:flex;align-items:flex-start;gap:9px;min-width:0}
+.sstv-msg.out{flex-direction:row-reverse}
+.sstv-msg[hidden]{display:none}
+.sstv-ava{width:38px;height:38px;flex:0 0 auto;display:grid;place-items:center;border-radius:6px;color:#fff;
+  font-size:12px;font-weight:750;line-height:1;user-select:none}
+.sstv-ava.rx{background:linear-gradient(150deg,#3a3a3c,#636366)}
+.sstv-ava.me{background:linear-gradient(150deg,#0a84ff,#64d2ff)}
+.sstv-ava svg{width:21px;height:21px;display:block}
+.sstv-msg-body{display:flex;flex-direction:column;gap:5px;min-width:0;max-width:calc(100% - 57px)}
+.sstv-msg.out .sstv-msg-body{align-items:flex-end}
+.sstv-bubble{position:relative;max-width:100%;padding:4px;border-radius:6px;background:var(--wx-bubble);box-shadow:0 1px 2px rgba(0,0,0,.07)}
+.sstv-bubble::before{content:"";position:absolute;top:12px;left:-4px;width:9px;height:9px;background:var(--wx-bubble);transform:rotate(45deg);border-radius:2px}
+.sstv-msg.out .sstv-bubble{background:var(--wx-bubble-self)}
+.sstv-msg.out .sstv-bubble::before{left:auto;right:-4px;background:var(--wx-bubble-self)}
+.sstv-frame{position:relative;width:min(300px,58vw);aspect-ratio:4/3;overflow:hidden;border-radius:4px;background:#000}
+.sstv-frame img,.sstv-frame canvas{display:block;width:100%;height:100%;object-fit:cover}
+.sstv-frame-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;
+  padding:12px;background:linear-gradient(160deg,#3a3a3c,#242426);color:rgba(255,255,255,.62);text-align:center;font-size:10.5px;line-height:1.45}
+.sstv-frame-empty[hidden]{display:none}
+.sstv-frame-empty svg{width:42px;height:42px;opacity:.6}
+.sstv-frame-empty strong{font-size:12.5px;color:rgba(255,255,255,.92)}
+.sstv-msg-note{margin:0;max-width:100%;color:var(--tertiary);font-size:10.5px;line-height:1.45;word-break:break-word}
+.sstv-tx-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  background:rgba(0,0,0,.5);color:#fff;font-size:11.5px;font-weight:650;letter-spacing:.02em;text-align:center;padding:8px}
+.sstv-tx-overlay[hidden]{display:none}
+.sstv-spinner{width:22px;height:22px;border:2.5px solid rgba(255,255,255,.32);border-top-color:#fff;border-radius:50%;animation:sstvSpin .8s linear infinite}
+@keyframes sstvSpin{to{transform:rotate(360deg)}}
+.sstv-composer{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--wx-head-bg);
+  box-shadow:0 -.5px 0 var(--separator);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.sstv-plus{width:36px;height:36px;flex:0 0 auto;display:grid;place-items:center;border-radius:50%;background:var(--surface-2);
+  color:var(--label);cursor:pointer;transition:background .15s ease,color .15s ease,transform .08s ease}
+.sstv-plus:hover{background:var(--surface-3)}
+.sstv-plus:active{transform:scale(.94)}
+.sstv-plus svg{width:20px;height:20px;display:block}
+.sstv-plus.has-image{background:var(--tint);color:#fff}
+.sstv-composer select{flex:1 1 110px;min-width:0;min-height:36px;height:36px;padding:0 8px;border-radius:10px;font-size:12px;font-family:inherit}
+.sstv-send{flex:0 0 auto;min-height:36px;padding:0 16px;border:0;border-radius:8px;background:var(--wx-bubble-self);color:var(--wx-self-text);
+  font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;box-shadow:none;transition:filter .15s ease,transform .08s ease}
+.sstv-send:hover:not(:disabled){filter:brightness(1.04)}
+.sstv-send:disabled{opacity:.6;cursor:default}
+.sstv-stop{flex:0 0 auto;min-height:36px;padding:0 12px;border:1px solid rgba(215,0,21,.45);border-radius:10px;
+  background:rgba(215,0,21,.08);color:#d70015;font-family:inherit;font-size:12px;font-weight:650;cursor:pointer}
+.sstv-stop[disabled]{display:none}
+.sstv-hint{margin:0;padding:0 12px 9px;background:var(--wx-head-bg);font-size:10.5px;line-height:1.45;color:var(--tertiary)}
 select:focus,.input:focus{outline:0;border-color:rgba(0,122,255,.5);box-shadow:0 0 0 4px rgba(0,122,255,.12)}
 .audio-controls{gap:14px}
 .audio-diagnostics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -1488,18 +1536,19 @@ dialog.audit-dialog{width:min(640px,calc(100% - 24px));max-width:none;max-height
   html[data-mob="1"] .monitor-event strong{font-size:12.5px}
   html[data-mob="1"] .monitor-event p{font-size:11.5px}
   html[data-mob="1"] .monitor-event-meta{font-size:10.5px}
-  html[data-mob="1"] .sstv-rx-card{padding:16px}
-  html[data-mob="1"] #sstvRxClear{min-height:32px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:var(--tint);font-size:14px;font-weight:600;box-shadow:none}
-  html[data-mob="1"] .sstv-canvas{display:block;width:100%;height:auto;aspect-ratio:4/3;border:1px solid var(--separator);border-radius:14px;background:var(--surface-2)}
-  html[data-mob="1"] .sstv-tx-block{margin-top:14px;padding-top:12px}
-  html[data-mob="1"] .sstv-inline{grid-template-columns:76px minmax(0,1fr);gap:8px 10px}
-  html[data-mob="1"] .sstv-thumb{border-radius:14px;background:var(--surface-2);border:1.5px dashed var(--separator)}
-  html[data-mob="1"] .sstv-thumb-empty{font-size:11px;padding:6px}
-  html[data-mob="1"] .sstv-controls{grid-template-columns:minmax(0,1fr) auto;gap:8px}
-  html[data-mob="1"] .sstv-controls select{height:38px;border-radius:11px;font-size:12.5px;padding:0 8px}
-  html[data-mob="1"] #sstvSend{height:38px;min-width:86px;border-radius:11px;font-size:13px}
-  html[data-mob="1"] .sstv-stop{height:36px;border-radius:11px;font-size:12.5px}
-  html[data-mob="1"] .sstv-hint{grid-column:2;font-size:11px;line-height:1.4}
+  html[data-mob="1"] .sstv-rx-card{padding:0;border-radius:18px}
+  html[data-mob="1"] .sstv-chat-bar{min-height:44px;padding:6px 10px 6px 12px}
+  html[data-mob="1"] .sstv-chat-clear{min-height:32px;padding:0 10px;font-size:14px}
+  html[data-mob="1"] .sstv-chat-log{max-height:calc(100dvh - 250px - env(safe-area-inset-top));min-height:260px;padding:12px 10px 14px;gap:12px}
+  html[data-mob="1"] .sstv-frame{width:min(236px,60vw)}
+  html[data-mob="1"] .sstv-ava{width:34px;height:34px;font-size:11px}
+  html[data-mob="1"] .sstv-msg-body{max-width:calc(100% - 52px)}
+  html[data-mob="1"] .sstv-composer{padding:7px 8px;gap:7px}
+  html[data-mob="1"] .sstv-plus{width:34px;height:34px}
+  html[data-mob="1"] .sstv-composer select{height:34px;min-height:34px;border-radius:10px;font-size:12px;padding:0 6px}
+  html[data-mob="1"] .sstv-send{min-height:34px;padding:0 14px;border-radius:9px;font-size:13px}
+  html[data-mob="1"] .sstv-stop{min-height:34px;border-radius:9px;font-size:12px}
+  html[data-mob="1"] .sstv-hint{padding:0 10px 8px;font-size:10.5px;line-height:1.4}
   /* 设置首页 & 详情 */
   html[data-mob="1"] #panel-status .section-heading{display:block;margin:0;padding:2px 6px 0}
   html[data-mob="1"] #panel-status .section-heading h2{display:none}
@@ -1582,8 +1631,6 @@ dialog.audit-dialog{width:min(640px,calc(100% - 24px));max-width:none;max-height
   html[data-mob="1"] .live-channel-actions select{padding:4px 6px}
   html[data-mob="1"] .live-channel-actions{grid-template-columns:64px minmax(0,1fr)}
   html[data-mob="1"] .volume-row input[type=range],html[data-mob="1"] .live-meter-row.squelch-row input[type=range]{height:26px;min-height:26px}
-  html[data-mob="1"] .sstv-thumb-empty{font-size:11px;white-space:nowrap;padding:4px}
-  html[data-mob="1"] .sstv-canvas{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aeaeb2' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='3'/%3E%3Ccircle cx='8.5' cy='10' r='1.6'/%3E%3Cpath d='M4 17l5-4 4 3 3-2 4 3'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:44px 44px}
   html[data-mob="1"] .mob-set-nav{box-shadow:0 .5px 0 var(--separator);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
   html[data-mob="1"] .perm-chip+.perm-chip{box-shadow:inset 0 .5px 0 var(--separator)}
   html[data-mob="1"] #micTestCard .card-head>div{display:none}
@@ -2065,32 +2112,66 @@ dialog.audit-dialog{width:min(640px,calc(100% - 24px));max-width:none;max-height
         </div>
   </article>
   <article class="card sstv-rx-card" id="sstvRxCard">
-        <div class="card-head">
-          <div><div class="card-kicker">SSTV RX</div><h2 class="card-title">SSTV 接收</h2></div>
-          <button class="secondary" id="sstvRxClear" type="button">清空</button>
-        </div>
-        <canvas class="sstv-canvas" id="sstvCanvas" width="320" height="240"></canvas>
-        <p class="message" id="sstvRxHint">监听接收音频中的 SSTV 信号，检测到 VIS 头后自动按模式解码并显示。</p>
-        <div class="sstv-tx-block" id="sstvTxBlock">
-          <div class="sstv-tx-head"><strong>SSTV 发射</strong><span class="fine">Robot36 / Martin / Scottie · 最长约 2 分钟</span></div>
-          <div class="sstv-inline" id="sstvInline">
-            <input type="file" id="sstvFile" accept="image/*" hidden>
-            <label class="sstv-thumb" for="sstvFile" id="sstvThumb">
-              <span class="sstv-thumb-empty">＋ 选择图片</span>
-            </label>
-            <div class="sstv-controls">
-              <select id="sstvMode" aria-label="SSTV 模式">
-                <option value="robot36">Robot36 · 36s</option>
-                <option value="martinM1">Martin M1 · 114s</option>
-                <option value="martinM2">Martin M2 · 58s</option>
-                <option value="scottie1">Scottie 1 · 110s</option>
-                <option value="scottie2">Scottie 2 · 71s</option>
-              </select>
-              <button class="secondary ptt-send" id="sstvSend" type="button">发射图像</button>
-              <button class="sstv-stop" id="sstvStop" type="button" disabled>停止发射</button>
+        <div class="sstv-chat">
+          <div class="sstv-chat-bar">
+            <div class="sstv-chat-id">
+              <span class="sstv-chat-logo" aria-hidden="true">SSTV</span>
+              <div><strong>SSTV 图像会话</strong><small>Robot36 · Martin M1/M2 · Scottie 1/2 · 收在左 · 发在右</small></div>
             </div>
-            <p class="sstv-hint" id="sstvHint">选图后按所选模式生成 SSTV 音频；发射期间请保持页面在前台。</p>
+            <button class="sstv-chat-clear" id="sstvRxClear" type="button">清空</button>
           </div>
+          <div class="sstv-chat-log" id="sstvChatLog" role="log" aria-live="polite" aria-label="SSTV 收发记录" tabindex="0">
+            <div class="sstv-chat-tip">收到的图像显示在左侧，发出的图像显示在右侧；点下方 ＋ 选图发送</div>
+            <div class="sstv-msg in" id="sstvRxMsg">
+              <span class="sstv-ava rx" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg></span>
+              <div class="sstv-msg-body">
+                <div class="sstv-bubble">
+                  <div class="sstv-frame" id="sstvRxFrame">
+                    <canvas class="sstv-canvas" id="sstvCanvas" width="320" height="240"></canvas>
+                    <div class="sstv-frame-empty" id="sstvRxEmpty">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg>
+                      <strong>等待接收图像</strong>
+                      <small>保持接收守候，检测到 VIS 头后自动解码显示在这里</small>
+                    </div>
+                  </div>
+                </div>
+                <p class="sstv-msg-note" id="sstvRxHint">监听接收音频中的 SSTV 信号，检测到 VIS 头后自动按模式解码并显示。</p>
+              </div>
+            </div>
+            <div id="sstvTxBlock" hidden>
+              <div class="sstv-msg out" id="sstvTxRow">
+                <span class="sstv-ava me" aria-hidden="true">我</span>
+                <div class="sstv-msg-body">
+                  <div class="sstv-bubble" id="sstvTxBubble">
+                    <div class="sstv-frame">
+                      <img id="sstvTxPreview" alt="待发送的 SSTV 图像">
+                      <div class="sstv-tx-overlay" id="sstvTxOverlay" hidden>
+                        <span class="sstv-spinner" aria-hidden="true"></span>
+                        <b id="sstvTxOverlayText">发送中…</b>
+                      </div>
+                    </div>
+                  </div>
+                  <p class="sstv-msg-note" id="sstvTxNote"></p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="sstv-composer" id="sstvInline">
+            <input type="file" id="sstvFile" accept="image/*" hidden>
+            <label class="sstv-plus" for="sstvFile" id="sstvThumb" title="选择图片" aria-label="选择要发送的图片">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            </label>
+            <select id="sstvMode" aria-label="SSTV 模式">
+              <option value="robot36">Robot36 · 36s</option>
+              <option value="martinM1">Martin M1 · 114s</option>
+              <option value="martinM2">Martin M2 · 58s</option>
+              <option value="scottie1">Scottie 1 · 110s</option>
+              <option value="scottie2">Scottie 2 · 71s</option>
+            </select>
+            <button class="sstv-send" id="sstvSend" type="button">发送</button>
+            <button class="sstv-stop" id="sstvStop" type="button" disabled>停止发射</button>
+          </div>
+          <p class="sstv-hint" id="sstvHint">选图后按所选模式生成 SSTV 音频；发射期间请保持页面在前台。</p>
         </div>
       </article>
   </section>
@@ -2957,7 +3038,54 @@ const SSTV_MODES={
   scottie1:{vis:60,width:320,height:256,fmt:'gbr',lineMs:428.22,scanMs:138.24,syncMs:9,sepMs:1.5},
   scottie2:{vis:56,width:320,height:256,fmt:'gbr',lineMs:277.69,scanMs:88.064,syncMs:9,sepMs:1.5}
 };
-const sstvState={image:null,name:''};
+const sstvState={image:null,name:'',mode:'',sent:false,sending:false};
+/* ==== SSTV 会话气泡：左侧收到 / 右侧发出 ==== */
+function sstvClock(){const d=new Date();return [d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':');}
+function sstvModeText(mode){
+  const sel=$('sstvMode'),opt=sel&&[...sel.options].find(o=>o.value===mode);
+  return opt?opt.textContent:String(mode||'SSTV');
+}
+function sstvLogEl(){return $('sstvChatLog');}
+function sstvScrollBottom(){const log=sstvLogEl();if(log)log.scrollTop=log.scrollHeight;}
+function sstvStripIds(node){node.removeAttribute('id');node.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));return node;}
+function sstvFreezeTx(){
+  const block=$('sstvTxBlock'),row=$('sstvTxRow');
+  if(!block||!row||block.hidden||!sstvState.image)return;
+  const clone=sstvStripIds(row.cloneNode(true));
+  clone.classList.add('sstv-archived');
+  const overlay=clone.querySelector('.sstv-tx-overlay');if(overlay)overlay.remove();
+  const note=clone.querySelector('.sstv-msg-note');
+  if(note&&!sstvState.sent)note.textContent=sstvModeText(sstvState.mode)+' · 未发送';
+  block.parentNode.insertBefore(clone,block);
+}
+function sstvArchiveRx(){
+  const canvas=$('sstvCanvas'),row=$('sstvRxMsg');
+  if(!canvas||!row||!sstvRx.hasImage)return;
+  let src='';try{src=canvas.toDataURL('image/jpeg',.86);}catch(error){return;}
+  const clone=sstvStripIds(row.cloneNode(true));
+  clone.classList.add('sstv-archived');
+  const frame=clone.querySelector('.sstv-frame');
+  const img=document.createElement('img');img.alt='收到的 SSTV 图像';img.src=src;
+  if(frame)frame.replaceChildren(img);
+  const note=clone.querySelector('.sstv-msg-note');
+  if(note)note.textContent=sstvModeText(sstvRx.lastMode)+' · '+canvas.width+'×'+canvas.height+' · '+(sstvRx.lastAt||sstvClock());
+  row.parentNode.insertBefore(clone,row);
+  sstvRx.hasImage=false;
+}
+function sstvSetTxState(state,detail){
+  const overlay=$('sstvTxOverlay'),overlayText=$('sstvTxOverlayText'),note=$('sstvTxNote'),bubble=$('sstvTxBubble');
+  const labels={draft:'待发送',encoding:'编码中…',sending:'发送中…',sent:'已发送',stopped:'已停止',failed:'发送失败'};
+  if(bubble){
+    bubble.classList.toggle('is-sending',state==='sending'||state==='encoding');
+    bubble.classList.toggle('is-sent',state==='sent');
+    bubble.classList.toggle('is-failed',state==='failed');
+  }
+  if(overlay)overlay.hidden=!(state==='sending'||state==='encoding');
+  if(overlayText)overlayText.textContent=state==='encoding'?'编码中…':(detail||'发送中…');
+  const text=detail||labels[state]||'';
+  const stamped=state==='sent'||state==='stopped'||state==='failed';
+  if(note)note.textContent=sstvModeText(sstvState.mode||$('sstvMode').value)+' · '+text+(stamped?' · '+sstvClock():'');
+}
 function sstvPrepareImage(file,mode){
   const spec=SSTV_MODES[mode];
   const canvas=document.createElement('canvas');canvas.width=spec.width;canvas.height=spec.height;
@@ -3040,14 +3168,16 @@ function sstvEncodeAudio(mode,imageData){
   return bytes;
 }
 function sstvSetSending(sending){
-  const sendButton=$('sstvSend'),stopButton=$('sstvStop');
-  if(sendButton){sendButton.disabled=sending;sendButton.textContent=sending?'发送中…':'发射图像';}
+  const sendButton=$('sstvSend'),stopButton=$('sstvStop'),modeSelect=$('sstvMode');
+  if(sendButton){sendButton.disabled=sending;sendButton.textContent=sending?'发送中…':'发送';}
   if(stopButton)stopButton.disabled=!sending;
+  if(modeSelect)modeSelect.disabled=sending;
 }
 function stopSstvTransmit(reason){
   if(!sstvTxTimer)return false;
   clearInterval(sstvTxTimer);sstvTxTimer=null;
   try{send({type:'ptt_stop'});}catch(error){}
+  if(sstvState.sending){sstvState.sending=false;sstvSetTxState('stopped');}
   sstvSetSending(false);
   message(reason||'已停止 SSTV 发射。');
   return true;
@@ -3062,6 +3192,7 @@ async function transmitSstv(){
   const mode=$('sstvMode').value;
   const sendButton=$('sstvSend');
   sendButton.disabled=true;sendButton.textContent='编码中…';
+  sstvSetTxState('encoding');
   try{
     const bytes=sstvEncodeAudio(mode,sstvState.image);
     const seconds=bytes.length/2/32000;
@@ -3072,14 +3203,19 @@ async function transmitSstv(){
       throw Error('电台没有及时进入发射状态，SSTV 未发送');
     }
     let offset=0;
+    sstvState.sending=true;
     sstvSetSending(true);
+    sstvSetTxState('sending','发送中… 约 '+Math.round(seconds)+' 秒');
+    sstvScrollBottom();
     message('正在发送 SSTV，约 '+Math.round(seconds)+' 秒；可点「停止发射」随时中止。');
     sstvTxTimer=setInterval(()=>{
       try{
         if(offset>=bytes.byteLength){
           clearInterval(sstvTxTimer);sstvTxTimer=null;
           try{send({type:'ptt_stop'});}catch(error){}
+          sstvState.sending=false;sstvState.sent=true;
           sstvSetSending(false);
+          sstvSetTxState('sent');
           message('SSTV 发送完成（'+Math.round(seconds)+' 秒）。');return;
         }
         ws.send(bytes.slice(offset,Math.min(offset+1280,bytes.byteLength)));
@@ -3087,20 +3223,26 @@ async function transmitSstv(){
       }catch(error){
         clearInterval(sstvTxTimer);sstvTxTimer=null;
         try{send({type:'ptt_stop'});}catch(inner){}
+        sstvState.sending=false;
         sstvSetSending(false);
+        sstvSetTxState('failed');
         message('SSTV 发送中断：'+error.message,true);
       }
     },20);
   }catch(error){
     if(sstvTxTimer){clearInterval(sstvTxTimer);sstvTxTimer=null;}
+    const wasSending=sstvState.sending;
+    sstvState.sending=false;
     message('SSTV 发送失败：'+error.message,true);
     sstvSetSending(false);
+    if(wasSending||sstvState.image)sstvSetTxState('failed');
   }
 }
-const sstvRx={samples:0,rate:16000,state:'idle',buffer:[],mode:null,visStart:0,leaderMs:0,prev:0,lastRise:0};
-function sstvRxReset(){
+const sstvRx={samples:0,rate:16000,state:'idle',buffer:[],mode:null,visStart:0,leaderMs:0,prev:0,lastRise:0,hasImage:false,lastMode:null,lastAt:''};
+function sstvRxReset(keepHint){
   sstvRx.state='idle';sstvRx.buffer=[];sstvRx.mode=null;sstvRx.samples=0;
   sstvRx.visStart=0;sstvRx.leaderMs=0;sstvRx.prev=0;sstvRx.lastRise=0;
+  if(keepHint)return;
   const hint=$('sstvRxHint');
   if(hint)hint.textContent='监听接收音频中的 SSTV 信号，检测到 VIS 头后自动按模式解码并显示。';
 }
@@ -3118,6 +3260,7 @@ function sstvVisMode(code){
 function sstvDecodeBuffer(samples,rate,modeKey,visEnd){
   const spec=SSTV_MODES[modeKey],canvas=$('sstvCanvas');
   if(!canvas||!samples.length)return;
+  sstvArchiveRx();
   canvas.width=spec.width;canvas.height=spec.height;
   const ctx=canvas.getContext('2d');
   const image=ctx.createImageData(spec.width,spec.height);
@@ -3204,8 +3347,13 @@ function sstvDecodeBuffer(samples,rate,modeKey,visEnd){
     }
   }
   ctx.putImageData(image,0,0);
+  sstvRx.hasImage=true;sstvRx.lastMode=modeKey;sstvRx.lastAt=sstvClock();
+  const empty=$('sstvRxEmpty');if(empty)empty.hidden=true;
   const hint=$('sstvRxHint');
   if(hint)hint.textContent='SSTV 解码完成：'+modeKey+' · '+spec.width+'x'+spec.height;
+  const log=sstvLogEl(),row=$('sstvRxMsg');
+  if(log&&row&&log.lastElementChild!==row)log.appendChild(row);
+  sstvScrollBottom();
 }
 function sstvRxStep(sample,rate){
   const crossed=sstvRx.prev<=0&&sample>0;
@@ -3254,7 +3402,7 @@ function sstvRxStep(sample,rate){
       const samples=sstvRx.buffer;
       const start=sstvRx.decodeStart;
       sstvDecodeBuffer(samples,rate,sstvRx.mode,start);
-      sstvRxReset();
+      sstvRxReset(true);
     }
   }
 }
@@ -5757,32 +5905,61 @@ $('sstvFile').addEventListener('change',async event=>{
   if(!file)return;
   const mode=$('sstvMode').value;
   try{
-    sstvState.image=await sstvPrepareImage(file,mode);sstvState.name=file.name;
+    const image=await sstvPrepareImage(file,mode);
+    sstvFreezeTx();
+    sstvState.image=image;sstvState.name=file.name;sstvState.mode=mode;sstvState.sent=false;sstvState.sending=false;
     const spec=SSTV_MODES[mode];
     const preview=document.createElement('canvas');preview.width=spec.width;preview.height=spec.height;
-    preview.getContext('2d').putImageData(sstvState.image,0,0);
+    preview.getContext('2d').putImageData(image,0,0);
+    const previewImg=$('sstvTxPreview');
+    if(previewImg)previewImg.src=preview.toDataURL('image/jpeg',.82);
+    const block=$('sstvTxBlock');
+    if(block)block.hidden=false;
+    sstvSetTxState('draft');
+    const log=sstvLogEl();
+    if(log&&block&&log.lastElementChild!==block)log.appendChild(block);
     const thumb=$('sstvThumb');
-    if(thumb)thumb.innerHTML='<img alt="已选图片" src="'+preview.toDataURL('image/jpeg',.75)+'">';
+    if(thumb)thumb.classList.add('has-image');
     const hint=$('sstvHint');
-    if(hint)hint.textContent=file.name+' · '+spec.width+'x'+spec.height+' · 点击发射图像';
-    message('已加载图片 '+file.name+'（'+mode+'），可点击发射。');
+    if(hint)hint.textContent=file.name+' · '+spec.width+'x'+spec.height+' · 点击「发送」发射';
+    sstvScrollBottom();
+    message('已加载图片 '+file.name+'（'+mode+'），可点击发送。');
+    event.target.value='';
   }catch(error){message('图片加载失败：'+error.message,true);}
 });
 $('sstvMode').addEventListener('change',()=>{
   if(!sstvState.image)return;
-  sstvState.image=null;
+  sstvFreezeTx();
+  sstvState.image=null;sstvState.mode='';sstvState.sent=false;
+  const block=$('sstvTxBlock');
+  if(block)block.hidden=true;
+  const previewImg=$('sstvTxPreview');
+  if(previewImg)previewImg.removeAttribute('src');
   const thumb=$('sstvThumb');
-  if(thumb)thumb.innerHTML='<span class="sstv-thumb-empty">＋ 选择图片</span>';
+  if(thumb)thumb.classList.remove('has-image');
   const hint=$('sstvHint');
   if(hint)hint.textContent='已切换模式，请重新选图以匹配新分辨率。';
 });
 $('sstvSend').onclick=()=>transmitSstv();
 $('sstvStop').onclick=()=>{if(!stopSstvTransmit('已停止 SSTV 发射。'))message('当前没有正在发送的 SSTV。',true);};
 $('sstvRxClear').onclick=()=>{
+  const log=sstvLogEl();
+  if(log)log.querySelectorAll('.sstv-archived').forEach(node=>node.remove());
   sstvRxReset();
+  sstvRx.hasImage=false;sstvRx.lastMode=null;sstvRx.lastAt='';
   const canvas=$('sstvCanvas');
-  if(!canvas)return;
-  canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
+  if(canvas)canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
+  const empty=$('sstvRxEmpty');
+  if(empty)empty.hidden=false;
+  if(!sstvState.sending){
+    sstvState.image=null;sstvState.mode='';sstvState.name='';sstvState.sent=false;
+    const block=$('sstvTxBlock');
+    if(block)block.hidden=true;
+    const previewImg=$('sstvTxPreview');
+    if(previewImg)previewImg.removeAttribute('src');
+    const thumb=$('sstvThumb');
+    if(thumb)thumb.classList.remove('has-image');
+  }
 };
 $('igateSave').addEventListener('click',()=>{
   const changes={
