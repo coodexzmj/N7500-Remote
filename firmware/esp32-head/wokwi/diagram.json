@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "author": "N7500 Head M1",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-ili9341", "id": "lcd", "top": -220, "left": 350, "attrs": {} },
+    { "type": "wokwi-ky-040", "id": "enc", "top": 40, "left": 360, "attrs": {} },
+    { "type": "wokwi-pushbutton", "id": "btn_ab", "top": -160, "left": 580, "attrs": { "color": "green", "label": "A/B" } },
+    { "type": "wokwi-pushbutton", "id": "btn_vfo", "top": -110, "left": 580, "attrs": { "color": "blue", "label": "VFO/MR" } },
+    { "type": "wokwi-pushbutton", "id": "btn_low", "top": -60, "left": 580, "attrs": { "color": "yellow", "label": "LOW" } },
+    { "type": "wokwi-pushbutton", "id": "btn_dw", "top": -10, "left": 580, "attrs": { "color": "purple", "label": "DW" } },
+    { "type": "wokwi-pushbutton", "id": "btn_lock", "top": 40, "left": 580, "attrs": { "color": "orange", "label": "LOCK" } },
+    { "type": "wokwi-pushbutton", "id": "btn_mute", "top": 90, "left": 580, "attrs": { "color": "gray", "label": "MUTE" } },
+    { "type": "wokwi-pushbutton", "id": "btn_ptt", "top": 160, "left": 580, "attrs": { "color": "red", "label": "PTT" } }
+  ],
+  "connections": [
+    ["esp:3V3", "lcd:VCC", "red", []],
+    ["esp:GND.1", "lcd:GND", "black", []],
+    ["esp:5", "lcd:CS", "orange", []],
+    ["esp:16", "lcd:D/C", "purple", []],
+    ["esp:17", "lcd:RST", "gray", []],
+    ["esp:23", "lcd:MOSI", "blue", []],
+    ["esp:18", "lcd:SCK", "yellow", []],
+    ["esp:4", "lcd:LED", "red", []],
+
+    ["esp:3V3", "enc:VCC", "red", []],
+    ["esp:GND.1", "enc:GND", "black", []],
+    ["esp:32", "enc:CLK", "green", []],
+    ["esp:33", "enc:DT", "blue", []],
+    ["esp:25", "enc:SW", "purple", []],
+
+    ["esp:26", "btn_ab:1.l", "green", []],
+    ["esp:GND.1", "btn_ab:2.l", "black", []],
+    ["esp:27", "btn_vfo:1.l", "green", []],
+    ["esp:GND.1", "btn_vfo:2.l", "black", []],
+    ["esp:14", "btn_low:1.l", "green", []],
+    ["esp:GND.1", "btn_low:2.l", "black", []],
+    ["esp:12", "btn_dw:1.l", "green", []],
+    ["esp:GND.1", "btn_dw:2.l", "black", []],
+    ["esp:13", "btn_lock:1.l", "green", []],
+    ["esp:GND.1", "btn_lock:2.l", "black", []],
+    ["esp:22", "btn_mute:1.l", "green", []],
+    ["esp:GND.1", "btn_mute:2.l", "black", []],
+    ["esp:19", "btn_ptt:1.l", "red", []],
+    ["esp:GND.1", "btn_ptt:2.l", "black", []]
+  ],
+  "dependencies": {}
+}

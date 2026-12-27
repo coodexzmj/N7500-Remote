@@ -1,0 +1,6 @@
+# Wokwi 仿真依赖（与真实固件 platformio.ini 对齐）
+Adafruit GFX Library@1.11.11
+Adafruit ILI9341@1.6.1
+Adafruit BusIO@1.17.0
+ArduinoJson@7.2.1
+WebSockets@2.6.1

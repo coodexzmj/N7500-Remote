@@ -44,9 +44,12 @@ KEY_HOLE_D = 6.8
 SPK_CX, SPK_CY = 137.0, 24.0
 SPK_HOLE_D = 1.8
 
-# --- 手咪线孔（顶面） / USB 开口（底面） ---
-MIC_X = 150.0
-MIC_HOLE_D = 4.2
+# --- RJ-45 8P8C 手咪母座开孔（顶面） / USB 开口（底面） ---
+# HM-75 有线手咪水晶头直插，不剪线；开孔按常见 8P8C 直角母座 ~16.0×13.6mm 留余量
+# 实物到手后按母座 datasheet 微调 RJ45_W / RJ45_H
+RJ45_X = 145.0
+RJ45_W, RJ45_H = 16.4, 14.0
+RJ45_Z = BACK_D * 0.45
 USB_X0, USB_X1 = 21.0, 35.0
 USB_Z0, USB_Z1 = 5.5, 12.5
 
@@ -148,11 +151,13 @@ def build_back():
     for cx, cy in ESP_BOSS:
         s = s + cyl(cx, cy, ESP_BOSS_D / 2, T, T + ESP_BOSS_H)
 
-    # 顶壁手咪孔（沿 Y 方向贯穿顶壁）
-    mic = m3.Manifold.cylinder(T + 4.0, MIC_HOLE_D / 2, MIC_HOLE_D / 2, 32).rotate((90, 0, 0))
-    bb = mic.bounding_box()
-    mic = mic.translate((MIC_X - (bb[0] + bb[3]) / 2, H - T / 2 - (bb[1] + bb[4]) / 2, BACK_D * 0.45))
-    cut = cut + mic
+    # 顶壁 RJ-45 母座方孔（截面在 XZ 平面，沿 Y 贯穿顶壁）
+    rj = prism(rr_pts(RJ45_X - RJ45_W / 2, RJ45_Z - RJ45_H / 2,
+                      RJ45_X + RJ45_W / 2, RJ45_Z + RJ45_H / 2, 0.8),
+               -1, T + 1).rotate((90, 0, 0))
+    bb = rj.bounding_box()
+    rj = rj.translate((0.0, H - T / 2 - (bb[1] + bb[4]) / 2, 0.0))
+    cut = cut + rj
 
     # 底壁 USB 开口
     usb = rbox(USB_X0, -1, USB_X1, T + 1, 1.0, USB_Z0, USB_Z1)

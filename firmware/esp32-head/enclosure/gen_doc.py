@@ -43,7 +43,7 @@ BODY = """
 <div class="preview"><img src="data:image/png;base64,{preview_back}" alt="back"></div>
 <p class="cap">背面：6 条散热槽（112–160mm 区域），后壳四角长螺丝柱穿过前壳内腔顶到前壳内壁。</p>
 <div class="preview"><img src="data:image/png;base64,{preview_open}" alt="open"></div>
-<p class="cap">分件（左：前壳内腔，中：后壳，右：旋钮帽）：后壳底壁 USB 开口（21–35mm）、顶壁手咪出线孔 Ø4.2、ESP32 四个托柱、四角螺丝柱。</p>
+<p class="cap">分件（左：前壳内腔，中：后壳，右：旋钮帽）：后壳底壁 USB 开口（21–35mm）、顶壁 RJ-45 8P8C 手咪母座方孔（16.4×14.0）、ESP32 四个托柱、四角螺丝柱。</p>
 
 <h2>尺寸与接口</h2>
 <table>
@@ -55,13 +55,13 @@ BODY = """
 <tr><td>按键孔</td><td>Ø6.8 × 6，列 x=46/70/94，行 y=30/13</td><td>适配 6×6 轻触 + 6mm 圆帽</td></tr>
 <tr><td>扬声器格栅</td><td>13 × Ø1.8，中心 (137, 24)</td><td>M2 外放用，暂未装也不影响</td></tr>
 <tr><td>USB 开口</td><td>14 × 7 mm，底壁 x 21–35，z 5.5–12.5</td><td>对应 ESP32 开发板竖放、USB 朝底</td></tr>
-<tr><td>手咪出线孔</td><td>Ø4.2，顶壁 x=150</td><td>手咪线从顶面右侧引出</td></tr>
+<tr><td>RJ-45 手咪母座开孔</td><td>16.4 × 14.0 mm，顶壁 x=145，z 2.45–16.45</td><td>直角/卧式 8P8C 母座，热熔胶固定；HM-75 水晶头直插不剪线，内部预留 ~20mm 插入深度（8V 升压模块可放右侧 x 120–140 / y 70–85 空位）</td></tr>
 <tr><td>固定</td><td>M3×12 自攻 ×4，四角内缩 7mm</td><td>前壳 Ø3.3 过孔 + Ø6.4 沉头 1.4；后壳长柱 Ø8、预钻 Ø2.7 深 10</td></tr>
 <tr><td>ESP32 托柱</td><td>4 × Ø6 高 5，位于 (18,12)(38,12)(18,50)(38,50)</td><td>板 53×28 竖放；用双面胶/扎带固定即可</td></tr>
-<tr><td>实体体积</td><td>前 42.2 / 后 65.3 / 旋钮 2.2 cm³</td><td>约 40–50 g 耗材</td></tr>
+<tr><td>实体体积</td><td>前 42.2 / 后 64.8 / 旋钮 2.2 cm³</td><td>约 40–50 g 耗材</td></tr>
 </table>
 
-<div class="warn"><b>屏幕模块方向：</b>沉台按“PCB 78×43、排针在短边”的常见 2.4" ST7789 模块设计；如你的模块排针位置或视窗偏置不同，改 <code>SCR_CX/SCR_CY</code> 和 <code>SCR_PCB_W/H</code> 后重新运行脚本。ESP32 托柱位置按 30-pin 开发板假设，实际请对比板子长度微调 <code>ESP_BOSS</code>。所有孔位都对应前面板接线图的器件位置。</div>
+<div class="warn"><b>尺寸核对：</b>RJ-45 开孔按常见 8P8C 直角母座 ~16.0×13.6mm 留余量，<b>买好母座后先量实物 datasheet</b>，不符则改 <code>RJ45_W / RJ45_H / RJ45_X</code> 重跑脚本。屏幕沉台按“PCB 78×43、排针在短边”的常见 2.4" ST7789 模块设计；如排针位置或视窗偏置不同，改 <code>SCR_CX/SCR_CY</code> 和 <code>SCR_PCB_W/H</code>。ESP32 托柱按 30-pin 开发板假设，实际请对比板子长度微调 <code>ESP_BOSS</code>。</div>
 
 <h2>打印与装配</h2>
 <div class="grid">
@@ -80,7 +80,8 @@ BODY = """
 <li>EC11 用 M7 螺母从前壳内侧锁紧，套上旋钮帽。</li>
 <li>6 个轻触按键焊在洞洞板条上，键帽从面板孔穿出，板条用热熔胶固定在面板背面。</li>
 <li>ESP32 开发板放在后壳四个托柱上，USB 口对准底壁开口；杜邦线按接线图连到屏幕/编码器/按键/PTT。</li>
-<li>手咪线从顶壁 Ø4.2 孔穿入，PTT 开关接 GPIO19，另一端接地。</li>
+<li>RJ-45 8P8C 母座装入后壳顶壁方孔，热熔胶固定；8 针全部引出到洞洞板/排针（pin1/2/4/6 预留测试点，5V→8V 升压位预留）。HM-75 水晶头直接插入，不剪线。</li>
+<li>有效接线：pin3 GND、pin5 PTT→GPIO19、pin8 MIC→MAX9814（串 1–10µF 隔直）、pin7 AFOUT→MAX98357 OUT±（BTL 不共地）；首次上电先用万用表确认水晶头 1:1 直通。</li>
 <li>合壳：四角 M3×12 自攻螺丝从前脸拧入后壳长柱，先对角轻拧再锁紧。</li>
 </ol></div>
 </div>
@@ -89,14 +90,14 @@ BODY = """
 <table>
 <tr><th>文件</th><th>用途</th><th class="r">面数</th></tr>
 <tr><td><code>stl/front_shell.stl</code></td><td>前壳（含屏窗/沉台/按键孔/旋钮孔/格栅/沉头孔）</td><td class="r">5176</td></tr>
-<tr><td><code>stl/back_shell.stl</code></td><td>后壳（含螺丝柱/ESP32 托柱/USB/手咪孔/散热槽）</td><td class="r">3868</td></tr>
+<tr><td><code>stl/back_shell.stl</code></td><td>后壳（含螺丝柱/ESP32 托柱/USB/RJ-45 方孔/散热槽）</td><td class="r">3884</td></tr>
 <tr><td><code>stl/knob.stl</code></td><td>EC11 旋钮帽（Ø18×13，D 形轴孔，带指向线）</td><td class="r">1264</td></tr>
 <tr><td><code>build_enclosure.py</code></td><td>参数化建模脚本，改尺寸后一键重出 STL + 预览</td><td class="r">—</td></tr>
 <tr><td><code>gen_doc.py</code></td><td>重新生成本 HTML（内嵌预览图）</td><td class="r">—</td></tr>
 </table>
 <p class="cap" style="margin-top:10px">重新生成：<code>pip install manifold3d trimesh numpy pillow</code> 后运行 <code>python build_enclosure.py</code>。3D 打印外发参考价：约 ¥25–40（PLA，含运费）。</p>
 
-<footer>N7500 ESP32 机头 · 外壳设计图 · 2026-12-22 · 单文件零依赖，可直接双击打开或打印。</footer>
+<footer>N7500 ESP32 机头 · 外壳设计图 · 2026-12-24（RJ-45 直插版）· 单文件零依赖，可直接双击打开或打印。</footer>
 """
 
 html = ('<!DOCTYPE html>\n<html lang="zh-CN"><head><meta charset="utf-8">'

@@ -80,8 +80,15 @@ firmware/esp32-head/
 │   ├── head_state.h            # 纯逻辑状态机
 │   ├── inputs.h / display.h / net_client.h
 ├── src/                        # 对应实现 + main.cpp
-└── tools/mock_n1.py            # 桌面模拟 N1 控制面（无电台联调）
+├── tools/mock_n1.py            # 桌面模拟 N1 控制面（无电台联调）
+├── docs/                       # 制作包：硬件清单与接线图、外壳设计图、淘宝采购清单、洞洞板图解
+│   └── 图解/                   # 3 张洞洞板接线图解（SVG + PNG）
+├── enclosure/                  # 参数化外壳建模脚本、STL、预览图（RJ-45 直插版）
+└── wokwi/                      # Wokwi 在线仿真工程（ILI9341 替代屏，按需复制 head_config.h）
 ```
+
+- 外壳/采购/接线文档见 [`docs/README.md`](docs/README.md)。
+- Wokwi 在线仿真见 [`wokwi/README.md`](wokwi/README.md)（免费公共网关只用于验证，**不要填真实密码**）。
 
 ## 桌面模拟联调（不接电台）
 

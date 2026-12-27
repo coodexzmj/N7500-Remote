@@ -1,3 +1,4 @@
 .pio/
 .vscode/
 include/head_config.h
+wokwi/head_config.h

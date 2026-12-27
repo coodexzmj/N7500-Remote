@@ -10,10 +10,11 @@
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.6 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
   .wrap{max-width:1120px;margin:0 auto;padding:28px 22px 60px}
-  header{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:22px}
-  h1{margin:0 0 6px;font-size:23px;font-weight:650}
+  header{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:18px}
+  h1{margin:0 0 6px;font-size:23px;font-weight:650;line-height:1.35}
+  h1 .tag{display:inline-block;white-space:nowrap;font-size:12px;color:var(--accent);border:1px solid var(--line);border-radius:99px;padding:2px 9px;margin-left:6px;vertical-align:2px}
   .sub{color:var(--muted);font-size:13px}
-  .sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:18px 0 6px}
+  .sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:18px 0 12px}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
   .card .k{font-size:12px;color:var(--muted)}
   .card .v{font-size:27px;font-weight:700;margin-top:2px}
@@ -22,50 +23,151 @@
   .card.a{border-color:#1f4e63}.card.a .v{color:var(--accent)}
   .card.b{border-color:#5b4a1f}.card.b .v{color:var(--amber)}
   .card.c{border-color:#4c3a72}.card.c .v{color:var(--violet)}
+  .progress{background:#101c17;border:1px solid #245c3a;border-radius:12px;padding:12px 16px;margin-bottom:14px}
+  .prow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .prow .ptxt{font-size:13px;color:#bbf7d0}
+  .prow .ptxt b{color:var(--green);margin-right:8px}
+  .prow .spacer{flex:1}
+  .bar{height:6px;background:#1b2e25;border-radius:99px;overflow:hidden;margin:9px 0 2px}
+  .bar i{display:block;height:100%;width:0;background:var(--green);border-radius:99px;transition:width .2s}
+  button{background:#143227;color:#bbf7d0;border:1px solid #2f6b4d;border-radius:7px;padding:5px 11px;font-size:12px;cursor:pointer}
+  button:hover{background:#1b4433}
   .toggles{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 18px}
   .toggles label{display:flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer;user-select:none}
   .toggles label:hover{border-color:var(--accent)}
   .toggles input{accent-color:var(--accent);width:15px;height:15px;margin:0}
   .shop{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:18px;overflow:hidden}
   .shop-h{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:13px 16px;background:var(--panel2);border-bottom:1px solid var(--line)}
-  .shop-h .no{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:#0f2a38;color:var(--accent);font-weight:700;font-size:13px}
+  .shop-h .no{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:#0f2a38;color:var(--accent);font-weight:700;font-size:13px;flex:0 0 26px}
   .shop-h .name{font-size:15px;font-weight:650}
-  .shop-h .hint{color:var(--muted);font-size:12px}
+  .shop-h .hint{color:var(--muted);font-size:12px;flex:1 1 260px}
   .shop-h .tot{margin-left:auto;font-weight:650;color:var(--accent);font-variant-numeric:tabular-nums}
   table{width:100%;border-collapse:collapse;font-size:13px}
   th{color:var(--muted);font-weight:600;text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);background:#131922;white-space:nowrap}
-  td{padding:8px 12px;border-bottom:1px solid #1e2733;vertical-align:top}
-  tr:last-child td{border-bottom:none}
+  td{padding:9px 12px;border-bottom:1px solid #1e2733;vertical-align:top}
+  tr.row:last-child td{border-bottom:none}
   td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   tr.hidden{display:none}
+  .buy{display:flex;align-items:flex-start;gap:9px;cursor:pointer}
+  .buy input{width:17px;height:17px;margin:3px 0 0;flex:0 0 17px;accent-color:var(--green);cursor:pointer}
+  .matname{font-weight:600;color:var(--txt)}
+  .bought-tag{display:none;font-size:10.5px;color:var(--green);border:1px solid #245c3a;background:#10251b;border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:1px;white-space:nowrap}
+  tr.bought .matname{text-decoration:line-through;color:var(--muted)}
+  tr.bought .bought-tag{display:inline-block}
+  tr.bought td:not(.mat){opacity:.5}
   .phase{display:inline-block;font-size:11px;padding:0 6px;border-radius:4px;border:1px solid;white-space:nowrap}
   .p-m1{color:var(--green);border-color:#245c3a}.p-m2{color:var(--amber);border-color:#5b4a1f}.p-opt{color:var(--violet);border-color:#4c3a72}
   .kw{display:inline-block;background:#0f1620;border:1px solid #263242;border-radius:5px;padding:1px 6px;margin-top:3px;font-size:11.5px;color:#93c5fd;font-family:Consolas,monospace}
-  .spec{color:var(--muted);font-size:12px;margin-top:2px}
+  .spec{color:var(--muted);font-size:12px;margin-top:2px;line-height:1.6}
   .warn{font-size:12.5px;color:#fcd34d;background:#2a2210;border:1px solid #5b4a1f;border-radius:8px;padding:10px 14px;margin-top:6px}
   .tip{font-size:12.5px;color:#93c5fd;background:#101e2a;border:1px solid #1f4e63;border-radius:8px;padding:10px 14px;margin-top:14px}
   h2{font-size:17px;margin:30px 0 12px;padding-left:10px;border-left:3px solid var(--accent);font-weight:600}
   .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-  @media(max-width:820px){.cols{grid-template-columns:1fr}}
   .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:13px}
   .box h3{margin:0 0 6px;font-size:13px;color:var(--muted)}
   .box ol,.box ul{margin:0;padding-left:20px}.box li{margin:3px 0}
   code{background:#1b2430;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px;font-family:Consolas,monospace}
   footer{color:var(--muted);font-size:12px;margin-top:34px;border-top:1px solid var(--line);padding-top:12px}
+  .note{color:var(--muted);font-size:12.5px;margin-top:6px}
+  .note b{color:var(--txt)}
+  /* 洞洞板详细指南 */
+  .guide{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+  .guide h3{margin:0 0 8px;font-size:14px;color:var(--accent)}
+  .guide h3 .st{font-size:11px;color:var(--green);border:1px solid #245c3a;background:#10251b;border-radius:4px;padding:1px 6px;margin-left:6px;font-weight:500}
+  .guide p{margin:5px 0;color:var(--muted);font-size:12.5px}
+  .guide b{color:var(--txt)}
+  .gtable{width:100%;border-collapse:collapse;font-size:12.5px;margin:8px 0}
+  .gtable th{background:#131922;color:var(--muted);font-weight:600;text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+  .gtable td{padding:7px 10px;border-bottom:1px solid #1e2733;vertical-align:top}
+  .gtable tr:last-child td{border-bottom:none}
+  .gtable td.gk{color:var(--accent);font-family:Consolas,monospace;white-space:nowrap}
+  .gtable td.gv{color:#93c5fd;font-family:Consolas,monospace;white-space:nowrap}
+  .grid6{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+  .kcell{background:#101722;border:1px solid #263242;border-radius:8px;padding:8px 10px;font-size:12.5px}
+  .kcell .fn{font-weight:650;color:var(--txt)}
+  .kcell .gp{font-family:Consolas,monospace;color:var(--green);font-size:11.5px;margin-top:2px}
+  .kcell .xy{color:var(--muted);font-size:11px;margin-top:2px}
+  .steps{margin:6px 0;padding-left:20px;font-size:12.5px;color:var(--muted)}
+  .steps li{margin:4px 0}
+  .fig{margin:12px 0 4px;background:#0d1117;border:1px solid var(--line);border-radius:10px;padding:6px;cursor:zoom-in}
+  .fig svg{width:100%;height:auto;display:block}
+  .fig-cap{text-align:center;color:var(--muted);font-size:11.5px;padding:4px 0 2px}
+  #lb{display:none;position:fixed;inset:0;background:rgba(0,0,0,.93);z-index:99;overflow:auto;padding:16px}
+  #lb.on{display:block}
+  #lb svg{width:min(540px,100%);height:auto;margin:0 auto;display:block}
+  #lb .lbt{color:var(--muted);font-size:12px;text-align:center;margin-bottom:8px}
+
+  /* ============ 手机端：表格转卡片，大触控区 ============ */
+  @media(max-width:760px){
+    body{font-size:14px;-webkit-text-size-adjust:100%}
+    .wrap{padding:16px 12px 40px}
+    header{padding-bottom:12px;margin-bottom:14px}
+    h1{font-size:19px}
+    h1 .tag{margin-left:0;margin-top:5px;font-size:11px;padding:1px 8px;vertical-align:0}
+    .sub{font-size:12px;line-height:1.55}
+    .sum{grid-template-columns:1fr;gap:9px;margin:14px 0 10px}
+    .card{padding:11px 14px}
+    .card .v{font-size:24px}
+    .card .d{font-size:12px}
+    .progress{padding:11px 12px}
+    .prow .ptxt{font-size:12.5px;line-height:1.5}
+    .prow .spacer{display:none}
+    .toggles{gap:7px;margin:12px 0 14px}
+    .toggles label{flex:1 1 46%;padding:7px 9px;font-size:12.5px}
+    .shop{border-radius:11px;margin-bottom:14px}
+    .shop-h{padding:11px 12px;gap:7px}
+    .shop-h .name{font-size:14.5px}
+    .shop-h .hint{font-size:11.5px;flex:1 1 100%;line-height:1.5}
+    .shop-h .tot{margin-left:auto;font-size:14px}
+    table,tbody,tr,td{display:block;width:100%}
+    thead{display:none}
+    tr.row{background:#101722;border:1px solid #263242;border-radius:10px;margin:9px 10px 10px;padding:11px 12px}
+    tr.row:last-child{margin-bottom:10px}
+    td{border:none;padding:0}
+    td.mat{margin-bottom:6px}
+    .buy input{width:22px;height:22px;flex:0 0 22px;margin:1px 0 0}
+    .matname{font-size:14.5px;line-height:1.45}
+    .kw{font-size:11px;word-break:break-all;margin-top:5px}
+    td.qty,td.price,td.sub,td.ph{display:inline-flex;align-items:center;gap:5px;width:24%;padding:5px 0;font-size:12.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+    td.qty::before,td.price::before,td.sub::before,td.ph::before{content:attr(data-label);color:var(--muted);font-size:11px;font-weight:400}
+    td.spec{display:block;padding:6px 0 0;margin-top:3px;border-top:1px dashed #263242;font-size:12px;line-height:1.6;word-break:break-word}
+    h2{font-size:16px;margin:24px 0 10px}
+    .cols{grid-template-columns:1fr;gap:12px}
+    .box{padding:12px 14px;font-size:12.5px}
+    footer{font-size:11.5px;line-height:1.6}
+    .guide{padding:12px 13px}
+    .guide h3{font-size:13.5px}
+    .gtable thead{display:none}
+    .gtable,.gtable tbody,.gtable tr,.gtable td{display:block;width:100%}
+    .gtable tr{background:#101722;border:1px solid #263242;border-radius:8px;margin:7px 0;padding:8px 10px}
+    .gtable td{border:none;padding:3px 0;font-size:12.5px;word-break:break-word}
+    .gtable td::before{content:attr(data-label);display:inline-block;min-width:78px;color:var(--muted);font-size:11px}
+    .grid6{grid-template-columns:repeat(2,1fr);gap:7px}
+    .kcell{padding:7px 9px}
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
 
 <header>
-  <h1>N7500 ESP32 机头 · 淘宝采购清单 <span style="font-size:12px;color:var(--accent);border:1px solid var(--line);border-radius:99px;padding:2px 9px;margin-left:6px">5 家店一站式</span></h1>
-  <div class="sub">按“店铺类型 + 精确型号 + 搜索词”拆成 5 单，避免为省几块钱拆 15 家店付运费 ｜ 参考价：2026-12-22 淘宝/拼多多，下单以商品页为准</div>
+  <h1>N7500 ESP32 机头 · 淘宝采购清单 <span class="tag">5 家店一站式</span></h1>
+  <div class="sub">按“店铺类型 + 精确型号 + 搜索词”拆成 5 单，避免为省几块钱拆 15 家店付运费 ｜ 原装 HM-75 水晶头直插不剪线 ｜ 参考价：2026-12-24 淘宝/拼多多，下单以商品页为准</div>
 </header>
 
 <div class="sum">
-  <div class="card a"><div class="k">方案 A · M1 最小验证</div><div class="v">¥<span id="sumA">117</span><small>约</small></div><div class="d">5 单中仅需店 1/2/3 + 洞洞板，加外壳打印另计</div></div>
-  <div class="card b"><div class="k">方案 B · 完整手持（M1+M2）</div><div class="v">¥<span id="sumB">279</span><small>约</small></div><div class="d">含音频件、2×18650、充电板、3D 打印壳</div></div>
-  <div class="card c"><div class="k">方案 C · B + 4G</div><div class="v">¥<span id="sumC">349</span><small>约</small></div><div class="d">Air780E 开发板 + 流量卡（月租约 ¥15）</div></div>
+  <div class="card a"><div class="k">方案 A · M1 最小验证</div><div class="v">¥<span id="sumA">108</span><small>约</small></div><div class="d">5 单中仅需店 1/2/3 + 洞洞板，加外壳打印另计</div></div>
+  <div class="card b"><div class="k">方案 B · 完整手持（M1+M2）</div><div class="v">¥<span id="sumB">246</span><small>约</small></div><div class="d">含 RJ-45 母座/音频件/8V 升压预留、2×18650、充电板、3D 打印壳</div></div>
+  <div class="card c"><div class="k">方案 C · B + 4G</div><div class="v">¥<span id="sumC">316</span><small>约</small></div><div class="d">Air780E 开发板 + 流量卡（月租约 ¥15）</div></div>
+</div>
+
+<div class="progress">
+  <div class="prow">
+    <div class="ptxt"><b>加购进度</b><span id="pstat">已加购 0 / 19 项 · 待买 ¥246 · 已购 ¥0</span></div>
+    <span class="spacer"></span>
+    <button type="button" id="resetBought">重置勾选</button>
+  </div>
+  <div class="bar"><i id="pfill"></i></div>
 </div>
 
 <div class="toggles">
@@ -81,18 +183,18 @@
   <div class="shop-h">
     <span class="no">1</span>
     <span class="name">ESP32 开发板 / 模组店</span>
-    <span class="hint">关键词「ESP32 WROVER 开发板」→ 选销量 500+ 的模块专营店，可顺带买音频小模块</span>
+    <span class="hint">关键词「ESP32 WROOM-32E 开发板 焊接排针」→ 选销量 500+ 的模块专营店，可顺带买音频小模块</span>
     <span class="tot">¥<span id="shop1">—</span></span>
   </div>
   <table>
     <thead><tr><th>物料 / 具体型号</th><th class="r">数量</th><th class="r">单价</th><th class="r">小计</th><th>阶段</th><th>关键规格（拍错必退）</th></tr></thead>
     <tbody>
-      <tr data-g="m1" data-p="55"><td>ESP32-WROVER-IE 开发板<br><span class="kw">ESP32-WROVER-IE 8MB PSRAM 开发板</span></td><td class="r">1</td><td class="r">¥55</td><td class="r">¥55</td><td><span class="phase p-m1">M1</span></td><td class="spec">选 <b>WROVER-IE / 8MB PSRAM</b> 版本、双排 30/38 针焊好排针。¥38–55 区间（乐鑫模组裸模块 ¥19，不焊底板不能用）。<b>不要买成 WROOM-32</b>（无 PSRAM，M2 会吃紧）；不要 ESP32-S3（引脚不兼容现有固件）。</td></tr>
-      <tr data-g="m2" data-p="12"><td>MAX9814 自动增益麦克风模块<br><span class="kw">MAX9814 麦克风放大器模块</span></td><td class="r">1</td><td class="r">¥12</td><td class="r">¥12</td><td><span class="phase p-m2">M2</span></td><td class="spec">带 AGC，模拟输出接 ESP32 ADC；比 INMP441 省 I2S 引脚。</td></tr>
-      <tr data-g="m2" data-p="14"><td>PCM5102A I2S DAC 模块<br><span class="kw">PCM5102A I2S 解码模块 CJMCU-5102</span></td><td class="r">1</td><td class="r">¥14</td><td class="r">¥14</td><td><span class="phase p-m2">M2</span></td><td class="spec">黑色 CJMCU-5102 类板，3.3V 供电，带 3.5mm 输出。</td></tr>
-      <tr data-g="m2" data-p="12"><td>PAM8403 功放 + 8Ω 2W 喇叭<br><span class="kw">PAM8403 功放模块 8R2W 小喇叭</span></td><td class="r">1套</td><td class="r">¥12</td><td class="r">¥12</td><td><span class="phase p-m2">M2</span></td><td class="spec">功放板约 ¥4 + 喇叭约 ¥4 + 线材 ¥4；也可只买功放板走耳机。</td></tr>
-      <tr data-g="lte" data-p="55" class="hide"><td>4G Cat.1 模组开发板<br><span class="kw">Air780E 开发板 Cat.1</span></td><td class="r">1</td><td class="r">¥55</td><td class="r">¥55</td><td><span class="phase p-opt">可选</span></td><td class="spec">Air780E 开发板（含天线 + Nano SIM 卡座 + UART 排针）。<b>建议 M2 稳定后再买</b>，先用手机热点。</td></tr>
-      <tr data-g="lte" data-p="15" class="hide"><td>物联网流量卡<br><span class="kw">Cat.1 物联卡 月租</span></td><td class="r">1</td><td class="r">¥15/月</td><td class="r">¥15</td><td><span class="phase p-opt">可选</span></td><td class="spec">按年或按月付，选支持 Air780E 的联通/移动物联卡。</td></tr>
+      <tr class="row" data-g="m1" data-p="46" data-id="s1-esp32"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">ESP32-WROOM-32E 开发板</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">ESP32-DEV-KIT-WROOM-32E-M 焊接排针</span></span></label></td><td class="r qty" data-label="数量">1</td><td class="r price" data-label="单价">¥46</td><td class="r sub" data-label="小计">¥46</td><td class="ph" data-label="阶段"><span class="phase p-m1">M1</span></td><td class="spec">选 <b>WROOM-32E / 无 PSRAM / 板载 PCB 天线 / 已焊双排 30 针</b>（¥38–55）。<b>不要买 WROVER 系列</b>：其 GPIO16/17 被内部 PSRAM 占用，与现有固件 DC=16、RST=17 冲突；也不要 ESP32-S3（引脚不兼容）。若坚持 WROVER-E-M（¥57），需先改 <code>board_config.h</code> 的 DC/RST 引脚。</td></tr>
+      <tr class="row" data-g="m2" data-p="12" data-id="s1-max9814"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">MAX9814 自动增益麦克风模块</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">MAX9814 麦克风放大器模块</span></span></label></td><td class="r qty" data-label="数量">1</td><td class="r price" data-label="单价">¥12</td><td class="r sub" data-label="小计">¥12</td><td class="ph" data-label="阶段"><span class="phase p-m2">M2</span></td><td class="spec">带 AGC，模拟输出接 ESP32 ADC；接 RJ-45 pin8 MIC，建议串 1–10µF 隔直避免与手咪偏置冲突。</td></tr>
+      <tr class="row" data-g="m2" data-p="14" data-id="s1-max98357"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">MAX98357 I2S 功放模块</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">MAX98357A I2S 音频功放模块 3W</span></span></label></td><td class="r qty" data-label="数量">1</td><td class="r price" data-label="单价">¥14</td><td class="r sub" data-label="小计">¥14</td><td class="ph" data-label="阶段"><span class="phase p-m2">M2</span></td><td class="spec">DAC + BTL 功放一体，OUT+/OUT− 直推原装手咪喇叭（<b>不共地</b>），可省独立喇叭；对应 pin7 AFOUT。</td></tr>
+      <tr class="row" data-g="m2" data-p="10" data-id="s1-mt3608"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">MT3608 5V→8V 升压模块</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">MT3608 升压模块 2A 可调</span></span></label></td><td class="r qty" data-label="数量">1</td><td class="r price" data-label="单价">¥10</td><td class="r sub" data-label="小计">¥10</td><td class="ph" data-label="阶段"><span class="phase p-m2">M2</span></td><td class="spec"><b>仅预留位，先不装/不接线</b>；留给 pin4 +8V 与手咪按键 MCU 供电，待串口抓包后启用。绝不把 +8V 直连 ESP32。</td></tr>
+      <tr class="row" data-g="lte" data-p="55" data-id="s1-air780"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">4G Cat.1 模组开发板</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">Air780E 开发板 Cat.1</span></span></label></td><td class="r qty" data-label="数量">1</td><td class="r price" data-label="单价">¥55</td><td class="r sub" data-label="小计">¥55</td><td class="ph" data-label="阶段"><span class="phase p-opt">可选</span></td><td class="spec">Air780E 开发板（含天线 + Nano SIM 卡座 + UART 排针）。<b>建议 M2 稳定后再买</b>，先用手机热点。</td></tr>
+      <tr class="row" data-g="lte" data-p="15" data-id="s1-sim"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">物联网流量卡</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">Cat.1 物联卡 月租</span></span></label></td><td class="r qty" data-label="数量">1</td><td class="r price" data-label="单价">¥15/月</td><td class="r sub" data-label="小计">¥15</td><td class="ph" data-label="阶段"><span class="phase p-opt">可选</span></td><td class="spec">按年或按月付，选支持 Air780E 的联通/移动物联卡。</td></tr>
     </tbody>
   </table>
 </div>
@@ -108,7 +210,7 @@
   <table>
     <thead><tr><th>物料 / 具体型号</th><th class="r">数量</th><th class="r">单价</th><th class="r">小计</th><th>阶段</th><th>关键规格（拍错必退）</th></tr></thead>
     <tbody>
-      <tr data-g="m1" data-p="30"><td>ST7789 2.4 寸 TFT 模块<br><span class="kw">2.4寸 TFT SPI 240x320 ST7789V 8针 焊排针</span></td><td class="r">1</td><td class="r">¥30</td><td class="r">¥30</td><td><span class="phase p-m1">M1</span></td><td class="spec">要 <b>ST7789V 驱动</b>、<b>SPI 8 针</b>（GND VCC SCL SDA RES DC CS BLK）、<b>320×240 横屏</b>、<b>焊好排针</b>。PCB 约 77×42mm。¥25–35；不要买 ILI9341 驱动、不要 14 针并口版、不要带触摸的（多出触摸排线但 SPI 口未引出）。</td></tr>
+      <tr class="row" data-g="m1" data-p="30" data-id="s2-st7789"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">ST7789 2.4 寸 TFT 模块</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">2.4寸 TFT SPI 240x320 ST7789V 8针 焊排针</span></span></label></td><td class="r qty" data-label="数量">1</td><td class="r price" data-label="单价">¥30</td><td class="r sub" data-label="小计">¥30</td><td class="ph" data-label="阶段"><span class="phase p-m1">M1</span></td><td class="spec">要 <b>ST7789V 驱动</b>、<b>SPI 8 针</b>（GND VCC SCL SDA RES DC CS BLK）、<b>320×240 横屏</b>、<b>焊好排针</b>。PCB 约 77×42mm。¥25–35；不要买 ILI9341 驱动、不要 14 针并口版、不要带触摸的（多出触摸排线但 SPI 口未引出）。</td></tr>
     </tbody>
   </table>
 </div>
@@ -118,16 +220,16 @@
   <div class="shop-h">
     <span class="no">3</span>
     <span class="name">电子元件 / 接插件店（一家齐）</span>
-    <span class="hint">搜「旋转编码器 EC11」「轻触按键 6×6」「洞洞板 5×7」「杜邦线 母对母」「对讲机手咪」基本在同一家电子元件店</span>
+    <span class="hint">搜「旋转编码器 EC11」「轻触按键 6×6」「洞洞板 5×7cm 单面 2.54mm 玻纤」「杜邦线 母对母」「RJ45 母座 8P8C」基本在同一家电子元件店</span>
     <span class="tot">¥<span id="shop3">—</span></span>
   </div>
   <table>
     <thead><tr><th>物料 / 具体型号</th><th class="r">数量</th><th class="r">单价</th><th class="r">小计</th><th>阶段</th><th>关键规格（拍错必退）</th></tr></thead>
     <tbody>
-      <tr data-g="m1" data-p="7"><td>EC11 旋转编码器（带按压）<br><span class="kw">EC11 旋转编码器 带开关 轴长15mm</span></td><td class="r">1</td><td class="r">¥7</td><td class="r">¥7</td><td><span class="phase p-m1">M1</span></td><td class="spec">带独立按压开关（5 脚：A B C + 开关 2 脚）、20 脉冲 20 定位、轴长 15mm；顺带买 <b>EC11 旋钮帽 Ø18×13</b>（约 ¥2，或用外壳打印件）。</td></tr>
-      <tr data-g="m1" data-p="3"><td>6×6×8 轻触按键（带帽）<br><span class="kw">6x6 轻触按键 带帽 10只装</span></td><td class="r">10只</td><td class="r">¥3</td><td class="r">¥3</td><td><span class="phase p-m1">M1</span></td><td class="spec">直插·带 6mm 圆帽；用 6 只备 4 只。不需要板上电阻。</td></tr>
-      <tr data-g="m1" data-p="12"><td>洞洞板 + 排针排母 + 杜邦线<br><span class="kw">洞洞板 5x7cm + 2.54排针排母套装 + 杜邦线 20cm</span></td><td class="r">1套</td><td class="r">¥12</td><td class="r">¥12</td><td><span class="phase p-m1">M1</span></td><td class="spec">洞洞板 2 片（5×7 或 7×9）、母对母/公对母 40P 各 1 排、排针排母若干；线选 24AWG 硅胶线更耐弯。</td></tr>
-      <tr data-g="m2" data-p="30"><td>对讲机手咪（含驻极麦 + PTT）<br><span class="kw">对讲机手咪 K头 建伍通用 带PTT</span></td><td class="r">1</td><td class="r">¥30</td><td class="r">¥30</td><td><span class="phase p-m2">M2</span></td><td class="spec">选 <b>K 头/建伍两针</b> 通用手咪（内部就是 PTT 开关 + 驻极麦，好拆线）；回去剪掉插头改接 GPIO19。¥22–35。</td></tr>
+      <tr class="row" data-g="m1" data-p="7" data-id="s3-ec11"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">EC11 旋转编码器（带按压）</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">EC11 旋转编码器 带开关 轴长15mm</span></span></label></td><td class="r qty" data-label="数量">1</td><td class="r price" data-label="单价">¥7</td><td class="r sub" data-label="小计">¥7</td><td class="ph" data-label="阶段"><span class="phase p-m1">M1</span></td><td class="spec">带独立按压开关（5 脚：A B C + 开关 2 脚）、20 脉冲 20 定位、轴长 15mm；顺带买 <b>EC11 旋钮帽 Ø18×13</b>（约 ¥2，或用外壳打印件）。</td></tr>
+      <tr class="row" data-g="m1" data-p="3" data-id="s3-key"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">6×6×8 轻触按键（带帽）</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">6x6 轻触按键 带帽 10只装</span></span></label></td><td class="r qty" data-label="数量">10只</td><td class="r price" data-label="单价">¥3</td><td class="r sub" data-label="小计">¥3</td><td class="ph" data-label="阶段"><span class="phase p-m1">M1</span></td><td class="spec">直插·带 6mm 圆帽；用 6 只备 4 只。不需要板上电阻。</td></tr>
+      <tr class="row" data-g="m1" data-p="12" data-id="s3-board"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">洞洞板 + 排针排母 + 杜邦线</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">洞洞板 5x7cm 单面 2.54mm 玻纤 2片 + 2.54排针排母套装 + 杜邦线 20cm</span></span></label></td><td class="r qty" data-label="数量">1套</td><td class="r price" data-label="单价">¥12</td><td class="r sub" data-label="小计">¥12</td><td class="ph" data-label="阶段"><span class="phase p-m1">M1</span></td><td class="spec"><b>5×7cm 单面玻纤 2.54mm × 2 片</b>（要焊盘，不要纸基板/2.0mm/金属化双面板）+ 2.54 直排针排母 40P + 20cm 母对母/公对母杜邦线各 1 排；建议顺带 0.8mm 焊锡丝 + 松香。板①裁 24×11 格焊 6 键，板②裁 20×10 格做 RJ-45 8 针测试/转接，<b>详见下方「洞洞板分区与焊接」</b>。</td></tr>
+      <tr class="row" data-g="m2" data-p="8" data-id="s3-rj45"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">RJ-45 8P8C 手咪母座</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">RJ45 8P8C 直角 带屏蔽 母座 DIP 焊针</span></span></label></td><td class="r qty" data-label="数量">2</td><td class="r price" data-label="单价">¥4</td><td class="r sub" data-label="小计">¥8</td><td class="ph" data-label="阶段"><span class="phase p-m2">M2</span></td><td class="spec">选 <b>直角/卧式 8P8C DIP 焊针带屏蔽</b> 母座，买 2 个备用；开孔约 16.0×13.6mm（外壳按 16.4×14.0 留余量），<b>到手先量实物 datasheet</b>。原装 HM-75 水晶头直插不剪线，8 针全引出到排针/测试点。</td></tr>
     </tbody>
   </table>
 </div>
@@ -143,10 +245,10 @@
   <table>
     <thead><tr><th>物料 / 具体型号</th><th class="r">数量</th><th class="r">单价</th><th class="r">小计</th><th>阶段</th><th>关键规格（拍错必退）</th></tr></thead>
     <tbody>
-      <tr data-g="pwr" data-p="24"><td>18650 锂电 3000mAh<br><span class="kw">18650 锂电池 3000mAh 带保护板 平头</span></td><td class="r">2</td><td class="r">¥12</td><td class="r">¥24</td><td><span class="phase p-opt">可选</span></td><td class="spec">正品足容（松下/亿纬/三星），带保护板；¥10–15/节，太便宜的标 5000mAh 是虚标。</td></tr>
-      <tr data-g="pwr" data-p="6"><td>18650 双节电池盒（串联）<br><span class="kw">18650 双节电池盒 带线 串联</span></td><td class="r">1</td><td class="r">¥6</td><td class="r">¥6</td><td><span class="phase p-opt">可选</span></td><td class="spec">2 节串联 7.4V 输出；带引线或焊片均可。</td></tr>
-      <tr data-g="pwr" data-p="12"><td>IP5306 充放电一体板<br><span class="kw">IP5306 充放电模块 5V 2A 升压</span></td><td class="r">1</td><td class="r">¥12</td><td class="r">¥12</td><td><span class="phase p-opt">可选</span></td><td class="spec">Type-C 充电输入 + 5V/2A 升压输出，接 ESP32 VIN；带电量指示的版本更贵但直观。</td></tr>
-      <tr data-g="pwr" data-p="5"><td>拨动开关 + 导线/热缩管<br><span class="kw">SS12D00 拨动开关 导线 热缩管</span></td><td class="r">1套</td><td class="r">¥5</td><td class="r">¥5</td><td><span class="phase p-opt">可选</span></td><td class="spec">船型或 SS12D00 小拨动开关串在电池与 IP5306 之间。</td></tr>
+      <tr class="row" data-g="pwr" data-p="24" data-id="s4-18650"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">18650 锂电 3000mAh</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">18650 锂电池 3000mAh 带保护板 平头</span></span></label></td><td class="r qty" data-label="数量">2</td><td class="r price" data-label="单价">¥12</td><td class="r sub" data-label="小计">¥24</td><td class="ph" data-label="阶段"><span class="phase p-opt">可选</span></td><td class="spec">正品足容（松下/亿纬/三星），带保护板；¥10–15/节，太便宜的标 5000mAh 是虚标。</td></tr>
+      <tr class="row" data-g="pwr" data-p="6" data-id="s4-case"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">18650 双节电池盒（串联）</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">18650 双节电池盒 带线 串联</span></span></label></td><td class="r qty" data-label="数量">1</td><td class="r price" data-label="单价">¥6</td><td class="r sub" data-label="小计">¥6</td><td class="ph" data-label="阶段"><span class="phase p-opt">可选</span></td><td class="spec">2 节串联 7.4V 输出；带引线或焊片均可。</td></tr>
+      <tr class="row" data-g="pwr" data-p="12" data-id="s4-ip5306"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">IP5306 充放电一体板</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">IP5306 充放电模块 5V 2A 升压</span></span></label></td><td class="r qty" data-label="数量">1</td><td class="r price" data-label="单价">¥12</td><td class="r sub" data-label="小计">¥12</td><td class="ph" data-label="阶段"><span class="phase p-opt">可选</span></td><td class="spec">Type-C 充电输入 + 5V/2A 升压输出，接 ESP32 VIN；带电量指示的版本更贵但直观。</td></tr>
+      <tr class="row" data-g="pwr" data-p="5" data-id="s4-sw"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">拨动开关 + 导线/热缩管</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">SS12D00 拨动开关 导线 热缩管</span></span></label></td><td class="r qty" data-label="数量">1套</td><td class="r price" data-label="单价">¥5</td><td class="r sub" data-label="小计">¥5</td><td class="ph" data-label="阶段"><span class="phase p-opt">可选</span></td><td class="spec">船型或 SS12D00 小拨动开关串在电池与 IP5306 之间。</td></tr>
     </tbody>
   </table>
 </div>
@@ -162,32 +264,121 @@
   <table>
     <thead><tr><th>物料 / 具体型号</th><th class="r">数量</th><th class="r">单价</th><th class="r">小计</th><th>阶段</th><th>关键规格（拍错必退）</th></tr></thead>
     <tbody>
-      <tr data-g="case" data-p="35"><td>3D 打印外壳（PLA/PETG）<br><span class="kw">3D打印代打 PLA 黑色 包邮</span></td><td class="r">1套</td><td class="r">¥35</td><td class="r">¥35</td><td><span class="phase p-opt">可选</span></td><td class="spec">发 <code>front_shell.stl</code> <code>back_shell.stl</code> <code>knob.stl</code>；要求 0.2mm 层高、3 圈壁、15–20% 填充、无支撑、黑色或深灰 PLA。自带打印机则 0 元，耗材 40–50g 约 ¥3。</td></tr>
-      <tr data-g="case" data-p="8"><td>M3×12 自攻螺丝 + 铜柱套装<br><span class="kw">M3自攻螺丝 M3x12 铜柱套装</span></td><td class="r">1套</td><td class="r">¥8</td><td class="r">¥8</td><td><span class="phase p-opt">可选</span></td><td class="spec">M3×12 自攻螺丝 4 颗（多买备件）+ M2/M3 铜柱若干 + 热熔螺母；也要 4 条泡棉胶固定屏幕。</td></tr>
-      <tr data-g="case" data-p="4"><td>泡棉胶 / 硅胶防滑垫<br><span class="kw">3M 泡棉双面胶 2mm 防滑脚垫</span></td><td class="r">1套</td><td class="r">¥4</td><td class="r">¥4</td><td><span class="phase p-opt">可选</span></td><td class="spec">固定 TFT 模块和 ESP32（托柱 + 泡棉），底部防滑。</td></tr>
-      <tr data-g="m1" data-p="10"><td>USB Type-C 数据线<br><span class="kw">Type-C 数据线 支持数据传输</span></td><td class="r">1</td><td class="r">¥10</td><td class="r">¥10</td><td><span class="phase p-m1">M1</span></td><td class="spec">必须支持数据通信（非纯充电线），烧录与串口日志用；家里有可省。</td></tr>
+      <tr class="row" data-g="case" data-p="35" data-id="s5-print"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">3D 打印外壳（PLA/PETG）</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">3D打印代打 PLA 黑色 包邮</span></span></label></td><td class="r qty" data-label="数量">1套</td><td class="r price" data-label="单价">¥35</td><td class="r sub" data-label="小计">¥35</td><td class="ph" data-label="阶段"><span class="phase p-opt">可选</span></td><td class="spec">发 <code>front_shell.stl</code> <code>back_shell.stl</code> <code>knob.stl</code>；要求 0.2mm 层高、3 圈壁、15–20% 填充、无支撑、黑色或深灰 PLA。自带打印机则 0 元，耗材 40–50g 约 ¥3。</td></tr>
+      <tr class="row" data-g="case" data-p="8" data-id="s5-screw"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">M3×12 自攻螺丝 + 铜柱套装</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">M3自攻螺丝 M3x12 铜柱套装</span></span></label></td><td class="r qty" data-label="数量">1套</td><td class="r price" data-label="单价">¥8</td><td class="r sub" data-label="小计">¥8</td><td class="ph" data-label="阶段"><span class="phase p-opt">可选</span></td><td class="spec">M3×12 自攻螺丝 4 颗（多买备件）+ M2/M3 铜柱若干 + 热熔螺母；也要 4 条泡棉胶固定屏幕。</td></tr>
+      <tr class="row" data-g="case" data-p="4" data-id="s5-pad"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">泡棉胶 / 硅胶防滑垫</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">3M 泡棉双面胶 2mm 防滑脚垫</span></span></label></td><td class="r qty" data-label="数量">1套</td><td class="r price" data-label="单价">¥4</td><td class="r sub" data-label="小计">¥4</td><td class="ph" data-label="阶段"><span class="phase p-opt">可选</span></td><td class="spec">固定 TFT 模块和 ESP32（托柱 + 泡棉），底部防滑。</td></tr>
+      <tr class="row" data-g="m1" data-p="10" data-id="s5-usbc"><td class="mat"><label class="buy"><input type="checkbox" class="bought-cb"><span><span class="matname">USB Type-C 数据线</span><span class="bought-tag">✓ 已加购</span><br><span class="kw">Type-C 数据线 支持数据传输</span></span></label></td><td class="r qty" data-label="数量">1</td><td class="r price" data-label="单价">¥10</td><td class="r sub" data-label="小计">¥10</td><td class="ph" data-label="阶段"><span class="phase p-m1">M1</span></td><td class="spec">必须支持数据通信（非纯充电线），烧录与串口日志用；家里有可省。</td></tr>
     </tbody>
   </table>
 </div>
 
-<div class="note" style="color:var(--muted);font-size:12.5px;margin-top:6px">合计：<b style="color:var(--txt)">¥<span id="grand">—</span></b>（不含运费，多数单店满 ¥29–49 包邮）。</div>
+<div class="note">合计：<b>¥<span id="grand">—</span></b>（不含运费，多数单店满 ¥29–49 包邮）。勾选左侧方框标记「已加购」，进度自动保存在本机浏览器，下次打开还在。</div>
+
+<h2>洞洞板分区与焊接（详细）</h2>
+
+<div class="guide">
+  <h3>① 买什么板 <span class="st">下单照抄</span></h3>
+  <table class="gtable">
+    <thead><tr><th>项</th><th>要求</th><th>避坑</th></tr></thead>
+    <tbody>
+      <tr><td data-label="项">孔距</td><td data-label="要求"><b>2.54mm 标准</b>（100mil）</td><td data-label="避坑">别买 2.0mm，排针插不进</td></tr>
+      <tr><td data-label="项">尺寸/数量</td><td data-label="要求"><b>5×7cm × 2 片</b>（板①按键、板②转接各 1）</td><td data-label="避坑">7×9cm ×1 也可，但裁切浪费</td></tr>
+      <tr><td data-label="项">基材</td><td data-label="要求"><b>单面玻纤 FR-4 / 电木</b>，绿油板或松香板，孔带焊盘</td><td data-label="避坑">不要纸基板（焊解几次掉铜皮）、不要双面金属化孔（易连层）、不要无焊盘实验板</td></tr>
+      <tr><td data-label="项">配套辅材</td><td data-label="要求">2.54 直排针 + 单排母 40P、20cm 杜邦线、0.8mm 焊锡丝、松香</td><td data-label="避坑">店 3 一次买齐；线选 24AWG 硅胶线更耐弯</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="guide">
+  <h3>② 裁板尺寸与孔位对齐 <span class="st">与外壳脚本一致</span></h3>
+  <p>外壳面板 <b>168×96mm</b>，6 个按键孔中心 <code>x=46 / 70 / 94mm</code>、<code>y=30 / 13mm</code>，孔径 <code>Ø6.8</code>；EC11 中心 <code>(137, 60)</code>，孔 <code>Ø7.4</code>。</p>
+  <table class="gtable">
+    <thead><tr><th>板</th><th>裁切（2.54 网格）</th><th>实际尺寸</th><th>用途与安装位</th></tr></thead>
+    <tbody>
+      <tr><td data-label="板">板① 按键板</td><td data-label="裁切"><b>24×11 格</b></td><td data-label="尺寸">≈ 61×28mm</td><td data-label="用途">焊 6 个 6×6×8 轻触键，贴前壳内侧，键帽从 Ø6.8 孔穿出</td></tr>
+      <tr><td data-label="板">板② 转接板</td><td data-label="裁切"><b>20×10 格</b></td><td data-label="尺寸">≈ 51×25mm</td><td data-label="用途">RJ-45 8 针测试排针、PTT/隔直电容、8V 升压预留位；放后壳右侧（RJ-45 开孔在顶壁 x=145）</td></tr>
+    </tbody>
+  </table>
+  <p><b>孔位对齐要点：</b>6 键中心按 2.54 网格取整 → 横向 19 格 = <b>48.26mm</b>（外壳 48mm，差 0.26mm）、纵向 7 格 = <b>17.78mm</b>（外壳 17mm，差 0.78mm），键帽有旷量可容。先拿一根 2.54 排针插进板孔当标尺，把 6 个按键脚定位好再焊，避免装壳对不上孔。沿孔列用美工刀划断或钢锯裁板，边缘砂纸磨平。</p>
+  <div class="fig" data-cap="图1 · 板① 按键板接线（点击放大）"><svg class="figsvg" xmlns="http://www.w3.org/2000/svg" width="460" height="660" viewBox="0 0 460 660">
+<rect width="460" height="660" fill="#0d1117"/>
+<rect x="8" y="8" width="444" height="644" rx="14" fill="#151b24" stroke="#2a3442" stroke-width="1.5"/>
+<text x="26" y="42" fill="#38bdf8" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="20" font-weight="700">图1 · 板① 按键板：6 个键怎么接</text>
+<line x1="26" y1="54" x2="434" y2="54" stroke="#2a3442" stroke-width="1.2"/>
+<text x="26" y="78" fill="#9aa8b9" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="13">裁 24×11 格 ≈ 61×28mm · 单面 2.54mm 玻纤 · 不外接电阻</text><line x1="86" y1="104" x2="374" y2="104" stroke="#fbbf24" stroke-width="1.5"/><line x1="86" y1="98" x2="86" y2="110" stroke="#fbbf24" stroke-width="1.5"/><line x1="374" y1="98" x2="374" y2="110" stroke="#fbbf24" stroke-width="1.5"/><text x="230" y="97" fill="#fbbf24" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12" text-anchor="middle">键中心距：横向 19 格 48.26mm · 纵向 7 格 17.78mm（外壳 48×17mm）</text><rect x="40" y="422" width="380" height="16" rx="8" fill="#0e2c3a" stroke="#38bdf8" stroke-width="1.5"/><text x="230" y="434" fill="#38bdf8" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12" font-weight="700" text-anchor="middle">GND 公共母线（6 键共地 → ESP32 GND）</text><line x1="86" y1="212" x2="86" y2="422" stroke="#38bdf8" stroke-width="2"/><circle cx="86" cy="422" r="3" fill="#38bdf8"/><line x1="86" y1="160" x2="86" y2="138" stroke="#4ade80" stroke-width="2"/><text x="86" y="132" fill="#4ade80" font-family="Consolas, monospace" font-size="12" font-weight="700" text-anchor="middle">GPIO26</text><rect x="30" y="160" width="112" height="52" rx="8" fill="#101c28" stroke="#4ade80" stroke-width="1.8"/><text x="86" y="191" fill="#e6edf3" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="14" font-weight="700" text-anchor="middle">A/B</text><line x1="230" y1="212" x2="230" y2="422" stroke="#38bdf8" stroke-width="2"/><circle cx="230" cy="422" r="3" fill="#38bdf8"/><line x1="230" y1="160" x2="230" y2="138" stroke="#4ade80" stroke-width="2"/><text x="230" y="132" fill="#4ade80" font-family="Consolas, monospace" font-size="12" font-weight="700" text-anchor="middle">GPIO12</text><rect x="174" y="160" width="112" height="52" rx="8" fill="#101c28" stroke="#4ade80" stroke-width="1.8"/><text x="230" y="191" fill="#e6edf3" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="14" font-weight="700" text-anchor="middle">DW 双守候</text><line x1="374" y1="212" x2="374" y2="422" stroke="#38bdf8" stroke-width="2"/><circle cx="374" cy="422" r="3" fill="#38bdf8"/><line x1="374" y1="160" x2="374" y2="138" stroke="#4ade80" stroke-width="2"/><text x="374" y="132" fill="#4ade80" font-family="Consolas, monospace" font-size="12" font-weight="700" text-anchor="middle">GPIO13</text><rect x="318" y="160" width="112" height="52" rx="8" fill="#101c28" stroke="#4ade80" stroke-width="1.8"/><text x="374" y="191" fill="#e6edf3" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="14" font-weight="700" text-anchor="middle">LOCK</text><line x1="86" y1="332" x2="86" y2="422" stroke="#38bdf8" stroke-width="2"/><circle cx="86" cy="422" r="3" fill="#38bdf8"/><line x1="86" y1="280" x2="86" y2="258" stroke="#4ade80" stroke-width="2"/><text x="86" y="252" fill="#4ade80" font-family="Consolas, monospace" font-size="12" font-weight="700" text-anchor="middle">GPIO27</text><rect x="30" y="280" width="112" height="52" rx="8" fill="#101c28" stroke="#4ade80" stroke-width="1.8"/><text x="86" y="311" fill="#e6edf3" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="14" font-weight="700" text-anchor="middle">VFO/MR</text><line x1="230" y1="332" x2="230" y2="422" stroke="#38bdf8" stroke-width="2"/><circle cx="230" cy="422" r="3" fill="#38bdf8"/><line x1="230" y1="280" x2="230" y2="258" stroke="#4ade80" stroke-width="2"/><text x="230" y="252" fill="#4ade80" font-family="Consolas, monospace" font-size="12" font-weight="700" text-anchor="middle">GPIO14</text><rect x="174" y="280" width="112" height="52" rx="8" fill="#101c28" stroke="#4ade80" stroke-width="1.8"/><text x="230" y="311" fill="#e6edf3" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="14" font-weight="700" text-anchor="middle">LOW 功率</text><line x1="374" y1="332" x2="374" y2="422" stroke="#38bdf8" stroke-width="2"/><circle cx="374" cy="422" r="3" fill="#38bdf8"/><line x1="374" y1="280" x2="374" y2="258" stroke="#4ade80" stroke-width="2"/><text x="374" y="252" fill="#4ade80" font-family="Consolas, monospace" font-size="12" font-weight="700" text-anchor="middle">GPIO22</text><rect x="318" y="280" width="112" height="52" rx="8" fill="#101c28" stroke="#4ade80" stroke-width="1.8"/><text x="374" y="311" fill="#e6edf3" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="14" font-weight="700" text-anchor="middle">MUTE</text><text x="230" y="474" fill="#9aa8b9" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12.5" text-anchor="middle">每个键：一脚接 GND 母线，另一脚接上方 GPIO</text><text x="230" y="496" fill="#9aa8b9" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12.5" text-anchor="middle">按键焊法见 图2 · 焊错脚会一直触发</text><rect x="26" y="520" width="408" height="112" rx="10" fill="#101722" stroke="#2a3442"/><text x="42" y="544" fill="#38bdf8" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="13" font-weight="700">面板孔位对照（168×96mm 前壳，孔 Ø6.8）</text><text x="42" y="568" fill="#e6edf3" font-family="Consolas, monospace" font-size="12.5">上排 y=30：x=46(A/B)   70(DW)    94(LOCK)</text><text x="42" y="590" fill="#e6edf3" font-family="Consolas, monospace" font-size="12.5">下排 y=13：x=46(VFO)  70(LOW)   94(MUTE)</text><text x="42" y="615" fill="#fbbf24" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12">先插一根 2.54 排针进板孔当标尺定位，再焊按键</text></svg></div><div class="fig-cap">▲ 图1 · 板① 按键板接线（点击图片放大）</div>
+</div>
+
+<div class="guide">
+  <h3>③ 板①：6 键焊点对照 <span class="st">M1 必焊</span></h3>
+  <div class="grid6">
+    <div class="kcell"><div class="fn">上排左 · A/B</div><div class="gp">GPIO26</div><div class="xy">面板 x=46, y=30</div></div>
+    <div class="kcell"><div class="fn">上排中 · DW 双守候</div><div class="gp">GPIO12</div><div class="xy">面板 x=70, y=30</div></div>
+    <div class="kcell"><div class="fn">上排右 · LOCK</div><div class="gp">GPIO13</div><div class="xy">面板 x=94, y=30</div></div>
+    <div class="kcell"><div class="fn">下排左 · VFO/MR</div><div class="gp">GPIO27</div><div class="xy">面板 x=46, y=13</div></div>
+    <div class="kcell"><div class="fn">下排中 · LOW 功率</div><div class="gp">GPIO14</div><div class="xy">面板 x=70, y=13</div></div>
+    <div class="kcell"><div class="fn">下排右 · MUTE</div><div class="gp">GPIO22</div><div class="xy">面板 x=94, y=13</div></div>
+  </div>
+  <p><b>轻触开关别焊错脚：</b>6×6×8 四脚按键，<b>同侧两脚始终导通</b>，只有跨侧两脚是「按下才通」。先用万用表通断档确认，焊「按下才通」的两脚：一脚接 <b>GND 公共母线</b>，另一脚焊排针引出到对应 GPIO。<b>不需要外接电阻</b>（固件已开 INPUT_PULLUP）。</p>
+  <p><b>GND 母线：</b>板背面沿一排孔连续堆焊锡或拉一根 24AWG 线，6 键共地后引 1 根线到 ESP32 GND。按键板四角点热熔胶固定在前壳内壁；先装板逐个试按再合壳。</p>
+  <div class="fig" data-cap="图2 · 轻触按键 4 脚焊法（点击放大）"><svg class="figsvg" xmlns="http://www.w3.org/2000/svg" width="460" height="680" viewBox="0 0 460 680">
+<rect width="460" height="680" fill="#0d1117"/>
+<rect x="8" y="8" width="444" height="664" rx="14" fill="#151b24" stroke="#2a3442" stroke-width="1.5"/>
+<text x="26" y="42" fill="#38bdf8" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="20" font-weight="700">图2 · 6×6 轻触按键：4 个脚怎么焊</text>
+<line x1="26" y1="54" x2="434" y2="54" stroke="#2a3442" stroke-width="1.2"/>
+<text x="26" y="78" fill="#9aa8b9" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="13">最容易焊错的一步：同侧两脚本来就通，跨侧才受按键控制</text><rect x="142" y="142" width="176" height="176" rx="14" fill="#101c28" stroke="#2a3442" stroke-width="1.5"/><circle cx="230" cy="230" r="42" fill="#1b2430" stroke="#9aa8b9" stroke-width="1.5"/><text x="230" y="235" fill="#e6edf3" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="14" font-weight="700" text-anchor="middle">按下</text><circle cx="166" cy="166" r="15" fill="#0f2a38" stroke="#38bdf8" stroke-width="1.8"/><text x="166" y="171" fill="#38bdf8" font-family="Consolas, monospace" font-size="14" font-weight="700" text-anchor="middle">1</text><circle cx="294" cy="166" r="15" fill="#0f2a38" stroke="#38bdf8" stroke-width="1.8"/><text x="294" y="171" fill="#38bdf8" font-family="Consolas, monospace" font-size="14" font-weight="700" text-anchor="middle">2</text><circle cx="166" cy="294" r="15" fill="#0f2a38" stroke="#38bdf8" stroke-width="1.8"/><text x="166" y="299" fill="#38bdf8" font-family="Consolas, monospace" font-size="14" font-weight="700" text-anchor="middle">3</text><circle cx="294" cy="294" r="15" fill="#0f2a38" stroke="#38bdf8" stroke-width="1.8"/><text x="294" y="299" fill="#38bdf8" font-family="Consolas, monospace" font-size="14" font-weight="700" text-anchor="middle">4</text><line x1="166" y1="166" x2="294" y2="166" stroke="#f87171" stroke-width="2.5" stroke-dasharray="6 4"/><text x="230" y="154" fill="#f87171" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="11.5" text-anchor="middle">同侧始终导通（≠开关）</text><line x1="166" y1="294" x2="294" y2="294" stroke="#f87171" stroke-width="2.5" stroke-dasharray="6 4"/><text x="230" y="322" fill="#f87171" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="11.5" text-anchor="middle">同侧始终导通（≠开关）</text><line x1="166" y1="166" x2="166" y2="294" stroke="#4ade80" stroke-width="3"/><path d="M166 294 l-5 -9 m5 9 l5 -9" stroke="#4ade80" stroke-width="2" fill="none"/><text x="130" y="230" fill="#4ade80" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12" font-weight="700" text-anchor="end">按下</text><text x="130" y="246" fill="#4ade80" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12" font-weight="700" text-anchor="end">才通</text><text x="230" y="342" fill="#9aa8b9" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12" text-anchor="middle">1-2、3-4 常通；1-3（或 2-4）按下才通</text><rect x="26" y="360" width="408" height="128" rx="10" fill="#0f2419" stroke="#245c3a" stroke-width="1.5"/><text x="42" y="386" fill="#4ade80" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="14" font-weight="700">✓ 正确：焊跨侧两脚（如 1 和 3）</text><rect x="52" y="404" width="66" height="62" rx="8" fill="#101722" stroke="#4ade80" stroke-width="1.5"/><circle cx="68" cy="420" r="7" fill="#4ade80"/><text x="68" y="424" fill="#0d1117" font-family="Consolas, monospace" font-size="9" text-anchor="middle">1</text><circle cx="102" cy="420" r="7" fill="#304050"/><text x="102" y="424" fill="#9aa8b9" font-family="Consolas, monospace" font-size="9" text-anchor="middle">2</text><circle cx="68" cy="452" r="7" fill="#38bdf8"/><text x="68" y="456" fill="#0d1117" font-family="Consolas, monospace" font-size="9" text-anchor="middle">3</text><circle cx="102" cy="452" r="7" fill="#304050"/><text x="102" y="456" fill="#9aa8b9" font-family="Consolas, monospace" font-size="9" text-anchor="middle">4</text><line x1="68" y1="420" x2="150" y2="420" stroke="#38bdf8" stroke-width="2.5"/><line x1="68" y1="452" x2="150" y2="452" stroke="#4ade80" stroke-width="2.5"/><text x="158" y="424" fill="#38bdf8" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12.5">→ GND 公共母线</text><text x="158" y="456" fill="#4ade80" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12.5">→ 排针 → ESP32 GPIO</text><rect x="26" y="500" width="408" height="72" rx="10" fill="#2a1215" stroke="#7f2a2a" stroke-width="1.5"/><text x="42" y="526" fill="#f87171" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="14" font-weight="700">✗ 错误：焊同侧两脚（如 1 和 2）</text><text x="42" y="552" fill="#fca5a5" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12.5">等于 GPIO 直接连 GND，按键等于永远按下</text><rect x="26" y="586" width="408" height="66" rx="10" fill="#101722" stroke="#2a3442"/><text x="42" y="612" fill="#fbbf24" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12.5" font-weight="700">焊前万用表通断档：两脚未按下不通、按下才响</text><text x="42" y="636" fill="#9aa8b9" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12">背面剪脚 ≤1.5mm · 固件已开上拉，不加电阻</text></svg></div><div class="fig-cap">▲ 图2 · 轻触按键 4 脚焊法（点击图片放大）</div>
+</div>
+
+<div class="guide">
+  <h3>④ 板②：RJ-45 8 针转接/测试位 <span class="st">M2 预留，可后焊</span></h3>
+  <p>焊一排 8 针 2.54 直排针，丝印标 <code>1–8</code> 对应水晶头 pin1–8；所有 8 针全部引出，未启用的只留测试点、<b>不接 ESP32</b>。</p>
+  <table class="gtable">
+    <thead><tr><th>pin</th><th>主机侧定义</th><th>板②连接</th></tr></thead>
+    <tbody>
+      <tr><td data-label="pin" class="gk">1</td><td data-label="主机侧定义">TXD</td><td data-label="板②连接">测试点预留，手咪按键私有串口待抓包</td></tr>
+      <tr><td data-label="pin" class="gk">2</td><td data-label="主机侧定义">RXD</td><td data-label="板②连接">测试点预留，同上</td></tr>
+      <tr><td data-label="pin" class="gk">3</td><td data-label="主机侧定义">GND</td><td data-label="板②连接">接 GND 母线</td></tr>
+      <tr><td data-label="pin" class="gk">4</td><td data-label="主机侧定义">+8V</td><td data-label="板②连接">测试点 + MT3608 升压预留位，<b>绝不接 ESP32</b></td></tr>
+      <tr><td data-label="pin" class="gk">5</td><td data-label="主机侧定义">PTT</td><td data-label="板②连接">直连 <b>GPIO19</b>（INPUT_PULLUP，无需外加上拉）</td></tr>
+      <tr><td data-label="pin" class="gk">6</td><td data-label="主机侧定义">SQL</td><td data-label="板②连接">测试点预留，不接 ESP32</td></tr>
+      <tr><td data-label="pin" class="gk">7</td><td data-label="主机侧定义">AFOUT</td><td data-label="板②连接">接 MAX98357 OUT+ / OUT−（<b>BTL，两根都不接地</b>）</td></tr>
+      <tr><td data-label="pin" class="gk">8</td><td data-label="主机侧定义">MIC</td><td data-label="板②连接">串 1–10µF 隔直电容 → MAX9814 输入，GND 共地</td></tr>
+    </tbody>
+  </table>
+  <div class="fig" data-cap="图3 · 板② 8 针与装配位置（点击放大）"><svg class="figsvg" xmlns="http://www.w3.org/2000/svg" width="460" height="810" viewBox="0 0 460 810">
+<rect width="460" height="810" fill="#0d1117"/>
+<rect x="8" y="8" width="444" height="794" rx="14" fill="#151b24" stroke="#2a3442" stroke-width="1.5"/>
+<text x="26" y="42" fill="#38bdf8" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="20" font-weight="700">图3 · 板② RJ-45 8 针 + 板子装哪</text>
+<line x1="26" y1="54" x2="434" y2="54" stroke="#2a3442" stroke-width="1.2"/>
+<text x="26" y="78" fill="#9aa8b9" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="13">裁 20×10 格 ≈ 51×25mm · 8 针全引出，未用针脚只留测试点</text><rect x="26" y="100" width="408" height="400" rx="10" fill="#101722" stroke="#2a3442"/><rect x="40" y="113" width="34" height="30" rx="5" fill="#0f2a38" stroke="#9aa8b9" stroke-width="1.6"/><text x="57" y="134" fill="#9aa8b9" font-family="Consolas, monospace" font-size="14" font-weight="700" text-anchor="middle">1</text><text x="86" y="134" fill="#e6edf3" font-family="Consolas, monospace" font-size="12.5" font-weight="700">TXD</text><text x="155" y="134" fill="#9aa8b9" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12.5">测试点：手咪按键私有串口</text><rect x="40" y="161" width="34" height="30" rx="5" fill="#0f2a38" stroke="#9aa8b9" stroke-width="1.6"/><text x="57" y="182" fill="#9aa8b9" font-family="Consolas, monospace" font-size="14" font-weight="700" text-anchor="middle">2</text><text x="86" y="182" fill="#e6edf3" font-family="Consolas, monospace" font-size="12.5" font-weight="700">RXD</text><text x="155" y="182" fill="#9aa8b9" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12.5">测试点：同上</text><rect x="40" y="209" width="34" height="30" rx="5" fill="#0f2a38" stroke="#38bdf8" stroke-width="1.6"/><text x="57" y="230" fill="#38bdf8" font-family="Consolas, monospace" font-size="14" font-weight="700" text-anchor="middle">3</text><text x="86" y="230" fill="#e6edf3" font-family="Consolas, monospace" font-size="12.5" font-weight="700">GND</text><text x="155" y="230" fill="#38bdf8" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12.5">→ GND 公共母线</text><rect x="40" y="257" width="34" height="30" rx="5" fill="#0f2a38" stroke="#f87171" stroke-width="1.6"/><text x="57" y="278" fill="#f87171" font-family="Consolas, monospace" font-size="14" font-weight="700" text-anchor="middle">4</text><text x="86" y="278" fill="#e6edf3" font-family="Consolas, monospace" font-size="12.5" font-weight="700">+8V</text><text x="155" y="278" fill="#f87171" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12.5">测试点 + 升压位，绝不接 ESP32</text><rect x="40" y="305" width="34" height="30" rx="5" fill="#0f2a38" stroke="#4ade80" stroke-width="1.6"/><text x="57" y="326" fill="#4ade80" font-family="Consolas, monospace" font-size="14" font-weight="700" text-anchor="middle">5</text><text x="86" y="326" fill="#e6edf3" font-family="Consolas, monospace" font-size="12.5" font-weight="700">PTT</text><text x="155" y="326" fill="#4ade80" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12.5">→ GPIO19（按下接地）</text><rect x="40" y="353" width="34" height="30" rx="5" fill="#0f2a38" stroke="#9aa8b9" stroke-width="1.6"/><text x="57" y="374" fill="#9aa8b9" font-family="Consolas, monospace" font-size="14" font-weight="700" text-anchor="middle">6</text><text x="86" y="374" fill="#e6edf3" font-family="Consolas, monospace" font-size="12.5" font-weight="700">SQL</text><text x="155" y="374" fill="#9aa8b9" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12.5">测试点：不接 ESP32</text><rect x="40" y="401" width="34" height="30" rx="5" fill="#0f2a38" stroke="#fbbf24" stroke-width="1.6"/><text x="57" y="422" fill="#fbbf24" font-family="Consolas, monospace" font-size="14" font-weight="700" text-anchor="middle">7</text><text x="86" y="422" fill="#e6edf3" font-family="Consolas, monospace" font-size="12.5" font-weight="700">AFOUT</text><text x="155" y="422" fill="#fbbf24" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12.5">→ MAX98357 OUT±（BTL 不共地）</text><rect x="40" y="449" width="34" height="30" rx="5" fill="#0f2a38" stroke="#fbbf24" stroke-width="1.6"/><text x="57" y="470" fill="#fbbf24" font-family="Consolas, monospace" font-size="14" font-weight="700" text-anchor="middle">8</text><text x="86" y="470" fill="#e6edf3" font-family="Consolas, monospace" font-size="12.5" font-weight="700">MIC</text><text x="155" y="470" fill="#fbbf24" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12.5">→ 1–10µF 隔直 → MAX9814</text><text x="26" y="528" fill="#f87171" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12.5" font-weight="700">⚠ pin4 +8V 只接预留升压位，接入 ESP32 会烧板</text><rect x="26" y="556" width="408" height="220" rx="10" fill="#101722" stroke="#2a3442"/><text x="42" y="582" fill="#38bdf8" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="13.5" font-weight="700">板子装在哪里（前壳 168×96 × 深 13mm）</text><rect x="46" y="600" width="260" height="149" rx="6" fill="#16202c" stroke="#9aa8b9" stroke-width="1.5"/><rect x="85" y="664" width="121" height="67" rx="4" fill="#0e2c3a" stroke="#38bdf8" stroke-width="1.2"/><text x="145" y="702" fill="#38bdf8" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12" text-anchor="middle">ST7789 屏</text><circle cx="258" cy="693" r="20" fill="#1b2430" stroke="#fbbf24" stroke-width="1.5"/><text x="258" y="697" fill="#fbbf24" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="10" text-anchor="middle">EC11</text><circle cx="117" cy="646" r="8" fill="#10251b" stroke="#4ade80" stroke-width="1.3"/><circle cx="117" cy="620" r="8" fill="#10251b" stroke="#4ade80" stroke-width="1.3"/><circle cx="154" cy="646" r="8" fill="#10251b" stroke="#4ade80" stroke-width="1.3"/><circle cx="154" cy="620" r="8" fill="#10251b" stroke="#4ade80" stroke-width="1.3"/><circle cx="191" cy="646" r="8" fill="#10251b" stroke="#4ade80" stroke-width="1.3"/><circle cx="191" cy="620" r="8" fill="#10251b" stroke="#4ade80" stroke-width="1.3"/><text x="52" y="765" fill="#4ade80" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="11.5">板① 贴前壳内侧，键帽从 6 个绿孔穿出</text><text x="320" y="662" fill="#4ade80" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12" font-weight="700">板①</text><text x="320" y="680" fill="#9aa8b9" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="11">前壳内侧</text><text x="320" y="712" fill="#38bdf8" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="12" font-weight="700">板②</text><text x="320" y="730" fill="#9aa8b9" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="11">后壳右侧</text><rect x="258" y="594" width="26" height="12" rx="2" fill="#2a1215" stroke="#f87171" stroke-width="1.4"/><text x="271" y="618" fill="#f87171" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="10" text-anchor="middle">RJ-45</text></svg></div><div class="fig-cap">▲ 图3 · 板② 8 针与装配位置（点击图片放大）</div>
+  <div class="warn"><b>首次接线前必测：</b>用万用表通断档确认原装 HM-75 水晶头 1:1 直通（pin5↔PTT 按键、pin8↔麦芯、pin3↔地），猜错会没声音或 PTT 不触发。MT3608 5V→8V 升压模块先不装、不接 pin4，等抓包确认手咪按键协议再启用。</div>
+</div>
+
+<div class="guide">
+  <h3>⑤ 焊接顺序与通电前自检</h3>
+  <ol class="steps">
+    <li>先焊 <b>GND 公共母线</b> → 再焊各出线排针 → 最后焊 6 个按键 / RJ-45 排针。</li>
+    <li>背面焊点剪脚 <b>≤1.5mm</b>：前壳深 13mm、屏幕沉入 4mm，长脚会顶到屏幕或壳壁。</li>
+    <li>万用表通断档复查：<code>GND ↔ 3V3</code> 不短路；<code>GND ↔ 6 个 GPIO</code> 未按键不通、按下导通；<code>GND ↔ RJ-45 pin4</code> 不导通；<code>pin5 ↔ GPIO19</code>、<code>pin3 ↔ GND</code> 导通。</li>
+    <li>M1 阶段只需焊板①；板②等 M2 音频件到货再焊，先留空位即可。</li>
+  </ol>
+</div>
 
 <h2>下单要点（防踩坑）</h2>
 <div class="cols">
   <div class="box">
     <h3>拍前必须核对的 5 项</h3>
     <ol>
-      <li><b>ESP32</b>：WROVER-IE / 8MB PSRAM，不是 WROOM、不是 S3、不是 Mini 版（引脚不同）。</li>
+      <li><b>ESP32</b>：WROOM-32E（无 PSRAM、板载天线、焊排针），不是 WROVER（16/17 被 PSRAM 占用）、不是 S3、不是 Mini 版。</li>
       <li><b>ST7789</b>：8 针 SPI + 驱动 IC ST7789V + 焊好排针；收到先看背面丝印。</li>
       <li><b>EC11</b>：一定要“带按压开关 5 脚”型号，只有 3 脚的不能做确认键。</li>
       <li><b>电池</b>：18650 带保护板、足容；两节串联 7.4V。</li>
-      <li><b>手咪</b>：K 头/建伍两针通用款，拆开能直接拿到 PTT 与驻极麦两根线。</li>
+      <li><b>手咪接口</b>：RJ-45 8P8C 直角/卧式带屏蔽 DIP 母座（原装 HM-75 水晶头直插不剪线）；按实物 datasheet 核对开孔，首次接线前万用表确认 pin5↔PTT、pin8↔麦芯、pin3↔地 1:1 直通；pin4 +8V 升压位只预留不接 ESP32。</li>
     </ol>
   </div>
   <div class="box">
     <h3>省单/省钱建议</h3>
     <ul>
-      <li>只做 M1 验证：只下 <b>店 1（ESP32）+ 店 2（屏）+ 店 3（编码器/按键/洞洞板/线）</b>，约 ¥<b>117</b>；外壳先用杜邦线裸板，3D 壳等 M2 定稿后再打。</li>
+      <li>只做 M1 验证：只下 <b>店 1（ESP32）+ 店 2（屏）+ 店 3（编码器/按键/洞洞板/线）</b>，约 ¥<b>108</b>；外壳先用杜邦线裸板，3D 壳等 M2 定稿后再打。</li>
       <li>M2 的音频件和 4G 模组建议先不拍，等 M2 固件验证解码/编码引脚后一次买齐。</li>
       <li>店 3 通常能一单买完所有小件，运费只付一次；凑单到 ¥49 免邮。</li>
       <li>外壳自打比代打省 ¥30+，若你有打印机直接跳过店 5 的打印项。</li>
@@ -195,57 +386,97 @@
   </div>
 </div>
 
-<div class="tip"><b>本清单与配套文档的对应关系：</b>型号/孔位与 <code>N7500-ESP32机头-硬件清单与接线图.html</code>、<code>N7500-ESP32机头-外壳设计图.html</code> 完全一致；ESP32 与 TFT 的排针位置决定外壳沉台，<b>先收到实物核对尺寸再打印外壳</b>最稳妥。</div>
+<div class="tip"><b>本清单与配套文档的对应关系：</b>型号/孔位与 <code>N7500-ESP32机头-硬件清单与接线图.html</code>、<code>N7500-ESP32机头-外壳设计图.html</code> 完全一致；ESP32 与 TFT 的排针位置决定外壳沉台，RJ-45 母座开孔按实物 datasheet 核对，<b>先收到实物核对尺寸再打印外壳</b>最稳妥。手咪 P1/P2/P3、+/- 走 pin1/2 私有串口，本版仅做 8 针全引出 + 8V 升压预留，按键功能待抓包后启用。</div>
 
-<footer>N7500 ESP32 机头 · 淘宝采购清单（5 店）· 2026-12-22 · 单文件零依赖，可直接双击打开或打印。</footer>
+<div id="lb" title="点击关闭"></div>
+<footer>N7500 ESP32 机头 · 淘宝采购清单（5 店）· 2026-12-24（RJ-45 直插版 · 手机卡片版）· 单文件零依赖，可直接双击打开或打印。</footer>
 </div>
 
 <script>
-const SHOP_COUNT = 5;
-const priceCells = {}; // shop -> rows
+const STORE_KEY = 'n7500.shop.bought.v1';
+const groupOn = () => ({m1:true, m2:document.getElementById('g-m2').checked,
+                        pwr:document.getElementById('g-pwr').checked,
+                        case:document.getElementById('g-case').checked,
+                        lte:document.getElementById('g-lte').checked});
+const rows = [...document.querySelectorAll('tr.row')];
+const cbs = new Map(rows.map(tr => [tr.dataset.id, tr.querySelector('.bought-cb')]));
+
+function loadBought(){
+  try{ return new Set(JSON.parse(localStorage.getItem(STORE_KEY) || '[]')); }
+  catch(e){ return new Set(); }
+}
+let bought = loadBought();
+function saveBought(){
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify([...bought])); }catch(e){}
+}
+
+function syncBought(){
+  for(const [id, cb] of cbs){
+    cb.checked = bought.has(id);
+    cb.closest('tr').classList.toggle('bought', bought.has(id));
+  }
+}
 
 function calc(){
-  const groupOn = {m1:true, m2:document.getElementById('g-m2').checked,
-                   pwr:document.getElementById('g-pwr').checked,
-                   case:document.getElementById('g-case').checked,
-                   lte:document.getElementById('g-lte').checked};
-
-  const shops = document.querySelectorAll('.shop');
+  const on = groupOn();
   let grand = 0;
-  const subtotal = {};
-  shops.forEach((shop, idx) => {
+  document.querySelectorAll('.shop').forEach((shop, idx) => {
     let tot = 0;
     shop.querySelectorAll('tbody tr').forEach(tr => {
-      const g = tr.dataset.g;
-      const price = parseFloat(tr.dataset.p);
-      const on = !!groupOn[g];
-      tr.classList.toggle('hidden', !on);
-      if(on) tot += price;
+      const g = tr.dataset.g, price = parseFloat(tr.dataset.p);
+      const show = !!on[g];
+      tr.classList.toggle('hidden', !show);
+      if(show) tot += price;
     });
-    subtotal['s'+(idx+1)] = tot;
     document.getElementById('shop'+(idx+1)).textContent = tot.toFixed(0);
     grand += tot;
   });
-
-  // 方案卡片
-  const m1 = subtotal.s1 ? null : null; // placeholder
-  let mA = 0, mB = 0, mC = 0;
-  // 按 group 重算
-  const allRows = [];
-  shops.forEach((shop, idx) => shop.querySelectorAll('tbody tr').forEach(tr => allRows.push({shop:idx+1, g:tr.dataset.g, p:parseFloat(tr.dataset.p)})));
   const gsum = {m1:0,m2:0,pwr:0,case:0,lte:0};
-  allRows.forEach(r => gsum[r.g] += r.p);
-  mA = gsum.m1;
-  mB = gsum.m1 + gsum.m2 + gsum.pwr + gsum.case;
-  mC = mB + gsum.lte;
-  document.getElementById('sumA').textContent = mA.toFixed(0);
-  document.getElementById('sumB').textContent = mB.toFixed(0);
-  document.getElementById('sumC').textContent = mC.toFixed(0);
+  rows.forEach(tr => gsum[tr.dataset.g] += parseFloat(tr.dataset.p));
+  document.getElementById('sumA').textContent = gsum.m1.toFixed(0);
+  document.getElementById('sumB').textContent = (gsum.m1+gsum.m2+gsum.pwr+gsum.case).toFixed(0);
+  document.getElementById('sumC').textContent = (gsum.m1+gsum.m2+gsum.pwr+gsum.case+gsum.lte).toFixed(0);
   document.getElementById('grand').textContent = grand.toFixed(0);
+
+  // 加购进度（仅统计当前显示的行）
+  let vis = 0, done = 0, left = 0, spent = 0;
+  rows.forEach(tr => {
+    if(!on[tr.dataset.g]) return;
+    vis++;
+    const p = parseFloat(tr.dataset.p);
+    if(bought.has(tr.dataset.id)){ done++; spent += p; }
+    else left += p;
+  });
+  document.getElementById('pstat').textContent =
+    `已加购 ${done} / ${vis} 项 · 待买 ¥${left.toFixed(0)} · 已购 ¥${spent.toFixed(0)}`;
+  document.getElementById('pfill').style.width = (vis ? done / vis * 100 : 0).toFixed(1) + '%';
 }
 
-['g-m2','g-pwr','g-case','g-lte'].forEach(id => document.getElementById(id).addEventListener('change', calc));
-calc();
+for(const k of ['m2','pwr','case','lte']){
+  document.getElementById('g-'+k).addEventListener('change', calc);
+}
+for(const [id, cb] of cbs){
+  cb.addEventListener('change', () => {
+    if(cb.checked) bought.add(id); else bought.delete(id);
+    cb.closest('tr').classList.toggle('bought', cb.checked);
+    saveBought(); calc();
+  });
+}
+document.getElementById('resetBought').addEventListener('click', () => {
+  bought.clear(); saveBought(); syncBought(); calc();
+});
+syncBought(); calc();
+
+document.getElementById('lb').addEventListener('click', function(){
+  this.classList.remove('on'); this.innerHTML = '';
+});
+document.querySelectorAll('.fig').forEach(function(f){
+  f.addEventListener('click', function(){
+    var lb = document.getElementById('lb');
+    lb.innerHTML = '<div class="lbt">' + f.dataset.cap + '　（点击任意处关闭）</div>' + f.innerHTML;
+    lb.classList.add('on');
+  });
+});
 </script>
 </body>
 </html>
