@@ -61,7 +61,8 @@ def commit_info(sha):
 
 def changed(sha):
     rows = []
-    for line in git('show', '--name-status', '--format=', sha).splitlines():
+    # core.quotepath=false：否则中文文件名会被 git 加引号并转义，git show <sha>:<path> 找不到
+    for line in git('-c', 'core.quotepath=false', 'show', '--name-status', '--format=', sha).splitlines():
         if not line.strip():
             continue
         parts = line.split('\t')
