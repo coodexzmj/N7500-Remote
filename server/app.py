@@ -35,12 +35,13 @@ from morse import morse_for_recording
 import htcloud
 from auth import (UserStore, Sessions, permissions_of, valid_name, valid_password,
                   PERMISSION_LABELS, MIN_PASSWORD, MAX_PASSWORD, SESSION_TTL,
-                  MAX_SESSIONS_PER_USER, SessionLimitReached)
+                  MAX_SESSIONS_PER_USER, SessionLimitReached,
+                  session_ttl_options, format_session_ttl)
 from audit import AuditLog, short_ua
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.12-n13'
+SERVER_VERSION = '0.5.12-n14'
 # 松开 PTT 后电台切回接收的瞬间，扬声器会出一段满幅静噪/切换爆音（实测约 0.11–0.14 s，
 # 被录成独立的 rx 短片）。丢弃这个窗口内的接收音频，监听与录音都不再出现「尾音」。
 RX_TAIL_GUARD = 0.35
@@ -1492,24 +1493,28 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         if previous is not None and previous.get('user') == user['name']:
             sessions.close(old_token)
             audit.close_session(previous.get('sid'), 'relogin')
-        limit_message = f'服务器吃不消了：该账号最多同时登录 {MAX_SESSIONS_PER_USER} 台设备，请先退出其他设备'
-        if not sessions.has_room(user['name']):
-            LOG.warning('登录被拒：%s 同时登录已达 %d 台上限 src=%s',
-                        user['name'], MAX_SESSIONS_PER_USER, peer)
-            audit.log(user['name'], 'login_fail', f'同时登录已达 {MAX_SESSIONS_PER_USER} 台上限', ip=peer)
-            raise web.HTTPTooManyRequests(text=limit_message)
+        # 名额已满（如无人退出登录的老 APK / 自动脚本反复登录）时，
+        # 挤掉该账号最早登录的会话，保证新设备永远能登录进来。
+        evicted = sessions.evict_oldest(user['name'])
+        if evicted is not None:
+            audit.close_session(evicted.get('sid'), 'kicked')
+            LOG.info('登录挤下线：%s 最早会话已关闭（新登录来自 %s）', user['name'], peer)
         sid = audit.open_session(user['name'], peer, ua)
+        ttl = int(user.get('session_timeout') or SESSION_TTL)
         try:
-            token = sessions.open(user, meta={'sid': sid, 'ip': peer})
+            token = sessions.open(user, ttl=ttl, meta={'sid': sid, 'ip': peer})
         except SessionLimitReached:
             audit.close_session(sid, 'limited')
-            raise web.HTTPTooManyRequests(text=limit_message)
+            raise web.HTTPTooManyRequests(
+                text=f'服务器吃不消了：该账号最多同时登录 {MAX_SESSIONS_PER_USER} 台设备，请先退出其他设备')
         audit.log(user['name'], 'login', method + ' · ' + short_ua(ua), sid=sid, ip=peer)
-        LOG.info('登录成功：%s（%s）src=%s', user['name'], user.get('role'), peer)
-        response = web.json_response({'ok': True, **identify({'user': user['name'], 'role': user.get('role', 'user'),
-                                                             'perms': {k: bool(user.get(k)) for k in PERMISSION_LABELS}})})
+        LOG.info('登录成功：%s（%s，超时 %s）src=%s', user['name'], user.get('role'),
+                 format_session_ttl(ttl), peer)
+        response = web.json_response({'ok': True, 'session_timeout': ttl,
+                                      **identify({'user': user['name'], 'role': user.get('role', 'user'),
+                                                  'perms': {k: bool(user.get(k)) for k in PERMISSION_LABELS}})})
         secure = secure_cookie or request.headers.get('X-Forwarded-Proto', '').lower() == 'https'
-        response.set_cookie('session', token, secure=secure, httponly=True, samesite='Strict', max_age=SESSION_TTL)
+        response.set_cookie('session', token, secure=secure, httponly=True, samesite='Strict', max_age=ttl)
         response.headers['Cache-Control'] = 'no-store'
         return response
 
@@ -2037,7 +2042,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
 
     async def list_users(request):
         require_admin(request)
-        return web.json_response({'users': users.listing(), 'me': identify(authenticated(request))},
+        return web.json_response({'users': users.listing(), 'me': identify(authenticated(request)),
+                                  'session_options': session_ttl_options()},
                                  headers={'Cache-Control': 'no-store'})
 
     async def user_audit(request):
@@ -2059,12 +2065,15 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         data = await read_json(request)
         try:
             created = users.create(data.get('username', ''), data.get('password', ''),
-                                   ptt=data.get('ptt') is True, settings=data.get('settings') is True)
+                                   ptt=data.get('ptt') is True, settings=data.get('settings') is True,
+                                   session_timeout=data.get('session_timeout'))
         except ValueError as exc:
             raise web.HTTPBadRequest(text=str(exc))
-        LOG.info('新增账号：%s（PTT=%s 设置=%s）', created['name'], created['perms']['ptt'], created['perms']['settings'])
+        LOG.info('新增账号：%s（PTT=%s 设置=%s 登录超时=%s）', created['name'], created['perms']['ptt'],
+                 created['perms']['settings'], format_session_ttl(created['session_timeout']))
         note_admin(admin, f'新增账号 {created["name"]}（发射={"开" if created["perms"]["ptt"] else "关"}，'
-                          f'电台设置={"开" if created["perms"]["settings"] else "关"}）')
+                          f'电台设置={"开" if created["perms"]["settings"] else "关"}，'
+                          f'登录超时={format_session_ttl(created["session_timeout"])}）')
         return web.json_response({'ok': True, 'user': created}, headers={'Cache-Control': 'no-store'})
 
     async def update_user(request):
@@ -2075,16 +2084,20 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         password = data.get('password')
         if password in ('', None):
             password = None
+        session_timeout = data.get('session_timeout')
         try:
             updated = users.update(name,
                                    ptt=data.get('ptt') if isinstance(data.get('ptt'), bool) else None,
                                    settings=data.get('settings') if isinstance(data.get('settings'), bool) else None,
                                    disabled=data.get('disabled') if isinstance(data.get('disabled'), bool) else None,
-                                   password=password)
+                                   password=password,
+                                   session_timeout=session_timeout)
         except KeyError:
             raise web.HTTPNotFound(text='用户不存在')
         except ValueError as exc:
             raise web.HTTPBadRequest(text=str(exc))
+        if session_timeout is not None:
+            sessions.apply_ttl(name, updated['session_timeout'])
         # 改密码或停用后，该用户已登录的页面立即失效（操作者自己的会话除外）。
         if password is not None or updated['disabled']:
             reason = 'disabled' if updated['disabled'] else 'password'
@@ -2103,6 +2116,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
             notes.append('停用' if updated['disabled'] else '启用')
         if password is not None:
             notes.append('重置密码')
+        if session_timeout is not None:
+            notes.append('登录超时=' + format_session_ttl(updated['session_timeout']))
         note_admin(record, f'修改账号 {updated["name"]}：' + ('、'.join(notes) or '无变化'))
         LOG.info('账号更新：%s（PTT=%s 设置=%s 停用=%s 改密=%s）', name,
                  updated['perms']['ptt'], updated['perms']['settings'], updated['disabled'], password is not None)

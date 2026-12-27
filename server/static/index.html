@@ -1226,6 +1226,9 @@ html,body{overflow-y:auto;overflow-x:hidden}
 .user-name small{margin-left:7px;font-size:11.5px;font-weight:600;color:var(--tint)}
 .user-meta{font-size:12px;color:var(--secondary)}
 .user-perms{display:flex;gap:16px;flex-wrap:wrap}
+.user-timeout{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:12.5px;color:var(--secondary)}
+.user-timeout select{min-height:36px;padding:5px 9px;font-size:12.5px;min-width:150px}
+.user-timeout-row{display:grid;gap:6px;margin-top:14px;max-width:260px}
 .perm-chip{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--secondary);cursor:pointer}
 .perm-chip input{appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:11px;background:var(--surface-3);position:relative;transition:background .18s;margin:0;cursor:pointer;flex:0 0 auto}
 .perm-chip input::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .18s}
@@ -2349,10 +2352,14 @@ dialog.audit-dialog{width:min(640px,calc(100% - 24px));max-width:none;max-height
         <label class="perm-chip"><input type="checkbox" id="newUserPtt"><span>允许发射（PTT）</span></label>
         <label class="perm-chip"><input type="checkbox" id="newUserSettings" checked><span>允许电台设置</span></label>
       </div>
+      <div class="user-timeout-row">
+        <label class="field-label" for="newUserTimeout">登录超时（最短 5 分钟，之后每 12 小时递进）</label>
+        <select id="newUserTimeout"></select>
+      </div>
       <button class="primary" type="submit">添加账号</button>
       <p id="userError" class="error" role="alert"></p>
     </form>
-    <div class="settings-note">权限改动立刻生效：被停用或被改密的账号，已打开的页面会失去连接并回到登录页。密码在 N1 上以 PBKDF2 加盐保存，不可反查。</div>
+    <div class="settings-note">权限与登录超时改动立刻生效：被停用或被改密的账号，已打开的页面会失去连接并回到登录页；缩短登录超时会立即收紧该账号现有会话，延长从下次登录开始生效；每个账号最多同时登录 5 台设备。密码在 N1 上以 PBKDF2 加盐保存，不可反查。</div>
   </article>
   </div>
 
@@ -4700,12 +4707,34 @@ async function loadIdentity(){
   if(isAdmin())loadUsers();
   return !!me;
 }
+let sessionTimeoutOptions=[];
+function sessionTimeoutLabel(seconds){
+  const value=Number(seconds)||43200;
+  if(value<3600)return Math.round(value/60)+' 分钟';
+  return Math.round(value/3600)+' 小时';
+}
+function fillTimeoutSelect(select,options,current){
+  if(!select)return;
+  const values=(options&&options.length)?options:[300,43200,86400,129600,172800,216000,259200,302400,345600,388800,432000,475200,518400,561600,604800];
+  if(select.dataset.filled!==values.join(',')){
+    select.replaceChildren();
+    for(const value of values){
+      const option=document.createElement('option');
+      option.value=String(value);option.textContent=sessionTimeoutLabel(value);
+      select.append(option);
+    }
+    select.dataset.filled=values.join(',');
+  }
+  select.value=String(Number(current)||43200);
+}
 async function loadUsers(){
   const card=$('usersCard');if(!card)return;
   if(!isAdmin()){card.hidden=true;return;}
   card.hidden=false;
   try{
     const data=await apiJSON('/api/users');
+    sessionTimeoutOptions=data.session_options||[];
+    fillTimeoutSelect($('newUserTimeout'),sessionTimeoutOptions,Number($('newUserTimeout')?.value)||43200);
     renderUsers(data.users||[]);
     const box=$('userError');if(box)box.textContent='';
   }catch(failure){
@@ -4745,7 +4774,13 @@ function renderUsers(users){
     head.append(who,auditButton);
     const perms=document.createElement('div');perms.className='user-perms';
     perms.append(permChip('发射（PTT）','ptt',user),permChip('电台设置','settings',user));
-    row.append(head,perms);
+    const timeout=document.createElement('label');timeout.className='user-timeout';
+    const timeoutText=document.createElement('span');timeoutText.textContent='登录超时';
+    const timeoutSelect=document.createElement('select');
+    fillTimeoutSelect(timeoutSelect,sessionTimeoutOptions,user.session_timeout);
+    timeoutSelect.addEventListener('change',()=>patchUser(user.name,{session_timeout:Number(timeoutSelect.value)},timeoutSelect));
+    timeout.append(timeoutText,timeoutSelect);
+    row.append(head,perms,timeout);
     if(user.role!=='owner'&&user.role!=='admin'){
       const actions=document.createElement('div');actions.className='user-row-actions';
       actions.append(userButton(user.disabled?'重新启用':'停用',()=>patchUser(user.name,{disabled:!user.disabled})));
@@ -4756,7 +4791,7 @@ function renderUsers(users){
     list.append(row);
   }
 }
-const AUDIT_REASONS={logout:'主动退出',expired:'登录超时',disabled:'账号停用',deleted:'账号删除',password:'改密退出',restart:'服务重启',token:'密钥变更',interrupted:'连接中断',relogin:'重新登录',limited:'超出上限'};
+const AUDIT_REASONS={logout:'主动退出',expired:'登录超时',disabled:'账号停用',deleted:'账号删除',password:'改密退出',restart:'服务重启',token:'密钥变更',interrupted:'连接中断',relogin:'重新登录',limited:'超出上限',kicked:'设备超限下线'};
 function formatDuration(seconds){
   const value=Math.max(0,Math.round(Number(seconds)||0));
   if(value<60)return value+' 秒';
@@ -4928,10 +4963,12 @@ $('userForm').onsubmit=async e=>{
   const submit=e.target.querySelector('button[type="submit"]');
   if(submit)submit.disabled=true;
   try{
-    await apiJSON('/api/users',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({username:$('newUserName').value.trim(),password:$('newUserPassword').value,
-        ptt:$('newUserPtt').checked,settings:$('newUserSettings').checked})});
+      await apiJSON('/api/users',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({username:$('newUserName').value.trim(),password:$('newUserPassword').value,
+          session_timeout:Number($('newUserTimeout').value),
+          ptt:$('newUserPtt').checked,settings:$('newUserSettings').checked})});
     $('newUserName').value='';$('newUserPassword').value='';
+    $('newUserTimeout').value='43200';
     $('newUserPtt').checked=false;$('newUserSettings').checked=true;
     await loadUsers();
     message('账号已添加，把链接和用户名密码发给对方即可登录');

@@ -2,6 +2,13 @@
 
 本项目从 `0.2.0-n1` 基线继续迭代。每个阶段使用独立小版本，便于本地回退和后续统一上传。
 
+## 0.5.12-n14 · 每账号登录超时设置 / 超限挤下线 / 修复部署脚本占用会话（2026-12-27）
+
+- **每个账号可单独设置「登录超时」**（`server/auth.py`、`server/app.py`、网页账号管理）：账号库 `users.json` 新增 `session_timeout`（秒），默认 12 小时。可选档位**最短 5 分钟，之后每 12 小时递进一档**（12/24/…/168 小时，最长 7 天，`MAX_SESSION_TTL`）；非法值 400。登录时会话过期时间与 cookie `Max-Age` 按账号设置走；管理员改短后**现有会话立即收紧**（`Sessions.apply_ttl`），改长从下次登录生效。管理员「账号与权限」每行新增「登录超时」下拉框，新建账号表单也可选；`GET /api/users` 返回 `session_options`。
+- **同账号满 5 台时改为「挤掉最早登录」**：n13 的满员拒绝在真实环境会造成死锁——无人退出登录的老 APK / 自动脚本反复登录占满名额后，连 owner 都无法再登录且无法自助解锁。现在名额已满时新登录仍然成功，该账号**最早登录的会话被挤出**（`Sessions.evict_oldest`，审计原因「设备超限下线 / kicked」），旧 token 立即失效，对应设备下次请求 401 重登。上限仍是 5 台在线。
+- **修复部署脚本占用 owner 会话**（`deploy/n1-update.ps1`）：验证环节此前在网关未就绪时每 5 秒重试且每次重试都重新登录（无 cookie），本次部署留下 5 个 `Python-urllib` owner 僵尸会话，导致 BI4BYF 登录被拒。现改为**只登录一次**、在 Python 内轮询等待网关重连，并在结束时 `POST /logout` 用完即退，不再占用任何名额。
+- **测试**：`test_auth.py` 更新为挤下线语义（`test_sixth_device_kicks_oldest_session` 等），新增登录超时校验与 `apply_ttl` 用例；`test_auth`+`test_audit`+`test_signal_monitor` 共 44 项全过；`test_worklet.cjs` PASS。
+
 ## 0.5.12-n13 · 同一账号最多同时登录 5 台设备（2026-12-27）
 
 - **限制同账号并发会话数**（`server/auth.py`、`server/app.py`）：此前每次登录都会新增一条会话且不踢旧会话，同一账号可在任意多台设备/浏览器同时在线直到 12 小时 TTL。现在每个账号最多保留 `MAX_SESSIONS_PER_USER = 5` 个活跃会话（按账号分别计数，过期会话不占名额；`Sessions.count_user` / `has_room` / `open` 超限抛出 `SessionLimitReached`）。

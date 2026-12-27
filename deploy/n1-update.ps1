@@ -179,7 +179,7 @@ Start-Sleep -Seconds 3
 # 6. verify
 $verifyPath = Join-Path $env:TEMP 'n7500-verify.py'
 $verifyBody = @"
-import json, urllib.request
+import json, time, urllib.request
 BASE = 'http://127.0.0.1:8081'
 def env(k):
     for line in open('/opt/n7500/.env', encoding='utf-8'):
@@ -187,30 +187,39 @@ def env(k):
         if line.startswith(k + '='): return line.split('=', 1)[1]
     raise SystemExit('missing ' + k)
 op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
-r = op.open(urllib.request.Request(BASE + '/login', data=json.dumps({'token': env('CONTROL_TOKEN')}).encode(),
-    headers={'Content-Type': 'application/json', 'Origin': BASE}), timeout=10)
-cookie = r.headers.get('Set-Cookie', '').split(';')[0]
-d = json.loads(op.open(urllib.request.Request(BASE + '/api/system',
-    headers={'Cookie': cookie, 'Origin': BASE}), timeout=10).read())
-print('VERSION=' + d['server']['version'])
-print('GATEWAY=' + str(d['gateway'].get('connected')) + '/' + str(d['gateway'].get('ready')))
-print('PTT=' + str(d['radio'].get('ptt_active')))
-print('TAILSCALE=' + str((d.get('tailscale') or {}).get('online')))
+def req(path, data=None):
+    return urllib.request.Request(BASE + path, data=data,
+        headers={'Content-Type': 'application/json', 'Origin': BASE})
+# 只登录一次；网关重连等待放在这里循环。此前每次 PowerShell 重试都会
+# 重新登录一次（无 cookie），会在服务端留下多个 owner 会话占满同时登录名额。
+op.open(req('/login', json.dumps({'token': env('CONTROL_TOKEN')}).encode()), timeout=10)
+state = {}
+for attempt in range(6):
+    d = json.loads(op.open(req('/api/system'), timeout=10).read())
+    state = {
+        'VERSION': d['server']['version'],
+        'GATEWAY': str(d['gateway'].get('connected')) + '/' + str(d['gateway'].get('ready')),
+        'PTT': str(d['radio'].get('ptt_active')),
+        'TAILSCALE': str((d.get('tailscale') or {}).get('online')),
+    }
+    if state['GATEWAY'] == 'True/True': break
+    time.sleep(5)
+for key in ('VERSION', 'GATEWAY', 'PTT', 'TAILSCALE'):
+    if key in state: print(key + '=' + state[key])
+# 用完即退出登录：验证会话不占用账号的同时登录名额。
+try:
+    op.open(urllib.request.Request(BASE + '/logout', data=b'', headers={'Origin': BASE}, method='POST'), timeout=10).read()
+except Exception:
+    pass
 "@
 [System.IO.File]::WriteAllText($verifyPath, $verifyBody.Replace("`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
 Invoke-Adb @('-s', $Serial, 'push', $verifyPath.Replace('\', '/'), '/data/local/tmp/n7500-verify.py') | Out-Null
-$state = $null
-for ($attempt = 1; $attempt -le 6; $attempt++) {
-  $lines = Invoke-Root "cp /data/local/tmp/n7500-verify.py /data/n7500-server/rootfs/tmp/n7500-verify.py
+$lines = Invoke-Root "cp /data/local/tmp/n7500-verify.py /data/n7500-server/rootfs/tmp/n7500-verify.py
 chroot /data/n7500-server/rootfs /opt/n7500/venv/bin/python /tmp/n7500-verify.py
 rm -f /data/n7500-server/rootfs/tmp/n7500-verify.py" | Where-Object { "$_" -like '*=*' }
-  $state = @{}
-  foreach ($line in $lines) {
-    if ("$line" -match '^([A-Z_]+)=(.*)$') { $state[$Matches[1]] = $Matches[2] }
-  }
-  if ($state['GATEWAY'] -eq 'True/True') { break }
-  # The Android gateway reconnects a few seconds after a restart.
-  if ($attempt -lt 6) { Start-Sleep -Seconds 4 }
+$state = @{}
+foreach ($line in $lines) {
+  if ("$line" -match '^([A-Z_]+)=(.*)$') { $state[$Matches[1]] = $Matches[2] }
 }
 Invoke-Root 'rm -f /data/local/tmp/n7500-verify.py' | Out-Null
 foreach ($key in 'VERSION', 'GATEWAY', 'PTT', 'TAILSCALE') {

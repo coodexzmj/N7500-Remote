@@ -30,11 +30,30 @@ PERMISSIONS = ('ptt', 'settings')
 ADMIN_ROLES = ('owner', 'admin')
 PERMISSION_LABELS = {'ptt': '发射（PTT）', 'settings': '电台设置'}
 SESSION_TTL = 12 * 3600
+MIN_SESSION_TTL = 5 * 60
+SESSION_TTL_STEP = 12 * 3600
+MAX_SESSION_TTL = 7 * 24 * 3600
 MAX_SESSIONS_PER_USER = 5
 
 
 class SessionLimitReached(Exception):
     """同一账号同时登录的会话数已达上限。"""
+
+
+def session_ttl_options():
+    """可选登录超时（秒）：最短 5 分钟，之后每 12 小时递进一档，最长 7 天。"""
+    return [MIN_SESSION_TTL] + list(range(SESSION_TTL_STEP, MAX_SESSION_TTL + 1, SESSION_TTL_STEP))
+
+
+def valid_session_ttl(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value in session_ttl_options()
+
+
+def format_session_ttl(seconds):
+    seconds = int(seconds or SESSION_TTL)
+    if seconds < 3600:
+        return f'{seconds // 60} 分钟'
+    return f'{seconds // 3600} 小时'
 
 
 def valid_name(name):
@@ -69,6 +88,7 @@ def _public(user):
         'role': user['role'],
         'perms': {key: bool(user.get(key)) for key in PERMISSIONS},
         'disabled': bool(user.get('disabled')),
+        'session_timeout': int(user.get('session_timeout') or SESSION_TTL),
         'created': user.get('created'),
         'last_login': user.get('last_login'),
     }
@@ -136,6 +156,7 @@ class UserStore:
                 return False
             record = {'name': name, 'role': 'owner', 'disabled': False,
                       'ptt': True, 'settings': True,
+                      'session_timeout': SESSION_TTL,
                       'created': int(time.time()), 'last_login': None}
             record.update(hash_password(password))
             self.users = [record]
@@ -165,24 +186,29 @@ class UserStore:
         return bool(user) and not user.get('disabled') and check_password(password or '', user)
 
     # -- 写入 ---------------------------------------------------------------
-    def create(self, name, password, ptt, settings, role='user'):
+    def create(self, name, password, ptt, settings, role='user', session_timeout=None):
         name = (name or '').strip()
         if not valid_name(name):
             raise ValueError('用户名需为 2～24 位中文、字母、数字或 _ . -')
         if not valid_password(password):
             raise ValueError(f'密码需为 {MIN_PASSWORD}～{MAX_PASSWORD} 位可见字符')
+        if session_timeout is None:
+            session_timeout = SESSION_TTL
+        if not valid_session_ttl(session_timeout):
+            raise ValueError('登录超时只能选 5 分钟，或 12 小时的整数倍（最长 7 天）')
         if self.find(name) is not None:
             raise ValueError('用户名已存在')
         with self.lock:
             record = {'name': name, 'role': role, 'disabled': False,
                       'ptt': bool(ptt), 'settings': bool(settings),
+                      'session_timeout': session_timeout,
                       'created': int(time.time()), 'last_login': None}
             record.update(hash_password(password))
             self.users.append(record)
             self._save()
             return _public(record)
 
-    def update(self, name, *, ptt=None, settings=None, disabled=None, password=None):
+    def update(self, name, *, ptt=None, settings=None, disabled=None, password=None, session_timeout=None):
         with self.lock:
             user = self.find(name)
             if user is None:
@@ -198,6 +224,10 @@ class UserStore:
                 user['settings'] = bool(settings)
             if disabled is not None:
                 user['disabled'] = bool(disabled)
+            if session_timeout is not None:
+                if not valid_session_ttl(session_timeout):
+                    raise ValueError('登录超时只能选 5 分钟，或 12 小时的整数倍（最长 7 天）')
+                user['session_timeout'] = session_timeout
             if password is not None:
                 if not valid_password(password):
                     raise ValueError(f'密码需为 {MIN_PASSWORD}～{MAX_PASSWORD} 位可见字符')
@@ -232,6 +262,20 @@ class Sessions:
     def has_room(self, name, limit=MAX_SESSIONS_PER_USER):
         return self.count_user(name) < limit
 
+    def evict_oldest(self, name, limit=MAX_SESSIONS_PER_USER):
+        """达到同时登录上限时，挤出该账号最早登录的会话，让新登录总能成功。
+
+        返回被挤出的会话记录；名额未满时返回 None。旧的 token 立即失效，
+        对应设备下一次请求会收到 401 并重新登录。
+        """
+        now = time.monotonic()
+        candidates = {key: record for key, record in self.records.items()
+                      if record['user'] == name and record['expires'] > now}
+        if len(candidates) < limit:
+            return None
+        oldest = min(candidates, key=lambda key: candidates[key].get('created', 0))
+        return self.records.pop(oldest, None)
+
     def open(self, user, ttl=None, meta=None, limit=MAX_SESSIONS_PER_USER):
         now = time.monotonic()
         self.records = {k: v for k, v in self.records.items() if v['expires'] > now}
@@ -243,6 +287,7 @@ class Sessions:
             'role': user.get('role', 'user'),
             'perms': {key: bool(user.get(key)) for key in PERMISSIONS},
             'expires': now + (ttl or self.ttl),
+            'created': now,
         }
         for key in ('sid', 'ip'):
             if meta and meta.get(key):
@@ -279,6 +324,16 @@ class Sessions:
         for key in [k for k, v in self.records.items() if v['user'] == name]:
             removed.append(self.records.pop(key, None))
         return [record for record in removed if record]
+
+    def apply_ttl(self, name, ttl):
+        """账号登录超时改动后立刻收紧现有会话；已登录会话不会被延长。"""
+        now = time.monotonic()
+        changed = 0
+        for record in self.records.values():
+            if record['user'] == name and record['expires'] > now + ttl:
+                record['expires'] = now + ttl
+                changed += 1
+        return changed
 
     def close_others(self, keep_token):
         removed = []

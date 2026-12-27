@@ -2,6 +2,7 @@
 import asyncio
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -10,7 +11,8 @@ from aiohttp.test_utils import TestServer
 
 from app import create_app
 from auth import (UserStore, Sessions, hash_password, check_password, valid_name,
-                  valid_password, permissions_of, MAX_SESSIONS_PER_USER, SessionLimitReached)
+                  valid_password, permissions_of, MAX_SESSIONS_PER_USER, SessionLimitReached,
+                  SESSION_TTL, session_ttl_options)
 
 
 class FakeTailscale:
@@ -96,6 +98,23 @@ class StoreTests(unittest.TestCase):
         self.assertIsNone(store.authenticate('guest', 'guest123'))
         self.assertEqual(store.listing()[1]['disabled'], True)
 
+    def test_session_timeout_options_and_validation(self):
+        self.assertEqual(session_ttl_options(), [300] + [12 * 3600 * n for n in range(1, 15)])
+        store = UserStore(self.tmp.name)
+        store.ensure_owner('admin', 'c' * 32)
+        created = store.create('guest', 'guest123', ptt=True, settings=False)
+        self.assertEqual(created['session_timeout'], SESSION_TTL)
+        self.assertEqual(store.update('guest', session_timeout=300)['session_timeout'], 300)
+        self.assertEqual(store.update('guest', session_timeout=86400)['session_timeout'], 86400)
+        for bad in (0, 299, 301, 10 * 3600, 8 * 24 * 3600, -300, '300', True):
+            with self.assertRaises(ValueError):
+                store.update('guest', session_timeout=bad)
+        with self.assertRaises(ValueError):
+            store.create('other', 'guest123', ptt=True, settings=False, session_timeout=3600)
+        listed = {user['name']: user for user in store.listing()}
+        self.assertEqual(listed['guest']['session_timeout'], 86400)
+        self.assertEqual(listed['admin']['session_timeout'], SESSION_TTL)
+
 
 class SessionTests(unittest.TestCase):
     def test_sessions_expire_and_close_per_user(self):
@@ -124,20 +143,40 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(MAX_SESSIONS_PER_USER, 5)
         self.assertEqual(sessions.count_user('alice'), 5)
         self.assertFalse(sessions.has_room('alice'))
-        with self.assertRaises(SessionLimitReached):
-            sessions.open(alice)
-        # 其他账号不受影响
-        self.assertIsNotNone(sessions.open(bob))
-        # 退出一台后可再登录
-        sessions.close(tokens[0])
+        self.assertIsNone(sessions.evict_oldest('bob'))
+        # 名额已满时挤出最早登录的会话，新登录总能成功
+        evicted = sessions.evict_oldest('alice')
+        self.assertEqual(evicted['user'], 'alice')
+        self.assertIsNone(sessions.get(tokens[0]))
         self.assertTrue(sessions.has_room('alice'))
         self.assertIsNotNone(sessions.open(alice))
+        # 再次回到 5 台满员状态
+        self.assertEqual(sessions.count_user('alice'), MAX_SESSIONS_PER_USER)
+        # 其他账号不受影响
+        self.assertIsNotNone(sessions.open(bob))
         # 过期会话不占名额
         for record in sessions.records.values():
             if record['user'] == 'alice':
                 record['expires'] = 0
         self.assertTrue(sessions.has_room('alice'))
         self.assertIsNotNone(sessions.open(alice))
+
+    def test_apply_ttl_shortens_active_sessions_only(self):
+        sessions = Sessions()
+        alice = {'name': 'alice', 'role': 'user', 'ptt': True, 'settings': False}
+        bob = {'name': 'bob', 'role': 'user', 'ptt': False, 'settings': False}
+        short = sessions.open(alice, ttl=300)
+        long = sessions.open(alice, ttl=SESSION_TTL)
+        other = sessions.open(bob, ttl=SESSION_TTL)
+        now = time.monotonic()
+        self.assertEqual(sessions.apply_ttl('alice', 300), 1)
+        now = time.monotonic()
+        self.assertLessEqual(sessions.records[long]['expires'], now + 300)
+        self.assertLessEqual(sessions.records[short]['expires'], now + 300)
+        self.assertGreater(sessions.records[other]['expires'], now + 3600)
+        # 延长设置不会延长已经登录的会话
+        self.assertEqual(sessions.apply_ttl('alice', 86400), 0)
+        self.assertLessEqual(sessions.records[long]['expires'], now + 300)
 
 
 class AuthHttpTests(unittest.IsolatedAsyncioTestCase):
@@ -301,22 +340,28 @@ class AuthHttpTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(device.close)
         return device
 
-    async def test_sixth_simultaneous_login_is_rejected(self):
+    async def test_sixth_device_kicks_oldest_session(self):
         await self.owner()
         await self.add_user('guest', 'guest123', ptt=True, settings=True)
         await self.client.post(await self.url('/logout'), headers=self.headers)
+        devices = []
         for _ in range(MAX_SESSIONS_PER_USER):
             device = await self.new_device()
             response = await device.post(await self.url('/login'), headers=self.headers,
                                          json={'username': 'guest', 'password': 'guest123'})
             self.assertEqual(response.status, 200)
             self.assertEqual((await device.get(await self.url('/api/me'))).status, 200)
+            devices.append(device)
+        # 第 6 台设备登录成功，最早登录的第 1 台被挤下线
         extra = await self.new_device()
-        blocked = await extra.post(await self.url('/login'), headers=self.headers,
-                                   json={'username': 'guest', 'password': 'guest123'})
-        self.assertEqual(blocked.status, 429)
-        self.assertIn('服务器吃不消了', await blocked.text())
-        self.assertEqual((await extra.get(await self.url('/api/me'))).status, 401)
+        ok = await extra.post(await self.url('/login'), headers=self.headers,
+                              json={'username': 'guest', 'password': 'guest123'})
+        self.assertEqual(ok.status, 200, await ok.text())
+        self.assertEqual((await extra.get(await self.url('/api/me'))).status, 200)
+        self.assertEqual((await devices[0].get(await self.url('/api/me'))).status, 401)
+        self.assertEqual((await devices[1].get(await self.url('/api/me'))).status, 200)
+        # 仍然最多 5 台在线
+        self.assertEqual((await devices[2].get(await self.url('/api/me'))).status, 200)
 
     async def test_relogin_and_logout_release_session_slot(self):
         await self.owner()
@@ -341,6 +386,32 @@ class AuthHttpTests(unittest.IsolatedAsyncioTestCase):
                               json={'username': 'guest', 'password': 'guest123'})
         self.assertEqual(ok.status, 200, await ok.text())
         self.assertEqual((await fresh.get(await self.url('/api/me'))).status, 200)
+
+    async def test_session_timeout_per_account(self):
+        await self.owner()
+        response = await self.client.post(await self.url('/api/users'), headers=self.headers,
+                                          json={'username': 'guest', 'password': 'guest123',
+                                                'ptt': True, 'settings': False, 'session_timeout': 300})
+        self.assertEqual(response.status, 200, await response.text())
+        self.assertEqual((await response.json())['user']['session_timeout'], 300)
+        bad = await self.client.post(await self.url('/api/users'), headers=self.headers,
+                                     json={'username': 'bad', 'password': 'guest123', 'session_timeout': 3600})
+        self.assertEqual(bad.status, 400)
+        listing = await (await self.client.get(await self.url('/api/users'))).json()
+        self.assertEqual(listing['session_options'], session_ttl_options())
+        patched = await self.client.patch(await self.url('/api/users/guest'), headers=self.headers,
+                                          json={'session_timeout': 86400})
+        self.assertEqual(patched.status, 200)
+        self.assertEqual((await patched.json())['user']['session_timeout'], 86400)
+        rejected = await self.client.patch(await self.url('/api/users/guest'), headers=self.headers,
+                                           json={'session_timeout': 301})
+        self.assertEqual(rejected.status, 400)
+        await self.client.post(await self.url('/logout'), headers=self.headers)
+        login = await self.login('guest', 'guest123')
+        self.assertEqual(login.status, 200)
+        self.assertEqual((await login.json())['session_timeout'], 86400)
+        self.assertIn('Max-Age=86400', '; '.join(login.headers.getall('Set-Cookie', [])))
+        self.assertEqual((await self.client.get(await self.url('/api/me'))).status, 200)
 
     async def receive(self, ws, kind, limit=20):
         for _ in range(limit):
