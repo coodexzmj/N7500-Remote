@@ -4756,7 +4756,7 @@ function renderUsers(users){
     list.append(row);
   }
 }
-const AUDIT_REASONS={logout:'主动退出',expired:'登录超时',disabled:'账号停用',deleted:'账号删除',password:'改密退出',restart:'服务重启',token:'密钥变更',interrupted:'连接中断'};
+const AUDIT_REASONS={logout:'主动退出',expired:'登录超时',disabled:'账号停用',deleted:'账号删除',password:'改密退出',restart:'服务重启',token:'密钥变更',interrupted:'连接中断',relogin:'重新登录',limited:'超出上限'};
 function formatDuration(seconds){
   const value=Math.max(0,Math.round(Number(seconds)||0));
   if(value<60)return value+' 秒';

@@ -2,6 +2,13 @@
 
 本项目从 `0.2.0-n1` 基线继续迭代。每个阶段使用独立小版本，便于本地回退和后续统一上传。
 
+## 0.5.12-n13 · 同一账号最多同时登录 5 台设备（2026-12-27）
+
+- **限制同账号并发会话数**（`server/auth.py`、`server/app.py`）：此前每次登录都会新增一条会话且不踢旧会话，同一账号可在任意多台设备/浏览器同时在线直到 12 小时 TTL。现在每个账号最多保留 `MAX_SESSIONS_PER_USER = 5` 个活跃会话（按账号分别计数，过期会话不占名额；`Sessions.count_user` / `has_room` / `open` 超限抛出 `SessionLimitReached`）。
+- **第 6 台登录被拒**：`POST /login` 返回 HTTP 429，提示「服务器吃不消了：该账号最多同时登录 5 台设备，请先退出其他设备」，网页登录页直接显示该文案；同时写入审计 `login_fail`（原因「同时登录已达 5 台上限」），管理员可在该账号「IP记录」的登录失败尝试里看到。
+- **不浪费名额**：同一浏览器重新登录会先关闭旧会话（审计原因 `relogin` 重新登录），退出登录/会话超时/改密/停用同样释放名额。前端 `AUDIT_REASONS` 增加「重新登录」「超出上限」映射。
+- **测试**：`server/test_auth.py` 新增 `test_sessions_are_capped_per_user`、`test_sixth_simultaneous_login_is_rejected`、`test_relogin_and_logout_release_session_slot`，共 19 项全过；`node server/test_worklet.cjs` PASS。
+
 ## 0.5.12-n12 · VFO 只写当前发射路 / SSTV 聊天气泡 / APRS 相干接收机（2026-12-27）
 
 - **VFO 只作用于当前正在发射的那一路**（`server/static/index.html`）：取消「进入 VFO 就切到第 32 信道并写死第 32 信道」。写入目标由服务端快照实时决定（`tx_side` + `tx_channel`，单守时取单守线路所在信道），面板标题 `#vfoTarget`、底部 `#vfoMeta`、按钮提示与写入后的读回校验都按当前目标信道走；不切换信道、不动另一路。

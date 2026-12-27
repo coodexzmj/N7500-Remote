@@ -10,7 +10,7 @@ from aiohttp.test_utils import TestServer
 
 from app import create_app
 from auth import (UserStore, Sessions, hash_password, check_password, valid_name,
-                  valid_password, permissions_of)
+                  valid_password, permissions_of, MAX_SESSIONS_PER_USER, SessionLimitReached)
 
 
 class FakeTailscale:
@@ -115,6 +115,29 @@ class SessionTests(unittest.TestCase):
         self.assertIsNotNone(sessions.get(other))
         sessions.records[other]['expires'] = 0
         self.assertIsNone(sessions.get(other))
+
+    def test_sessions_are_capped_per_user(self):
+        sessions = Sessions()
+        alice = {'name': 'alice', 'role': 'user', 'ptt': True, 'settings': False}
+        bob = {'name': 'bob', 'role': 'user', 'ptt': False, 'settings': False}
+        tokens = [sessions.open(alice) for _ in range(MAX_SESSIONS_PER_USER)]
+        self.assertEqual(MAX_SESSIONS_PER_USER, 5)
+        self.assertEqual(sessions.count_user('alice'), 5)
+        self.assertFalse(sessions.has_room('alice'))
+        with self.assertRaises(SessionLimitReached):
+            sessions.open(alice)
+        # 其他账号不受影响
+        self.assertIsNotNone(sessions.open(bob))
+        # 退出一台后可再登录
+        sessions.close(tokens[0])
+        self.assertTrue(sessions.has_room('alice'))
+        self.assertIsNotNone(sessions.open(alice))
+        # 过期会话不占名额
+        for record in sessions.records.values():
+            if record['user'] == 'alice':
+                record['expires'] = 0
+        self.assertTrue(sessions.has_room('alice'))
+        self.assertIsNotNone(sessions.open(alice))
 
 
 class AuthHttpTests(unittest.IsolatedAsyncioTestCase):
@@ -272,6 +295,52 @@ class AuthHttpTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.post(await self.url('/api/settings/tx'), headers=self.headers,
                                           json={'enabled': False})
         self.assertEqual(response.status, 403)
+
+    async def new_device(self):
+        device = ClientSession(cookie_jar=CookieJar(unsafe=True))
+        self.addCleanup(device.close)
+        return device
+
+    async def test_sixth_simultaneous_login_is_rejected(self):
+        await self.owner()
+        await self.add_user('guest', 'guest123', ptt=True, settings=True)
+        await self.client.post(await self.url('/logout'), headers=self.headers)
+        for _ in range(MAX_SESSIONS_PER_USER):
+            device = await self.new_device()
+            response = await device.post(await self.url('/login'), headers=self.headers,
+                                         json={'username': 'guest', 'password': 'guest123'})
+            self.assertEqual(response.status, 200)
+            self.assertEqual((await device.get(await self.url('/api/me'))).status, 200)
+        extra = await self.new_device()
+        blocked = await extra.post(await self.url('/login'), headers=self.headers,
+                                   json={'username': 'guest', 'password': 'guest123'})
+        self.assertEqual(blocked.status, 429)
+        self.assertIn('服务器吃不消了', await blocked.text())
+        self.assertEqual((await extra.get(await self.url('/api/me'))).status, 401)
+
+    async def test_relogin_and_logout_release_session_slot(self):
+        await self.owner()
+        await self.add_user('guest', 'guest123', ptt=True, settings=True)
+        await self.client.post(await self.url('/logout'), headers=self.headers)
+        devices = []
+        for _ in range(MAX_SESSIONS_PER_USER):
+            device = await self.new_device()
+            response = await device.post(await self.url('/login'), headers=self.headers,
+                                         json={'username': 'guest', 'password': 'guest123'})
+            self.assertEqual(response.status, 200)
+            devices.append(device)
+        # 同一浏览器重新登录会替换旧会话，不消耗额外名额
+        again = await devices[0].post(await self.url('/login'), headers=self.headers,
+                                      json={'username': 'guest', 'password': 'guest123'})
+        self.assertEqual(again.status, 200)
+        self.assertEqual((await devices[0].get(await self.url('/api/me'))).status, 200)
+        # 一台设备退出后，新设备可以补位登录
+        await devices[1].post(await self.url('/logout'), headers=self.headers)
+        fresh = await self.new_device()
+        ok = await fresh.post(await self.url('/login'), headers=self.headers,
+                              json={'username': 'guest', 'password': 'guest123'})
+        self.assertEqual(ok.status, 200, await ok.text())
+        self.assertEqual((await fresh.get(await self.url('/api/me'))).status, 200)
 
     async def receive(self, ws, kind, limit=20):
         for _ in range(limit):

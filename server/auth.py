@@ -30,6 +30,11 @@ PERMISSIONS = ('ptt', 'settings')
 ADMIN_ROLES = ('owner', 'admin')
 PERMISSION_LABELS = {'ptt': '发射（PTT）', 'settings': '电台设置'}
 SESSION_TTL = 12 * 3600
+MAX_SESSIONS_PER_USER = 5
+
+
+class SessionLimitReached(Exception):
+    """同一账号同时登录的会话数已达上限。"""
 
 
 def valid_name(name):
@@ -219,9 +224,19 @@ class Sessions:
         self.ttl = ttl
         self.records = {}
 
-    def open(self, user, ttl=None, meta=None):
+    def count_user(self, name):
+        now = time.monotonic()
+        return sum(1 for record in self.records.values()
+                   if record['user'] == name and record['expires'] > now)
+
+    def has_room(self, name, limit=MAX_SESSIONS_PER_USER):
+        return self.count_user(name) < limit
+
+    def open(self, user, ttl=None, meta=None, limit=MAX_SESSIONS_PER_USER):
         now = time.monotonic()
         self.records = {k: v for k, v in self.records.items() if v['expires'] > now}
+        if limit and not self.has_room(user['name'], limit):
+            raise SessionLimitReached(user['name'])
         token = secrets.token_urlsafe(32)
         record = {
             'user': user['name'],

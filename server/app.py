@@ -34,12 +34,13 @@ from tailscale_manager import TailscaleManager
 from morse import morse_for_recording
 import htcloud
 from auth import (UserStore, Sessions, permissions_of, valid_name, valid_password,
-                  PERMISSION_LABELS, MIN_PASSWORD, MAX_PASSWORD, SESSION_TTL)
+                  PERMISSION_LABELS, MIN_PASSWORD, MAX_PASSWORD, SESSION_TTL,
+                  MAX_SESSIONS_PER_USER, SessionLimitReached)
 from audit import AuditLog, short_ua
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.12-n12'
+SERVER_VERSION = '0.5.12-n13'
 # 松开 PTT 后电台切回接收的瞬间，扬声器会出一段满幅静噪/切换爆音（实测约 0.11–0.14 s，
 # 被录成独立的 rx 短片）。丢弃这个窗口内的接收音频，监听与录音都不再出现「尾音」。
 RX_TAIL_GUARD = 0.35
@@ -1485,8 +1486,24 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                     audit.log(known['name'], 'login_fail', '用户名或密码不正确，或账号已停用', ip=peer)
                 raise web.HTTPUnauthorized(text='用户名或密码不正确，或该账号已被停用')
             method = '用户名密码登录'
+        # 同一浏览器重新登录：先关掉旧会话，不占用同时登录名额。
+        old_token = request.cookies.get('session', '')
+        previous = sessions.get(old_token)
+        if previous is not None and previous.get('user') == user['name']:
+            sessions.close(old_token)
+            audit.close_session(previous.get('sid'), 'relogin')
+        limit_message = f'服务器吃不消了：该账号最多同时登录 {MAX_SESSIONS_PER_USER} 台设备，请先退出其他设备'
+        if not sessions.has_room(user['name']):
+            LOG.warning('登录被拒：%s 同时登录已达 %d 台上限 src=%s',
+                        user['name'], MAX_SESSIONS_PER_USER, peer)
+            audit.log(user['name'], 'login_fail', f'同时登录已达 {MAX_SESSIONS_PER_USER} 台上限', ip=peer)
+            raise web.HTTPTooManyRequests(text=limit_message)
         sid = audit.open_session(user['name'], peer, ua)
-        token = sessions.open(user, meta={'sid': sid, 'ip': peer})
+        try:
+            token = sessions.open(user, meta={'sid': sid, 'ip': peer})
+        except SessionLimitReached:
+            audit.close_session(sid, 'limited')
+            raise web.HTTPTooManyRequests(text=limit_message)
         audit.log(user['name'], 'login', method + ' · ' + short_ua(ua), sid=sid, ip=peer)
         LOG.info('登录成功：%s（%s）src=%s', user['name'], user.get('role'), peer)
         response = web.json_response({'ok': True, **identify({'user': user['name'], 'role': user.get('role', 'user'),
