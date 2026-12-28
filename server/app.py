@@ -29,6 +29,9 @@ from analysis_process import AnalysisProcess
 from transcribe import Transcriber
 from streaming import AudioSubscriber, VoiceEncoder, PACKET_BYTES
 from signal_monitor import SignalMonitor
+from tnc import (TncReassembler, decode_fragment, encode_ax25_ui,
+                 frame_to_aprs_event, split_tnc_frame, EVENT_DATA_RXD,
+                 GAIA_HT_SEND_DATA, GAIA_REGISTER_NOTIFICATION)
 from igate import IgateClient
 from tailscale_manager import TailscaleManager
 from morse import morse_for_recording
@@ -41,7 +44,7 @@ from audit import AuditLog, short_ua
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.12-n15'
+SERVER_VERSION = '0.5.12-n16'
 # 松开 PTT 后电台切回接收的瞬间，扬声器会出一段满幅静噪/切换爆音（实测约 0.11–0.14 s，
 # 被录成独立的 rx 短片）。丢弃这个窗口内的接收音频，监听与录音都不再出现「尾音」。
 RX_TAIL_GUARD = 0.35
@@ -121,6 +124,9 @@ class Radio:
         self.aprs_channel = None
         self.aprs_saved = None
         self.signal_monitor = SignalMonitor(analyzer=analyzer, on_event=on_event)
+        self.tnc_reassembler = TncReassembler()
+        self.tnc_frames = 0
+        self.tnc_last = None
         self._signal_revision = 0
         self.reset_parsers()
 
@@ -277,6 +283,7 @@ class Radio:
     def reset_parsers(self):
         self.last_rx = 0
         self.gaia = GaiaParser()
+        self.tnc_reassembler.reset()
         self.audio = AudioParser()
         self.decoder = SbcDecoder()
         self.encoder = None
@@ -317,8 +324,13 @@ class Radio:
                     channels=list(self.channels.values()),
                     operator=self.operator or {},
                     operator_summary=self.operator_summary(),
-                    monitor=self.signal_monitor.snapshot(),
+                    monitor=self._monitor_snapshot(),
                     igate=self.igate.status() if self.igate else None)
+
+    def _monitor_snapshot(self):
+        monitor = self.signal_monitor.snapshot()
+        monitor['tnc_frames'] = self.tnc_frames
+        return monitor
 
     async def set_tx_enabled(self, enabled):
         enabled = bool(enabled)
@@ -575,6 +587,38 @@ class Radio:
                         self.status = status_dict(body[1:])
                     except ValueError:
                         LOG.warning('Unsupported radio status length: %s', len(body)-1)
+                elif body[0] == EVENT_DATA_RXD:
+                    self._on_tnc_data(body)
+
+    def _on_tnc_data(self, body):
+        """EVENT_NOTIFICATION/DATA_RXD: AX.25 frames decoded by the radio's TNC."""
+        frame = self.tnc_reassembler.feed(decode_fragment(body))
+        if frame is None:
+            return
+        event = frame_to_aprs_event(frame['data'], frame.get('channel_id'))
+        if event is None:
+            LOG.debug('Ignored non-APRS TNC frame: %s', frame['data'][:24].hex())
+            return
+        self.tnc_frames += 1
+        self.tnc_last = event
+        self.signal_monitor.add_event(event)
+        LOG.info('电台内置 TNC 收到 APRS：%s', event['summary'])
+
+    async def send_tnc_frame(self, frame, channel_id=None):
+        """Transmit an AX.25 frame via HT_SEND_DATA (HtStation-compatible)."""
+        if self.owner is not None or self.status.get('is_in_tx'):
+            raise RuntimeError('电台正在发射，请稍后再发 APRS 报文')
+        if channel_id is None:
+            channel_id = (self.settings.get('channel_b') if self.aprs_watch
+                          else self.active_channel())
+        async with self.operation_lock:
+            for payload in split_tnc_frame(frame, channel_id):
+                deadline = time.monotonic() + 2.0
+                while self.status.get('is_in_tx') or self.status.get('is_in_rx'):
+                    if time.monotonic() >= deadline:
+                        break
+                    await asyncio.sleep(.05)
+                await self.rpc(GAIA_HT_SEND_DATA, payload)
 
     async def read_channel(self, channel_id):
         raw = await self.rpc(13, bytes([channel_id]))
@@ -637,7 +681,8 @@ class Radio:
             self.info = dict(product_id=info.product_id, firmware=info.soft_ver,
                              channel_count=info.channel_count, support_vfo=info.support_vfo,
                              support_medium_power=info.support_medium_power)
-            await self.send(1, gaia(6, b'\x01'))
+            await self.send(1, gaia(GAIA_REGISTER_NOTIFICATION, b'\x01'))
+            await self.send(1, gaia(GAIA_REGISTER_NOTIFICATION, b'\x02'))
             self.status = status_dict(await self.rpc(20))
             await self.read_settings()
             # This program deliberately uses channel mode, preserving the other channel settings.
@@ -2573,6 +2618,30 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                             await radio.broadcast(radio.snapshot())
                             audit.log(user, 'igate_config',
                                       '开启 IGATE 上传' if igate.status()['enabled'] else '关闭 IGATE 上传', sid=sid)
+                        elif action == 'aprs_send':
+                            if not rights['ptt']:
+                                raise ValueError('当前账号没有发射权限，不能发送 APRS 报文')
+                            source = str(data.get('source') or '').strip()
+                            destination = str(data.get('destination') or 'APRS').strip()
+                            info = str(data.get('info') or '').strip()
+                            path = data.get('path') or []
+                            if not source or not info:
+                                raise ValueError('APRS 报文需要填写来源呼号和报文内容')
+                            if len(info.encode('utf-8')) > 156:
+                                raise ValueError('APRS 报文内容不能超过 156 字节')
+                            if isinstance(path, str):
+                                path = [p for p in path.split(',') if p.strip()]
+                            if not isinstance(path, list) or len(path) > 3:
+                                raise ValueError('APRS 路径最多 3 跳')
+                            channel_id = data.get('channel_id')
+                            if channel_id is not None and (not isinstance(channel_id, int) or isinstance(channel_id, bool) or not 0 <= channel_id < 32):
+                                raise ValueError('APRS 发射信道无效')
+                            frame = encode_ax25_ui(source, destination, info, path)
+                            await radio.send_tnc_frame(frame, channel_id)
+                            digest = f'{source}>{destination}:{info[:60]}'
+                            audit.log(user, 'aprs_send', digest, sid=sid)
+                            with contextlib.suppress(ConnectionError):
+                                await ws.send_json(dict(type='ok', message='APRS 报文已通过电台内置 TNC 发出'))
                             with contextlib.suppress(ConnectionError):
                                 await ws.send_json(dict(type='igate', igate=igate.status()))
                                 await ws.send_json(dict(type='ok', message=(

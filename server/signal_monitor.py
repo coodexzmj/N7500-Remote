@@ -1313,6 +1313,28 @@ class SignalMonitor:
                     break
                 self._busy = max(0, self._busy - 1)
 
+    def add_event(self, event):
+        """Inject an externally decoded event (e.g. the radio's built-in TNC)."""
+        if not isinstance(event, dict):
+            return None
+        with self._lock:
+            now = time.time()
+            self._sequence += 1
+            self._total_events += 1
+            event = dict(event)
+            event['time'] = time.strftime('%H:%M:%S', time.localtime(now))
+            event['at'] = now
+            event['source_label'] = event.get('source_label') or _source_label(event.get('source'))
+            event['id'] = '%d-%d' % (int(now * 1000), self._sequence)
+            self._events.appendleft(event)
+            self._revision += 1
+        if self.on_event is not None and event.get('kind') == 'aprs':
+            try:
+                self.on_event(event)
+            except Exception:
+                pass   # IGATE/observer must never break radio notifications
+        return event
+
     def snapshot(self):
         with self._lock:
             events = list(self._events)

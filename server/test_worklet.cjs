@@ -407,5 +407,9 @@ assert.ok(uiScript.includes('if(queued>24576){') && uiScript.includes('txPressur
 assert.ok(uiScript.includes('if(queued>12288){'), 'uplink congestion must skip frames instead of dropping PTT on a short backlog');
 assert.ok(uiScript.includes("data.type==='ptt_end'"), 'the page must show why a transmission ended');
 assert.ok(html.includes('deploy/n1-update.ps1') === false, 'the page must not reference deploy scripts');
+assert.match(html, /id="aprsTxCard"/, 'APRS transmit card must exist');
+assert.match(html, /id="aprsTxSource"[\s\S]*?id="aprsTxDest"[\s\S]*?id="aprsTxInfo"/, 'APRS transmit form must expose source, destination and info');
+assert.match(uiScript, /send\(\{type:'aprs_send',source:s,destination:d,info:info,path:path\}\)/, 'APRS transmit must use the radio built-in TNC command');
+assert.match(uiScript, /function aprsBearingDistance\(lat,lon\)/, 'APRS map must compute distance and bearing from the home coordinates');
 
 console.log('PASS: 32/48kHz capture/playback, mu-law decoding, adaptive jitter buffer, backlog catch-up, short bursts, receive diagnostics, iPhone PTT prewarm and persistent-mic lifecycle, natural ES5 TD-PSOLA presets, TX-only web voice effects, dual-watch receive-side and channel-picker UI, recording-tab latest scroll, single-page recording refresh policy, lazy recording playback, day/night switching, PTT state colors, speech-to-text and Morse decode controls, no Morse/TTS transmit, web Tailscale controls, receive-only APRS/signaling monitor, touch swipe tab switching and UI syntax');

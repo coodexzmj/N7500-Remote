@@ -2,6 +2,15 @@
 
 本项目从 `0.2.0-n1` 基线继续迭代。每个阶段使用独立小版本，便于本地回退和后续统一上传。
 
+## 0.5.12-n16 · APRS 改走电台内置 TNC（HtStation 方案）+ 写报文（2026-12-29）
+
+- **APRS 解码换道**：不再只依赖音频软解 AFSK，改用 VR-N7500 内置 TNC 直接收 AX.25 帧（照搬 `Ylianst/HtStation` 的 GAIA 通道，Apache-2.0）：
+  - 初始化注册 `REGISTER_NOTIFICATION(6)` 的 `DATA_RXD(2)`；`EVENT_NOTIFICATION(9)` 收到分片后按 fragment_id 重组，经 `parse_aprs_packet` 进入现有 APRS 事件流、位置图与 IGate 上传。
+  - 新增 `server/tnc.py`（分片编解码、重组、AX.25 UI 编解码）与 `server/test_tnc.py`（8 项单测/集成测试）。
+  - 电台内置 TNC 已完成 1200 baud Bell-202 解调和 CRC 校验，绕开了存盘 Opus 16 kHz/24 kbps 压缩对 2200 Hz 的损伤与低 SNR 下的 CRC 失败。
+- **APRS 写报文**：「记录 → APRS」新增写报文卡片（来源/目标呼号、路径、内容），经 `HT_SEND_DATA(31)` 50 字节分片发射，需 `ptt` 权限并写审计；可填本机经纬度，自动计算距离/方位、在地图上标注本站与 50 km 距离圈及台位呼号。
+- `signal_monitor.snapshot()` 增加 `tnc_frames` 计数；`server/test_worklet.cjs` 补写报文与距离方位断言。
+
 ## 0.5.12-n15 · 移动端首页可下拉滚动（2026-12-28）
 
 - 取消移动端「电台」首页一屏锁死滚动（`html[data-mob="1"][data-mob-view="radio"]` 的 `body position:fixed/overflow:hidden`、`.shell`/`.control-panel` 固定高度与压缩留白规则）；首页恢复自然高度、可上下滚动，底部保留 108px + 安全区留白避开悬浮导航栏。

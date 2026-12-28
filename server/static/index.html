@@ -526,6 +526,8 @@ body::before{display:none}
 .aprs-switch-label input:checked::after,#htRemember:checked::after{transform:translateX(17px)}
 .aprs-switch-label input:disabled,#htRemember:disabled{opacity:.5}
 #aprsMapCard .leaflet-container{border-radius:13px}
+.aprs-tx-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.aprs-tx-actions .message{margin:0}
 .app-tab{
   display:flex;align-items:center;justify-content:center;gap:6px;
   min-width:0;min-height:44px;padding:8px 9px;border-radius:14px;white-space:nowrap;
@@ -1957,6 +1959,24 @@ dialog.audit-dialog{width:min(640px,calc(100% - 24px));max-width:none;max-height
         </div>
         <p class="message" id="aprsWatchHint">开启后 B 路守候 144.640，原守候信道会被记住；关闭时自动恢复。PTT、改频不会打断守候；手动改 B 路会自动关闭守候。</p>
       </article>
+  <article class="card" id="aprsTxCard">
+        <div class="card-head">
+          <div><div class="card-kicker">APRS transmit</div><h2 class="card-title">写报文</h2></div>
+          <span class="status-pill plain" id="aprsTxBadge">电台内置 TNC</span>
+        </div>
+        <div class="fields">
+          <div class="field-group"><label for="aprsTxSource">来源呼号</label><input class="input" id="aprsTxSource" maxlength="10" autocomplete="off" spellcheck="false" data-perm="ptt" placeholder="如 BI4BYF-10"></div>
+          <div class="field-group"><label for="aprsTxDest">目标呼号</label><input class="input" id="aprsTxDest" maxlength="10" autocomplete="off" spellcheck="false" data-perm="ptt" value="APRS"></div>
+          <div class="field-group full-field"><label for="aprsTxPath">路径（可选）</label><input class="input" id="aprsTxPath" maxlength="40" autocomplete="off" spellcheck="false" data-perm="ptt" placeholder="如 WIDE1-1,WIDE2-1"></div>
+          <div class="field-group full-field"><label for="aprsTxInfo">报文内容</label><textarea class="input" id="aprsTxInfo" rows="2" maxlength="156" data-perm="ptt" placeholder="如 !3045.12N/11418.34E-73 Free"></textarea></div>
+          <div class="field-group"><label for="aprsTxLat">本机纬度（可选）</label><input class="input" id="aprsTxLat" type="number" step="0.00001" min="-90" max="90" placeholder="用于计算距离/方位"></div>
+          <div class="field-group"><label for="aprsTxLon">本机经度（可选）</label><input class="input" id="aprsTxLon" type="number" step="0.00001" min="-180" max="180" placeholder="用于计算距离/方位"></div>
+        </div>
+        <div class="aprs-tx-actions">
+          <button class="primary" id="aprsTxSend" type="button" data-perm="ptt">发送 APRS 报文</button>
+          <span class="message" id="aprsTxMessage" role="status">通过 VR-N7500 内置 TNC 发送，无需音频软解。</span>
+        </div>
+      </article>
   <article class="card" id="igateCard">
         <div class="card-head">
           <div><div class="card-kicker">APRS-IS IGate</div><h2 class="card-title">IGATE 上传（RF → 互联网）</h2></div>
@@ -2837,7 +2857,7 @@ function applyRxVolume(){
   }
 }
 let commandPending=false,lastOperation='',powerOptionsKey='',channelFormDirty=false,channelFormKey='',audioWS,audioRetry,audioHeartbeat=null,audioCloseInfo='',audioOpenCount=0,audioConnectedAt=0,webRtt=null,playStats=null,directPlaybackNodes=new Set(),rxCodec='pcm',rxRate=32000,rxPlayAt=0,iosPlayedMs=0,iosUnderruns=0,txPressure=0,txSkipping=false,lastPttKeepalive=0,lastPttEndReason=null;
-let bssState=null,bssPending=false,bssSaving='';
+let bssState=null,bssPending=false,bssSaving='',aprsTxPending=false;
 let audioPackets=0,lastAudioAt=0,audioStarting=false,audioResumePending=false,playStatsAt=0,audioDeliveryError='';
 let pttCueOn=false;
 let expectingPttGrant=false;
@@ -2955,6 +2975,49 @@ function ensureAprsMap(){
     {subdomains:['1','2','3','4'],attribution:'© 高德地图',maxZoom:18}).addTo(aprsMapInstance);
   return aprsMapInstance;
 }
+function aprsHomePosition(){
+  const latEl=$('aprsTxLat'),lonEl=$('aprsTxLon');
+  if(!latEl||!lonEl||latEl.value===''||lonEl.value==='')return null;
+  const lat=Number(latEl.value),lon=Number(lonEl.value);
+  return Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180?{lat,lon}:null;
+}
+function aprsBearingDistance(lat,lon){
+  const home=aprsHomePosition();if(!home)return '';
+  const toRad=v=>v*Math.PI/180,toDeg=v=>v*180/Math.PI;
+  const dLat=toRad(lat-home.lat),dLon=toRad(lon-home.lon);
+  const a=Math.sin(dLat/2)**2+Math.cos(toRad(home.lat))*Math.cos(toRad(lat))*Math.sin(dLon/2)**2;
+  const km=6371*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+  const deg=(toDeg(Math.atan2(Math.sin(dLon)*Math.cos(toRad(lat)),
+    Math.cos(toRad(home.lat))*Math.sin(toRad(lat))-Math.sin(toRad(home.lat))*Math.cos(toRad(lat))*Math.cos(dLon)))+360)%360;
+  const cn=['北','东北','东','东南','南','西南','西','西北'][Math.round(deg/45)%8];
+  return km.toFixed(1)+' km · '+cn+' '+Math.round(deg)+'°';
+}
+function initAprsTx(){
+  const btn=$('aprsTxSend'),source=$('aprsTxSource'),lat=$('aprsTxLat'),lon=$('aprsTxLon');
+  if(!btn||!source)return;
+  source.value=localStorage.getItem('n7500-aprs-source')||$('igateCallsign')?.value||'';
+  lat.value=localStorage.getItem('n7500-aprs-lat')||'';
+  lon.value=localStorage.getItem('n7500-aprs-lon')||'';
+  const saveHome=()=>{
+    localStorage.setItem('n7500-aprs-lat',lat.value.trim());
+    localStorage.setItem('n7500-aprs-lon',lon.value.trim());
+    if(typeof renderAprsMap==='function')renderAprsMap();
+    if(typeof renderMonitorEvents==='function')renderMonitorEvents(radioState?.monitor||{events:[]});
+  };
+  lat.addEventListener('change',saveHome);lon.addEventListener('change',saveHome);
+  btn.addEventListener('click',()=>{
+    const box=$('aprsTxMessage');
+    const s=source.value.trim(),d=($('aprsTxDest')?.value||'').trim()||'APRS';
+    const info=($('aprsTxInfo')?.value||'').trim(),path=($('aprsTxPath')?.value||'').trim();
+    if(!s||!info){box.textContent='请填写来源呼号和报文内容';return;}
+    if(!canPtt()){box.textContent='当前账号没有发射权限，不能发送 APRS 报文';return;}
+    localStorage.setItem('n7500-aprs-source',s);
+    btn.disabled=true;aprsTxPending=true;box.textContent='正在通过电台内置 TNC 发送…';
+    try{send({type:'aprs_send',source:s,destination:d,info:info,path:path});}
+    catch(error){aprsTxPending=false;btn.disabled=false;box.textContent=error.message||'控制连接未建立';}
+  });
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initAprsTx);else initAprsTx();
 function renderAprsMap(){
   if(typeof L==='undefined'){
     const hint=$('aprsMapHint');
@@ -2965,7 +3028,7 @@ function renderAprsMap(){
   const map=ensureAprsMap();
   if(!map)return;
   const monitor=radioState?.monitor||{},positions=[];
-  const collect=item=>{const pos=item?.data?.position;if(pos&&Number.isFinite(pos.latitude)&&Number.isFinite(pos.longitude))positions.push(pos);};
+  const collect=item=>{const pos=item?.data?.position;if(pos&&Number.isFinite(pos.latitude)&&Number.isFinite(pos.longitude))positions.push({...pos,source:item?.data?.source||'',time:item?.time||''});};
   (monitor.events||[]).forEach(collect);
   (monitor.history||[]).forEach(collect);
   const latest=monitor.latest;
@@ -2976,14 +3039,29 @@ function renderAprsMap(){
     $('aprsMapHint').textContent='还没有识别到带位置的 APRS 报文。'+(onFreq?'':'当前守候信道不在 '+freq+' MHz 上，电台收不到该频率的信号，识别自然为空。');
     return;
   }
-  $('aprsMapHint').textContent='已标注 '+positions.length+' 个位置';
-  for(const marker of aprsMapMarkers)map.removeLayer(marker);
-  aprsMapMarkers=positions.map(pos=>{
-    const marker=L.circleMarker([pos.latitude,pos.longitude],{radius:7,color:'#d70015',fillColor:'#ff4b43',fillOpacity:.9,weight:2}).addTo(map);
-    marker.bindPopup((pos.display||'APRS 位置')+'<br>坐标 '+pos.latitude.toFixed(4)+', '+pos.longitude.toFixed(4));
-    return marker;
+  const seen=new Set();
+  const unique=positions.filter(pos=>{
+    const key=[pos.source,pos.latitude.toFixed(4),pos.longitude.toFixed(4)].join('|');
+    if(seen.has(key))return false;seen.add(key);return true;
   });
-  if(aprsMapMarkers.length===1)map.setView([positions[0].latitude,positions[0].longitude],11);
+  $('aprsMapHint').textContent='已标注 '+unique.length+' 个台位';
+  for(const marker of aprsMapMarkers)map.removeLayer(marker);
+  aprsMapMarkers=[];
+  const home=aprsHomePosition();
+  if(home){
+    aprsMapMarkers.push(L.circleMarker([home.lat,home.lon],{radius:6,color:'#007aff',fillColor:'#007aff',fillOpacity:1,weight:2}).addTo(map).bindTooltip('本站',{direction:'top'}));
+    aprsMapMarkers.push(L.circle([home.lat,home.lon],{radius:50000,color:'#007aff',weight:1,dashArray:'5,6',fill:false,opacity:.55}).addTo(map));
+  }
+  for(const pos of unique){
+    const label=pos.source||'APRS 位置';
+    const bearing=aprsBearingDistance(pos.latitude,pos.longitude);
+    const marker=L.circleMarker([pos.latitude,pos.longitude],{radius:7,color:'#d70015',fillColor:'#ff4b43',fillOpacity:.9,weight:2}).addTo(map);
+    marker.bindTooltip(label,{direction:'top'});
+    marker.bindPopup('<strong>'+label+'</strong><br>'+(pos.display||'')+(bearing?'<br>'+bearing:'')+'<br>坐标 '+pos.latitude.toFixed(4)+', '+pos.longitude.toFixed(4));
+    aprsMapMarkers.push(marker);
+  }
+  if(home)map.setView([home.lat,home.lon],10);
+  else if(unique.length===1)map.setView([unique[0].latitude,unique[0].longitude],11);
   setTimeout(()=>map.invalidateSize(),50);
 }
 function mulawEncode(sample){
@@ -4183,7 +4261,10 @@ function renderMonitorLatest(monitor){
     const lines=[];
     if(data.destination)lines.push('目标：'+data.destination);
     if(Array.isArray(data.path)&&data.path.length)lines.push('路径：'+data.path.join('、'));
-    if(data.position?.display)lines.push('位置：'+data.position.display+(data.position.comment?' · '+data.position.comment:''));
+    if(data.position?.display){
+      const bearing=aprsBearingDistance(data.position.latitude,data.position.longitude);
+      lines.push('位置：'+data.position.display+(bearing?' · '+bearing:'')+(data.position.comment?' · '+data.position.comment:''));
+    }
     if(data.message_target)lines.push('发给 '+data.message_target+(data.message?'：'+data.message:''));
     else if(data.info)lines.push(data.info);
     $('monitorAprsDetail').textContent=lines.join('\n')||aprs.summary||'收到 APRS 报文';
@@ -4236,8 +4317,11 @@ function renderMonitorEvents(monitor){
     const item=document.createElement('div');item.className='monitor-event';
     const badge=document.createElement('span');badge.className='monitor-kind '+kind;
     badge.textContent=kind==='aprs'?'APRS':kind==='dtmf'?'DTMF':kind==='ctcss'?'CTCSS':'其他';
-    const title=document.createElement('strong');title.textContent=event.title||event.summary||'识别事件';
-    const summary=document.createElement('p');summary.textContent=event.summary||event.detail||'';
+    const data=event.data||{},pos=data.position;
+    const title=document.createElement('strong');title.textContent=(data.source?data.source+' · ':'')+(event.title||event.summary||'识别事件');
+    const summary=document.createElement('p');
+    const bearing=pos&&Number.isFinite(pos.latitude)&&Number.isFinite(pos.longitude)?aprsBearingDistance(pos.latitude,pos.longitude):'';
+    summary.textContent=(event.summary||event.detail||'')+(bearing?' · '+bearing:'');
     const meta=document.createElement('div');meta.className='monitor-event-meta';
     const time=document.createElement('span');time.textContent=event.time||monitorTimeText(event.at);
     meta.append(time);
@@ -4563,11 +4647,13 @@ function connect(){
       if(bssSaving){bssText(bssSaving==='aprs'?'bssAprsMessage':'bssMessage',data.message||'信令设置写入失败',true);bssSaving='';}
       if(igateEditing){igateEditing=false;if($('igateMessage'))$('igateMessage').textContent=data.message||'IGATE 配置失败';}
       if(monitorClearPending){monitorClearPending=false;monitorPageMessage(data.message||'清空失败',true);renderSignalMonitor(radioState?.monitor,radioState);}
+      if(aprsTxPending){aprsTxPending=false;const btn=$('aprsTxSend');if(btn)btn.disabled=false;const box=$('aprsTxMessage');if(box)box.textContent=data.message||'APRS 报文发送失败';}
     }
     else if(data.type==='ok'){
       commandBusy(false);commandMessage(data.message);
       if(bssSaving){const target=bssSaving==='aprs'?'bssAprsMessage':'bssMessage';bssSaving='';bssText(target,data.message||'信令设置已保存（回读验证通过）');}
       if(monitorClearPending){monitorClearPending=false;monitorPageMessage(data.message||'识别历史已清空');renderSignalMonitor(radioState?.monitor,radioState);}
+      if(aprsTxPending){aprsTxPending=false;const btn=$('aprsTxSend');if(btn)btn.disabled=false;const box=$('aprsTxMessage');if(box)box.textContent=data.message||'APRS 报文已发出';const info=$('aprsTxInfo');if(info)info.value='';}
     }
   };
   ws.onclose=()=>{
