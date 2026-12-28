@@ -2,6 +2,11 @@
 
 本项目从 `0.2.0-n1` 基线继续迭代。每个阶段使用独立小版本，便于本地回退和后续统一上传。
 
+## 0.5.12-n15 · 移动端首页可下拉滚动（2026-12-28）
+
+- 取消移动端「电台」首页一屏锁死滚动（`html[data-mob="1"][data-mob-view="radio"]` 的 `body position:fixed/overflow:hidden`、`.shell`/`.control-panel` 固定高度与压缩留白规则）；首页恢复自然高度、可上下滚动，底部保留 108px + 安全区留白避开悬浮导航栏。
+- `server/test_worklet.cjs` 新增断言，防止移动端首页再次被锁死滚动。
+
 ## 0.5.12-n14 · 每账号登录超时设置 / 超限挤下线 / 修复部署脚本占用会话（2026-12-27）
 
 - **每个账号可单独设置「登录超时」**（`server/auth.py`、`server/app.py`、网页账号管理）：账号库 `users.json` 新增 `session_timeout`（秒），默认 12 小时。可选档位**最短 5 分钟，之后每 12 小时递进一档**（12/24/…/168 小时，最长 7 天，`MAX_SESSION_TTL`）；非法值 400。登录时会话过期时间与 cookie `Max-Age` 按账号设置走；管理员改短后**现有会话立即收紧**（`Sessions.apply_ttl`），改长从下次登录生效。管理员「账号与权限」每行新增「登录超时」下拉框，新建账号表单也可选；`GET /api/users` 返回 `session_options`。

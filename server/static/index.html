@@ -1394,35 +1394,8 @@ dialog.audit-dialog{width:min(640px,calc(100% - 24px));max-width:none;max-height
   html[data-mob="1"] .live-ptt-block{margin-top:12px}
   html[data-mob="1"] .ptt-action-grid{grid-template-columns:minmax(0,1fr);gap:10px}
   html[data-mob="1"] .ptt-button{min-height:62px!important;border-radius:20px;font-size:18px}
-  /* 首页：固定一屏不滚动，进一步压缩上下留白 */
-  html[data-mob="1"] .control-panel{height:calc(100dvh - 94px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:0;overflow:hidden}
-  html[data-mob="1"] .control-panel:has(#vfoPanel:not([hidden])){height:auto;overflow:visible}
-  html[data-mob="1"] .live-status-pills{gap:4px}
-  html[data-mob="1"] .live-status-line .status-pill{min-height:22px;padding:1px 7px;border-radius:11px;font-size:10px}
-  html[data-mob="1"] .live-toolbar{gap:4px;margin-top:3px}
-  html[data-mob="1"] .live-toolbar .live-switch{min-height:28px;padding:2px 6px;border-radius:9px}
-  html[data-mob="1"] #mobModeSeg{margin-top:3px}
-  html[data-mob="1"] .mob-seg-btn{min-height:27px}
-  html[data-mob="1"] .live-channel-grid{gap:6px;margin-top:6px}
-  html[data-mob="1"] .live-channel{padding:7px}
-  html[data-mob="1"] .live-channel-top{min-height:12px}
-  html[data-mob="1"] .live-channel-head{min-height:15px;margin-top:2px}
-  html[data-mob="1"] .live-frequency-grid{margin-top:3px}
-  html[data-mob="1"] .live-meter-row{margin-top:3px}
-  html[data-mob="1"] .live-channel .meter{margin-top:2px}
-  html[data-mob="1"] .live-channel-actions{margin-top:3px;gap:4px}
-  html[data-mob="1"] .live-channel-actions select,html[data-mob="1"] .live-channel-actions .secondary{min-height:24px;font-size:10px}
-  html[data-mob="1"] .live-ptt-block{margin-top:6px}
-  html[data-mob="1"] .ptt-button{min-height:50px!important;border-radius:16px;font-size:17px}
-  html[data-mob="1"] .ptt-hint{display:none}
-  @media (max-height:800px){html[data-mob="1"] .ptt-states{display:none}}
-  html[data-mob="1"] .ptt-message{margin-top:4px}
-  html[data-mob="1"] .volume-row{margin-top:4px;padding:4px 10px;border-radius:12px}
-  /* 首页固定：radio 视图锁死页面滚动（VFO 激活时恢复滚动） */
-  html[data-mob="1"][data-mob-view="radio"]:not(:has(#panel.vfo-active)){height:100%;overflow:hidden;overscroll-behavior:none}
-  html[data-mob="1"][data-mob-view="radio"]:not(:has(#panel.vfo-active)) body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
-  html[data-mob="1"][data-mob-view="radio"]:not(:has(#panel.vfo-active)) .shell{height:100dvh;overflow:hidden;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
-  html[data-mob="1"][data-mob-view="radio"]:not(:has(#panel.vfo-active)) .control-panel{height:calc(100dvh - 94px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:hidden}
+  /* 首页可下拉滚动：内容自然延伸，底部留白避开悬浮导航栏 */
+  html[data-mob="1"] .control-panel{height:auto;min-height:0;overflow:visible}
   /* 信道页 */
   html[data-mob="1"] .channels-panel{min-height:0}
   html[data-mob="1"] #channelsSection>.card-head{display:none}

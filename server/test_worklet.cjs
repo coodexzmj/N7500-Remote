@@ -389,6 +389,7 @@ assert.doesNotMatch(html, /monitor-source|A 路接收信道|B 路接收信道/, 
 assert.doesNotMatch(uiScript, /monitorSourceText/, 'APRS event rows must not append A/B channel source labels');
 assert.match(html, /html,body\{overflow-y:auto;overflow-x:hidden\}/, 'every tab must scroll vertically');
 assert.doesNotMatch(html, /body:has\(#panel-control[^)]*\)\{overflow:hidden\}/, 'the old one-screen scroll lock must stay removed');
+assert.doesNotMatch(html, /data-mob-view="radio"[^\n]*overflow:hidden/, 'the mobile home radio view must stay scrollable');
 assert.match(html, /window\.scrollTo\(\{top:0/, 'switching tabs must start at the top of the page');
 assert.match(tabScript, /function activate\(name, \{[\s\S]{0,120}slide = ''/, 'activate must accept a directional slide hint');
 assert.match(tabScript, /panel\.classList\.remove\('swipe-in-next','swipe-in-prev'\)/, 'switching tabs must clear stale swipe animation classes');
