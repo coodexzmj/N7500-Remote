@@ -44,7 +44,7 @@ from audit import AuditLog, short_ua
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.12-n16'
+SERVER_VERSION = '0.5.12-n17'
 # 松开 PTT 后电台切回接收的瞬间，扬声器会出一段满幅静噪/切换爆音（实测约 0.11–0.14 s，
 # 被录成独立的 rx 短片）。丢弃这个窗口内的接收音频，监听与录音都不再出现「尾音」。
 RX_TAIL_GUARD = 0.35
@@ -966,12 +966,15 @@ class Radio:
                 self.aprs_saved = {'channel_b': current['channel_b'], 'dual_watch': bool(current['dual_watch'])}
                 payload = patch_dual_watch(original, True)
                 payload = patch_channel_slot(payload, 'B', target)
+                # patch_dual_watch selects A (1) when dual watch was off
+                # (selected_vfo == 0); verify against the value it wrote.
+                expected_selected = current['selected_vfo'] if current['selected_vfo'] in (1, 2) else 1
                 await self._write_settings(
                     payload, original, 'aprs-watch',
                     lambda settings: (
                         settings.get('channel_b') == target
                         and settings.get('dual_watch')
-                        and settings.get('selected_vfo') == current['selected_vfo']
+                        and settings.get('selected_vfo') == expected_selected
                         and not settings.get('scan')))
                 self.aprs_watch = True
                 self.aprs_channel = target

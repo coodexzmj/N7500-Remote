@@ -124,5 +124,42 @@ class RadioTncIntegrationTests(unittest.TestCase):
             self.assertEqual(b''.join(parts), frame)
 
 
+class RadioAprsWatchTests(unittest.TestCase):
+    def test_enable_aprs_watch_from_single_watch_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            radio = Radio(tmp)
+            radio.ready = True
+            radio.status = {'is_in_tx': False}
+            radio.info = {'channel_count': 32}
+            radio.channels = {
+                4: dict(id=4, name='HOME', rx=145.325, tx=145.325, empty=False),
+                2: dict(id=2, name='APRS', rx=144.64, tx=144.64, empty=False),
+            }
+            raw = bytearray(16)
+            raw[0] = (4 << 4) | 4  # channel_a=4, channel_b=4, selected_vfo=0
+            state = {'raw': bytes(raw)}
+
+            async def fake_rpc(command, body=b''):
+                if command == 10:
+                    return state['raw']
+                if command == 11:
+                    state['raw'] = bytes(body)
+                    return b'\x00'
+                if command == 20:
+                    return b'\x00\x00'
+                raise AssertionError(command)
+
+            radio.rpc = fake_rpc
+            asyncio.run(radio.set_aprs_watch(True))
+            self.assertTrue(radio.aprs_watch)
+            self.assertEqual(radio.aprs_channel, 2)
+            self.assertEqual(radio.settings['dual_watch'], True)
+            self.assertEqual(radio.settings['channel_b'], 2)
+            self.assertEqual(radio.settings['selected_vfo'], 1)
+            asyncio.run(radio.set_aprs_watch(False))
+            self.assertFalse(radio.aprs_watch)
+            self.assertEqual(radio.settings['channel_b'], 4)
+
+
 if __name__ == '__main__':
     unittest.main()
