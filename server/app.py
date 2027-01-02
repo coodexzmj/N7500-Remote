@@ -44,7 +44,7 @@ from audit import AuditLog, short_ua
 
 LOG = logging.getLogger('n7500')
 ROOT = Path(__file__).parent
-SERVER_VERSION = '0.5.12-n17'
+SERVER_VERSION = '0.5.16-n21'
 # 松开 PTT 后电台切回接收的瞬间，扬声器会出一段满幅静噪/切换爆音（实测约 0.11–0.14 s，
 # 被录成独立的 rx 短片）。丢弃这个窗口内的接收音频，监听与录音都不再出现「尾音」。
 RX_TAIL_GUARD = 0.35
@@ -88,6 +88,9 @@ class Radio:
         self.igate = igate
         self.gateway = None
         self.clients = set()
+        self.head_clients = set()
+        self.head_last = {}
+        self.client_labels = {}
         self.listeners = set()
         self.ready = False
         self.tx_enabled = tx_enabled
@@ -541,13 +544,76 @@ class Radio:
             await self.read_channel(channel_id)
             await self.broadcast(self.snapshot())
 
+    @staticmethod
+    def slim_snapshot(msg):
+        """给 ESP32 机头的精简状态快照：只保留固件实际解析的字段。
+
+        全量快照约 12 KB（32 个信道槽占 6.2 KB，其中 24 个是空槽；信号监控 3.4 KB），
+        机头经 Tailscale Funnel 每秒收 2.2 条 ≈ 26 KB/s，把窄带下行塞满，快照滞后
+        十几到二十几秒——旋钮/按键看不到反应，切信道 25 s 超时重发。
+        这里裁到约 1.5 KB（只留非空信道、去掉 monitor/igate 等），机头回执 1 秒内到达。
+        """
+        if not isinstance(msg, dict) or msg.get('type') != 'status':
+            return msg
+        out = {}
+        for key in ('type', 'connected', 'ready', 'tx_enabled', 'remote_ptt', 'error',
+                    'active_channel', 'dual_watch', 'single_watch_side', 'tx_side',
+                    'tx_channel', 'rx_channel', 'rx_side', 'operation', 'channel_count',
+                    'aprs_watch', 'aprs_channel', 'settings', 'info'):
+            if key in msg:
+                out[key] = msg[key]
+        radio = msg.get('radio') or {}
+        out['radio'] = {k: radio.get(k) for k in
+                        ('is_in_tx', 'is_in_rx', 'squelch_open', 'channel', 'rssi_raw')}
+        channels = []
+        for channel in msg.get('channels') or []:
+            if channel.get('empty'):
+                continue  # 空信道机头只需靠缺失判断为“空”，不必逐个下发
+            channels.append({k: channel.get(k) for k in
+                             ('id', 'name', 'rx', 'tx', 'tx_disable', 'power', 'empty',
+                             'rx_sub_audio', 'tx_sub_audio', 'frequency_locked')})
+        out['channels'] = channels
+        return out
+
     async def broadcast(self, msg):
-        for client in list(self.clients):
+        clients = list(self.clients)
+        if not clients:
+            return
+        slim_text = None
+        now = time.monotonic()
+        coros = []
+
+        async def send_one(client, payload):
             try:
-                await asyncio.wait_for(client.send_json(msg), .5)
-            except (Exception, asyncio.TimeoutError):
+                if isinstance(payload, str):
+                    await asyncio.wait_for(client.send_str(payload), 1.0)
+                else:
+                    await asyncio.wait_for(client.send_json(payload), 1.0)
+            except (Exception, asyncio.TimeoutError) as exc:
+                label = self.client_labels.get(client, '客户端')
+                LOG.warning('WS 推送失败，断开 %s：%s %s', label, type(exc).__name__, exc)
                 self.clients.discard(client)
-                await client.close()
+                self.head_clients.discard(client)
+                self.head_last.pop(client, None)
+                with contextlib.suppress(Exception):
+                    await client.close()
+
+        for client in clients:
+            payload = msg
+            if client in self.head_clients:
+                if slim_text is None:
+                    # 紧凑序列化，和 control() 初始快照写法一致，便于按文本去重
+                    slim_text = json.dumps(self.slim_snapshot(msg), ensure_ascii=False,
+                                           separators=(',', ':'))
+                last = self.head_last.get(client)
+                # 机头：内容变了立即发；内容没变最多 1.5 秒补发一次（保活）
+                if last is not None and last[0] == slim_text and now - last[1] < 1.5:
+                    continue
+                self.head_last[client] = (slim_text, now)
+                payload = slim_text
+            coros.append(send_one(client, payload))
+        if coros:
+            await asyncio.gather(*coros, return_exceptions=True)
 
     async def send(self, channel, data):
         gateway = self.gateway
@@ -1128,6 +1194,7 @@ class Radio:
                 raise
             self.owner = owner
             self.started = self.last_pcm = self.last_lease = time.monotonic()
+            self.lease_fail = 0
             self.tx_samples = 0
             await owner.send_json(dict(type='ptt', active=True))
 
@@ -1338,8 +1405,8 @@ class Radio:
             if self.owner is not None:
                 if now-self.started > 200:
                     await self.release_ptt('按住超过 200 秒上限（数据模式允许更长）')
-                elif now-self.last_pcm > 1:
-                    await self.release_ptt('超过 1 秒没有收到麦克风音频')
+                elif now-self.last_pcm > 2:
+                    await self.release_ptt('超过 2 秒没有收到麦克风音频')
 
     async def lease_loop(self):
         """Keep the gateway transmit lease alive on a fixed cadence.
@@ -1357,9 +1424,15 @@ class Radio:
             try:
                 await asyncio.wait_for(gateway.send_json(dict(type='lease')), .5)
                 self.last_lease = time.monotonic()
+                self.lease_fail = 0
             except Exception:
-                LOG.warning('Gateway lease send failed; releasing PTT')
-                await self.release_ptt('发射租约发送失败（网关连接中断）')
+                self.lease_fail = getattr(self, 'lease_fail', 0) + 1
+                if self.lease_fail >= 3:
+                    LOG.warning('Gateway lease send failed %d times; releasing PTT', self.lease_fail)
+                    self.lease_fail = 0
+                    await self.release_ptt('发射租约发送失败（网关连接中断）')
+                else:
+                    LOG.warning('Gateway lease send failed (%d), retry', self.lease_fail)
 
     async def release_ptt(self, reason):
         """Release PTT with a reason so the operator can tell who ended it."""
@@ -1367,6 +1440,7 @@ class Radio:
             LOG.warning('PTT released: %s', reason)
             with contextlib.suppress(Exception):
                 await self.owner.send_json(dict(type='ptt_end', reason=reason))
+        self.lease_fail = 0
         await self.stop_ptt()
 
 
@@ -2401,7 +2475,24 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
         ws = web.WebSocketResponse(heartbeat=10, max_msg_size=16384)
         await ws.prepare(request)
         radio.clients.add(ws)
-        await ws.send_json(radio.snapshot())
+        # ESP32 机头识别：显式 ?client=head / X-Client，或 Origin 带 ":443"
+        # （links2004 库固定发 host:443 的 Origin；浏览器走 Funnel 时 Origin 不带端口）。
+        # 机头只收精简快照（~1.5 KB），网页/App 客户端仍收全量快照（12 KB），行为不变。
+        head_client = (request.query.get('client') == 'head'
+                       or request.headers.get('X-Client') == 'n7500-head'
+                       or urlsplit(request.headers.get('Origin', '')).netloc.endswith(':443'))
+        if head_client:
+            radio.head_clients.add(ws)
+        label = ('机头' if head_client else '网页') + '@' + (client_ip(request) or '?')
+        radio.client_labels[ws] = label
+        LOG.info('WS 接入：%s，当前连接 %d（机头 %d）', label, len(radio.clients), len(radio.head_clients))
+        initial = radio.snapshot()
+        if head_client:
+            text = json.dumps(radio.slim_snapshot(initial), ensure_ascii=False, separators=(',', ':'))
+            await ws.send_str(text)
+            radio.head_last[ws] = (text, time.monotonic())
+        else:
+            await ws.send_json(initial)
         async def expire():
             await asyncio.sleep(sessions.remaining(request.cookies.get('session', '')))
             await ws.close(code=1008, message=b'Login expired')
@@ -2441,6 +2532,8 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                                 audit.log(user, 'ptt_stop', f'结束发射，时长 {max(1, int(time.time() - ptt_started))} 秒', sid=sid)
                                 ptt_started = None
                         elif action == 'ptt_keepalive':
+                            radio.touch_ptt(ws)
+                        elif action == 'pong':
                             radio.touch_ptt(ws)
                         elif action == 'ping':
                             await ws.send_json(dict(type='pong',sent=data.get('sent')))
@@ -2711,6 +2804,10 @@ def create_app(data_dir=None, gateway_token=None, control_token=None, tx_enabled
                 ptt_started = None
             await radio.stop_ptt(ws)
             radio.clients.discard(ws)
+            radio.head_clients.discard(ws)
+            radio.head_last.pop(ws, None)
+            dropped = radio.client_labels.pop(ws, '客户端')
+            LOG.info('WS 断开：%s，剩余连接 %d（机头 %d）', dropped, len(radio.clients), len(radio.head_clients))
             await ws.close()
         return ws
 
